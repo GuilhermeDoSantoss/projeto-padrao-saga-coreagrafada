@@ -37,3 +37,9 @@ O `consumer_name` mudar entre versões, o que faria tudo ser reprocessado. Mitig
 
 ## Reavaliar quando
 Houver consumidores sem estado (puramente reativos), que podem dispensar a Inbox.
+
+## Nota de implementação (Fase 3, 2026-12-14)
+- A Inbox é genérica e fica no `messaging-support` (`JdbcInbox`), como previa o blueprint §12.3. Ela grava `APPLIED` como primeira instrução da transação e lança `DuplicateMessageException` na violação da PK; o serviço traduz para a exceção da sua camada de aplicação (`DuplicateEventException`), a transação é desfeita e o listener confirma o offset sem efeito (contador `inbox.duplicates`).
+- `consumer_name` = consumer group `inventory-service.<tópico>`, definido como constante única no listener (`InventoryEventListeners`), que é usada tanto no `@KafkaListener(groupId)` quanto na Inbox.
+- Retenção de 30 dias com purga em lotes (`InboxPurgeJob`); a configuração recusa retenção menor ou igual aos 14 dias da DLT.
+- **Evidência:** `AbstractJdbcInboxIT` (MySQL e PostgreSQL, incluindo a segunda entrega bloqueada na PK até a primeira terminar), `StockConcurrencyIT.concurrentDeliveriesOfTheSameEventProduceOneEffect` (regressão do achado I1) e `InventoryEventFlowIT.redeliveryAfterAConsumerRestartIsAbsorbedByTheInbox`.

@@ -40,3 +40,10 @@ A medição mostrar contenção relevante: avaliar o update condicional ou estoq
 
 ## Evidência exigida
 Teste de integração com N threads disputando o último item (E2E-09) e duplicata concorrente do mesmo evento (regressão do achado I1 da referência).
+
+## Nota de implementação (Fase 3, 2026-12-14)
+A decisão não mudou. O que foi materializado e por quê:
+- **JDBC explícito em vez de JPA no Inventory.** O lock é `SELECT ... FOR UPDATE` escrito no adapter (`JdbcStockLevelRepository.lock` e `JdbcStockReservationRepository.lockByOrderId`), o mesmo SQL que o `PESSIMISTIC_WRITE` do JPA geraria. Motivo: os fluxos leem a reserva sem lock e depois a relêem com lock na mesma transação; um *persistence context* poderia devolver a instância já carregada sem relê-la depois do lock. Com JDBC, cada leitura vai ao banco. O Orders continua com JPA; a escolha é local ao adapter e não muda nenhuma porta.
+- **`lock_timeout = 2s`** configurado na conexão (`options=-c lock_timeout=2s` no Hikari). O SQLSTATE 55P03 vira `CannotAcquireLockException` graças ao `sql-error-codes.xml` do serviço (no Spring 6+, o tradutor por código de erro só é usado quando esse arquivo existe); é tratado como erro técnico: retry no consumer, 503 com `Retry-After` na API.
+- **Ordem dos locks:** `stock_levels` → `stock_reservations`, em todos os fluxos. Na reserva, a consulta da decisão existente vem **depois** do lock do saldo, o que fecha a corrida do achado I1 mesmo quando o mesmo pedido chega com `eventId`s diferentes.
+- **Evidência:** `StockConcurrencyIT` (12 threads pelo último item, 20 threads em produto escasso, 8 entregas concorrentes do mesmo evento, corrida confirmação × liberação, timeout de lock) e `InventorySchemaIT`. Detalhes em [inventory-service.md](../architecture/inventory-service.md) e [phase-3.md](../testing/evidence/phase-3.md).

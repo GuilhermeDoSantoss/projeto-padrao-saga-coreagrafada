@@ -413,7 +413,7 @@ Detalhado em [event-catalog.md](../events/event-catalog.md): envelope, headers, 
 | Categoria | Exemplos | Tratamento no consumer | Tratamento no relay |
 |---|---|---|---|
 | Negócio definitivo | estoque insuficiente, pagamento recusado, transição ilegal | **Não é erro**: vira evento de resultado, `NO_OP` ou `ANOMALY` | — |
-| Técnico recuperável | banco fora, timeout de lock, deadlock, rede | Retry **bloqueante** (preserva a ordem por chave): backoff exponencial de 1s a 30s com jitter, até 8 tentativas (cerca de 3 min), depois DLT e alerta | Retry sem limite com teto de 60s |
+| Técnico recuperável | banco fora, timeout de lock, deadlock, rede | Retry **bloqueante** (preserva a ordem por chave): backoff exponencial de 1s a 30s com jitter, até 8 tentativas (esperas de 1+2+4+8+16+30+30s, cerca de 1,5 min; corrigido na Fase 3), depois DLT e alerta | Retry sem limite com teto de 60s |
 | Contrato | JSON inválido, campo obrigatório ausente, `schemaVersion` não suportada, enum desconhecido em campo decisório, valor inconsistente | **Sem retry**: DLT imediata | `PARKED` (serialização) |
 | Semântico impossível | evento para um pedido ou reserva inexistente | DLT imediata e log ERROR | — |
 

@@ -1,6 +1,6 @@
 # Catálogo de Eventos — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Os contratos serão materializados como JSON Schema em `contracts/events/` na fase em que cada produtor for implementado.
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Contratos materializados como JSON Schema em [`contracts/events/`](../../contracts/README.md): `orders.created` (Fase 2), os três eventos do Inventory e, do lado consumidor, `orders.confirmed` e `payments.denied` (Fase 3). Falta `payments.authorized` (Fase 4).
 > Decisões relacionadas: ADR-004 (Kafka), ADR-006 (Inbox), ADR-008 (máquina de estados), ADR-013 (versionamento de contratos).
 
 ## 1. Princípios
@@ -68,7 +68,7 @@ O `traceId` **não** faz parte do envelope. Ele vem no header W3C `traceparent` 
 
 **Convenções:**
 - **Consumer group** por assinatura: `<serviço>.<tópico>`. O mesmo valor é usado como `consumer_name` na Inbox.
-- **DLT** por assinatura: `<tópico>.<serviço>.dlt` (por exemplo, `payments.denied.inventory-service.dlt`). São 8 DLTs, cada uma com 1 partição e retenção de 14 dias.
+- **DLT** por assinatura: `<tópico>.<serviço>.dlt` (por exemplo, `payments.denied.inventory-service.dlt`). São 8 DLTs, cada uma com 1 partição e retenção de 14 dias. As 3 do Inventory existem desde a Fase 3; cada registro leva os headers de origem do Spring Kafka (`kafka_dlt-original-topic`, partição, offset, exceção) e `x-error-category` (`TECHNICAL`, `CONTRACT` ou `SEMANTIC`).
 - **Criação de tópicos**: declarada pelo dono, via beans `NewTopic` do Spring Kafka. O produtor declara os tópicos principais, e o consumidor declara a sua DLT. A auto-criação no broker fica **desligada** (ADR-004).
 - **Local**: replication factor 1 e `min.insync.replicas=1`. Essa configuração **não** oferece alta disponibilidade.
 
@@ -174,7 +174,7 @@ Notação dos tipos: `uuid` (string canônica), `long`, `int`, `string`, `enum`,
   - Inventory: `ReleaseStock` (compensação). Libera a reserva `RESERVED → RELEASED` e emite `inventory.released`.
   - Orders: `BeginOrderCancellation`. Transição `PENDING → CANCELLATION_PENDING`. Se já estiver `CANCELLED`, é no-op.
 - **Idempotência**: Inbox de cada consumer group e transições guardadas.
-- **Anomalia no Inventory**: reserva `CONFIRMED` gera `ANOMALY`, sem liberar estoque. Reserva inexistente é erro semântico e vai para a DLT.
+- **Anomalia no Inventory**: reserva `CONFIRMED` gera `ANOMALY`, sem liberar estoque. Reserva inexistente, `reservationId` diferente da decisão do pedido ou `amountCents`/`currency` diferentes do total reservado são erros semânticos e vão para a DLT: evidência inconsistente nunca autoriza compensação.
 
 ### 4.6. `inventory.released` (v1)
 
