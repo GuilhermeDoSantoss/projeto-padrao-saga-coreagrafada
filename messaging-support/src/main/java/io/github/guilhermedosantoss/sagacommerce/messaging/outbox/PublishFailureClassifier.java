@@ -14,11 +14,13 @@ import org.apache.kafka.common.errors.UnsupportedVersionException;
  * Classifies a failed publication (ADR-005 / ADR-014).
  *
  * <ul>
- *   <li>{@link Kind#RETRIABLE}: broker unavailable, timeouts, leader changes, unknown topic
- *       (it may still be provisioned). Retried forever with capped backoff: an outage must never
- *       park or drop events.
- *   <li>{@link Kind#NON_RETRIABLE}: the record itself can never be published (too large,
- *       serialization, authorization, invalid topic). Parked immediately.
+ *   <li>{@link Kind#RETRIABLE}: the environment, not the record, is the problem: broker unavailable,
+ *       timeouts, leader changes, unknown topic (it may still be provisioned), credentials or ACLs being
+ *       rotated (authentication/authorization), an incompatible broker version, or the relay being
+ *       interrupted on shutdown. These affect every record alike, so parking them would park the whole
+ *       backlog; they are retried forever with capped backoff and resume by themselves once fixed.
+ *   <li>{@link Kind#NON_RETRIABLE}: the record itself can never be published (too large, not
+ *       serializable, invalid topic name). Parked immediately.
  *   <li>{@link Kind#UNCLASSIFIED}: anything else; retried a bounded number of times, then parked.
  * </ul>
  */
@@ -37,13 +39,15 @@ public final class PublishFailureClassifier {
         for (Throwable current = failure; current != null && seen.add(current); current = current.getCause()) {
             if (current instanceof RecordTooLargeException
                     || current instanceof SerializationException
-                    || current instanceof AuthorizationException
-                    || current instanceof AuthenticationException
-                    || current instanceof InvalidTopicException
-                    || current instanceof UnsupportedVersionException) {
+                    || current instanceof InvalidTopicException) {
                 return Kind.NON_RETRIABLE;
             }
-            if (current instanceof RetriableException || current instanceof java.util.concurrent.TimeoutException) {
+            if (current instanceof RetriableException
+                    || current instanceof AuthenticationException
+                    || current instanceof AuthorizationException
+                    || current instanceof UnsupportedVersionException
+                    || current instanceof InterruptedException
+                    || current instanceof java.util.concurrent.TimeoutException) {
                 return Kind.RETRIABLE;
             }
         }

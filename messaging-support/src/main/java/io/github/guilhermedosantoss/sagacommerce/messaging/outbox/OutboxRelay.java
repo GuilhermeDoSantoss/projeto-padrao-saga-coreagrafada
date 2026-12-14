@@ -56,7 +56,8 @@ public final class OutboxRelay {
     private final String instanceId;
     private final PublishFailureClassifier classifier;
     private final ExponentialBackoff backoff;
-    private final String claimSql;
+    private final String claimExpiredLeasesSql;
+    private final String claimDueEventsSql;
 
     public OutboxRelay(
             JdbcTemplate jdbc,
@@ -76,21 +77,30 @@ public final class OutboxRelay {
         this.instanceId = Objects.requireNonNull(instanceId, "instanceId");
         this.classifier = Objects.requireNonNull(classifier, "classifier");
         this.backoff = new ExponentialBackoff(settings.initialBackoff(), settings.maxBackoff());
-        this.claimSql = """
+        String columns = """
                 SELECT o.id, o.topic, o.message_key, o.payload, o.event_type, o.schema_version,
                        o.traceparent, o.tracestate, o.attempts
                   FROM outbox_events o
-                 WHERE ((o.status = 'PENDING' AND o.next_attempt_at <= ?)
-                        OR (o.status = 'IN_FLIGHT' AND o.lease_until < ?))
+                """;
+        // An older unsent event of the same aggregate blocks this one: per-aggregate publication order.
+        String headOfAggregate = """
                    AND NOT EXISTS (
                         SELECT 1 FROM outbox_events p
                          WHERE p.aggregate_id = o.aggregate_id
                            AND p.status <> 'SENT'
                            AND (p.created_at < o.created_at OR (p.created_at = o.created_at AND p.id < o.id)))
-                 ORDER BY o.created_at, o.id
-                 LIMIT ?
-                 FOR UPDATE SKIP LOCKED
                 """;
+        // Two index-ordered queries instead of one OR + ORDER BY created_at: with a filesort, InnoDB locks every
+        // eligible row before applying LIMIT, so a concurrent relay would find nothing to claim. Walking
+        // ix_outbox_events_claim (status, next_attempt_at) lets LIMIT stop the scan and lock only the rows returned.
+        this.claimExpiredLeasesSql = columns
+                + " WHERE o.status = 'IN_FLIGHT' AND o.lease_until < ?\n"
+                + headOfAggregate
+                + " ORDER BY o.next_attempt_at, o.id LIMIT ? FOR UPDATE SKIP LOCKED";
+        this.claimDueEventsSql = columns
+                + " WHERE o.status = 'PENDING' AND o.next_attempt_at <= ?\n"
+                + headOfAggregate
+                + " ORDER BY o.next_attempt_at, o.id LIMIT ? FOR UPDATE SKIP LOCKED";
     }
 
     /** Runs one claim → publish → finalize cycle. */
@@ -99,11 +109,10 @@ public final class OutboxRelay {
         if (claimed.isEmpty()) {
             return CycleResult.EMPTY;
         }
-        List<CompletableFuture<?>> sends = new ArrayList<>(claimed.size());
-        for (ClaimedEvent event : claimed) {
-            sends.add(send(event));
-        }
+        // The whole cycle, including a producer blocked on metadata (max.block.ms), must fit in sendTimeout,
+        // which is shorter than the lease: otherwise another relay could reclaim rows still being sent.
         long deadline = System.nanoTime() + settings.sendTimeout().toNanos();
+        List<CompletableFuture<?>> sends = sendAll(claimed, deadline);
         int sent = 0;
         int retried = 0;
         int parked = 0;
@@ -127,21 +136,10 @@ public final class OutboxRelay {
     List<ClaimedEvent> claim() {
         List<ClaimedEvent> claimed = transactions.execute(status -> {
             Instant now = clock.instant();
-            List<ClaimedEvent> rows = jdbc.query(
-                    claimSql,
-                    (rs, rowNum) -> new ClaimedEvent(
-                            dialect.readUuid(rs, "id"),
-                            rs.getString("topic"),
-                            rs.getString("message_key"),
-                            rs.getString("payload"),
-                            rs.getString("event_type"),
-                            rs.getInt("schema_version"),
-                            rs.getString("traceparent"),
-                            rs.getString("tracestate"),
-                            rs.getInt("attempts") + 1),
-                    dialect.bindInstant(now),
-                    dialect.bindInstant(now),
-                    settings.batchSize());
+            List<ClaimedEvent> rows = new ArrayList<>(select(claimExpiredLeasesSql, now, settings.batchSize()));
+            if (rows.size() < settings.batchSize()) {
+                rows.addAll(select(claimDueEventsSql, now, settings.batchSize() - rows.size()));
+            }
             if (!rows.isEmpty()) {
                 Object leaseUntil = dialect.bindInstant(now.plus(settings.leaseDuration()));
                 jdbc.batchUpdate(
@@ -157,6 +155,34 @@ public final class OutboxRelay {
             return rows;
         });
         return claimed == null ? List.of() : claimed;
+    }
+
+    /**
+     * Sends the batch in order. Once a send fails synchronously for an environmental (retriable) reason, such as
+     * no broker metadata, or the deadline passes, the remaining records are not sent: they fail with the same
+     * cause and are rescheduled, instead of each blocking for max.block.ms.
+     */
+    private List<CompletableFuture<?>> sendAll(List<ClaimedEvent> claimed, long deadline) {
+        List<CompletableFuture<?>> sends = new ArrayList<>(claimed.size());
+        Throwable abort = null;
+        for (ClaimedEvent event : claimed) {
+            if (abort == null && System.nanoTime() >= deadline) {
+                abort = new TimeoutException("send-timeout elapsed before the record could be sent");
+            }
+            if (abort != null) {
+                sends.add(CompletableFuture.failedFuture(abort));
+                continue;
+            }
+            CompletableFuture<?> future = send(event);
+            if (future.isCompletedExceptionally()) {
+                Throwable failure = future.exceptionNow();
+                if (classifier.classify(failure) == Kind.RETRIABLE) {
+                    abort = failure;
+                }
+            }
+            sends.add(future);
+        }
+        return sends;
     }
 
     private CompletableFuture<?> send(ClaimedEvent event) {
@@ -178,6 +204,23 @@ public final class OutboxRelay {
         if (value != null) {
             record.headers().add(name, value.getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private List<ClaimedEvent> select(String sql, Instant now, int limit) {
+        return jdbc.query(
+                sql,
+                (rs, rowNum) -> new ClaimedEvent(
+                        dialect.readUuid(rs, "id"),
+                        rs.getString("topic"),
+                        rs.getString("message_key"),
+                        rs.getString("payload"),
+                        rs.getString("event_type"),
+                        rs.getInt("schema_version"),
+                        rs.getString("traceparent"),
+                        rs.getString("tracestate"),
+                        rs.getInt("attempts") + 1),
+                dialect.bindInstant(now),
+                limit);
     }
 
     private static Throwable await(CompletableFuture<?> future, long deadlineNanos) {
@@ -259,7 +302,8 @@ public final class OutboxRelay {
         long jitterMillis = (long) (base.toMillis()
                 * settings.jitterRatio()
                 * ThreadLocalRandom.current().nextDouble());
-        return base.plusMillis(jitterMillis);
+        Duration delay = base.plusMillis(jitterMillis);
+        return delay.compareTo(settings.maxBackoff()) > 0 ? settings.maxBackoff() : delay; // blueprint §12.1 cap
     }
 
     private static String describe(Throwable failure) {

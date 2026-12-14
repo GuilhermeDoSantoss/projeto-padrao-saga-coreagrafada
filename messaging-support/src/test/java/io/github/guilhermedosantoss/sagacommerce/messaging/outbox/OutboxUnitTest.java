@@ -12,9 +12,11 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import org.apache.kafka.common.errors.NetworkException;
 import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
+import org.apache.kafka.common.errors.UnsupportedVersionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaProducerException;
@@ -44,8 +46,18 @@ class OutboxUnitTest {
     void recordLevelProblemsAreNotRetriable() {
         assertThat(classifier.classify(new ExecutionException(new RecordTooLargeException("too large"))))
                 .isEqualTo(Kind.NON_RETRIABLE);
+    }
+
+    /** Cluster or credential problems affect every record: parking them would park the whole backlog. */
+    @Test
+    void environmentProblemsAreRetriedNotParked() {
         assertThat(classifier.classify(new TopicAuthorizationException("denied")))
-                .isEqualTo(Kind.NON_RETRIABLE);
+                .isEqualTo(Kind.RETRIABLE);
+        assertThat(classifier.classify(new SaslAuthenticationException("rotated")))
+                .isEqualTo(Kind.RETRIABLE);
+        assertThat(classifier.classify(new UnsupportedVersionException("old broker")))
+                .isEqualTo(Kind.RETRIABLE);
+        assertThat(classifier.classify(new InterruptedException("shutdown"))).isEqualTo(Kind.RETRIABLE);
     }
 
     @Test
@@ -84,7 +96,9 @@ class OutboxUnitTest {
 
         for (int i = 0; i < 100; i++) {
             assertThat(relay.retryDelay(1)).isBetween(Duration.ofSeconds(1), Duration.ofMillis(1200));
-            assertThat(relay.retryDelay(30)).isBetween(Duration.ofSeconds(60), Duration.ofSeconds(72));
+            // blueprint §12.1: min(backoff + jitter, 60s)
+            assertThat(relay.retryDelay(5)).isBetween(Duration.ofSeconds(16), Duration.ofMillis(19_200));
+            assertThat(relay.retryDelay(30)).isEqualTo(Duration.ofSeconds(60));
         }
     }
 

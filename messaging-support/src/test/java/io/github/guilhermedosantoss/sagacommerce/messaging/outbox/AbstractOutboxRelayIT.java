@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.IsolationLevelDataSourceAdapter;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -73,8 +74,13 @@ abstract class AbstractOutboxRelayIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        jdbc = new JdbcTemplate(dataSource());
-        transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource()));
+        // the services run with READ COMMITTED (blueprint §16); MySQL's default would be REPEATABLE READ
+        IsolationLevelDataSourceAdapter readCommitted = new IsolationLevelDataSourceAdapter();
+        readCommitted.setTargetDataSource(dataSource());
+        readCommitted.setIsolationLevelName("ISOLATION_READ_COMMITTED");
+        readCommitted.afterPropertiesSet();
+        jdbc = new JdbcTemplate(readCommitted);
+        transactions = new TransactionTemplate(new DataSourceTransactionManager(readCommitted));
         jdbc.execute("DROP TABLE IF EXISTS outbox_events");
         try (var connection = dataSource().getConnection()) {
             ScriptUtils.executeSqlScript(connection, new ClassPathResource(schemaScript()));
@@ -178,8 +184,9 @@ abstract class AbstractOutboxRelayIT {
         UUID eventId = append(UUID.randomUUID(), "{}");
         OutboxRelay crashed = relay("relay-crashed");
         ClaimedEvent claimed = crashed.claim().getFirst();
-        kafka.send(new ProducerRecord<>(topic, claimed.messageKey(), claimed.payload()))
-                .get(10, TimeUnit.SECONDS);
+        ProducerRecord<String, String> published = new ProducerRecord<>(topic, claimed.messageKey(), claimed.payload());
+        published.headers().add("event-id", claimed.id().toString().getBytes(StandardCharsets.UTF_8));
+        kafka.send(published).get(10, TimeUnit.SECONDS);
         // ... crash before marking SENT; the lease expires
         jdbc.update(
                 "UPDATE outbox_events SET lease_until = ?",
@@ -194,8 +201,12 @@ abstract class AbstractOutboxRelayIT {
                 .as("stale relay must be fenced off")
                 .isEqualTo(Outcome.LEASE_LOST);
         assertThat(statuses()).containsExactly("SENT");
-        assertThat(consume(2)).hasSize(2); // duplicate publication, identifiable by eventId
-        assertThat(eventId).isNotNull();
+        List<ConsumerRecord<String, String>> records = consume(2);
+        assertThat(records).as("at-least-once: the record was published twice").hasSize(2);
+        assertThat(records)
+                .as("both copies carry the same eventId, so consumers can deduplicate")
+                .extracting(r -> header(r, "event-id"))
+                .containsOnly(eventId.toString());
     }
 
     @Test
@@ -232,6 +243,67 @@ abstract class AbstractOutboxRelayIT {
         Set<String> uniqueIds = records.stream().map(r -> header(r, "event-id")).collect(Collectors.toSet());
         assertThat(records).hasSize(events);
         assertThat(uniqueIds).hasSize(events);
+    }
+
+    @Test
+    void aClaimLocksOnlyTheRowsItReturns() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            append(UUID.randomUUID(), "{}");
+        }
+        OutboxRelay first = relay("relay-a", 1);
+        OutboxRelay second = relay("relay-b", 1);
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            transactions.executeWithoutResult(status -> {
+                // relay-a's claim joins this transaction, so its row locks stay held while relay-b claims
+                List<ClaimedEvent> mine = first.claim();
+                List<ClaimedEvent> theirs = await(other.submit(second::claim));
+                assertThat(mine).hasSize(1);
+                assertThat(theirs)
+                        .as("a concurrent relay must still find work: only the returned row may be locked")
+                        .hasSize(1);
+                assertThat(theirs.getFirst().id()).isNotEqualTo(mine.getFirst().id());
+            });
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
+    @Test
+    void aSynchronousSendFailureEndsTheCycleWithoutBlockingOnEveryRecord() {
+        for (int i = 0; i < 4; i++) {
+            append(UUID.randomUUID(), "{}");
+        }
+        // a cold producer (no metadata yet) blocks for max.block.ms on every send while the broker is down
+        DefaultKafkaProducerFactory<String, String> cold =
+                producerFactory(Map.of(ProducerConfig.MAX_BLOCK_MS_CONFIG, 2_000));
+        var docker = KAFKA.getDockerClient();
+        docker.pauseContainerCmd(KAFKA.getContainerId()).exec();
+        try {
+            OutboxRelay relay = new OutboxRelay(
+                    jdbc,
+                    transactions,
+                    dialect(),
+                    new KafkaTemplate<>(cold),
+                    Clock.systemUTC(),
+                    settings(50),
+                    "relay-cold",
+                    new PublishFailureClassifier());
+            long start = System.nanoTime();
+
+            CycleResult result = relay.runOnce();
+
+            Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+            assertThat(result.retried()).isEqualTo(4);
+            assertThat(elapsed)
+                    .as(
+                            "4 records x max.block.ms would exceed the lease budget; the cycle must stop at the first failure")
+                    .isLessThan(Duration.ofMillis(5_000));
+        } finally {
+            docker.unpauseContainerCmd(KAFKA.getContainerId()).exec();
+            cold.destroy();
+        }
+        assertThat(statuses()).containsOnly("PENDING");
     }
 
     @Test
@@ -373,6 +445,14 @@ abstract class AbstractOutboxRelayIT {
             consumer.poll(Duration.ofSeconds(1)).forEach(records::add);
         }
         return records;
+    }
+
+    private static <T> T await(Future<T> future) {
+        try {
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private static String header(ConsumerRecord<String, String> record, String name) {
