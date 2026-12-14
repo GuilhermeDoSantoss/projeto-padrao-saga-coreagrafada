@@ -30,6 +30,8 @@ jobs:
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Test the Maven provisioning script (local 429 server, no network)
+        run: scripts/test-ci-provision-maven.sh
       - name: Provision Maven through the wrapper (bounded retries, HTTP status on failure)
         run: scripts/ci-provision-maven.sh
       - name: Image tags are consistent between Compose and Testcontainers
@@ -74,7 +76,7 @@ jobs:
           if-no-files-found: warn
       - name: Upload coverage reports (JaCoCo, unit + integration)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-reports
           path: "**/target/site/jacoco/"
