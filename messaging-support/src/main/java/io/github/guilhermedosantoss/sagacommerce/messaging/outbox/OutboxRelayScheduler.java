@@ -2,6 +2,7 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.outbox;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -10,10 +11,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 /**
- * Runs the {@link OutboxRelay} on a dedicated thread with a fixed delay between cycles. A cycle
- * that claims a full batch is followed immediately by another one, so a backlog drains without
- * waiting for the poll interval. Failures (for example, the database being unavailable) are logged
- * and the next cycle retries; nothing is lost because the rows stay in the outbox.
+ * Runs the {@link OutboxRelay} on a dedicated thread with a fixed delay between cycles.
+ *
+ * <ul>
+ *   <li>A full batch that made progress is followed immediately by another one, so a backlog drains without
+ *       waiting; a full batch that only rescheduled its rows (broker down) waits for the next poll.
+ *   <li>An operational failure ({@link RuntimeException}, e.g. the database being unavailable) is logged and the
+ *       next cycle retries; nothing is lost because the rows stay in the outbox.
+ *   <li>A JVM {@link Error} (out of memory, stack overflow, linkage) is fatal: it is logged with its stack trace,
+ *       recorded for the {@code outboxRelay} health indicator (which reports DOWN, so a liveness probe can restart
+ *       the process) and rethrown, which ends the periodic task. The relay never keeps running in an unknown
+ *       state after such an error.
+ * </ul>
  */
 public final class OutboxRelayScheduler implements SmartLifecycle {
 
@@ -25,6 +34,7 @@ public final class OutboxRelayScheduler implements SmartLifecycle {
     private final Duration shutdownTimeout;
     private ScheduledExecutorService executor;
     private volatile boolean running;
+    private volatile Error fatalError;
 
     public OutboxRelayScheduler(OutboxRelay relay, OutboxProperties.Relay settings) {
         this.relay = Objects.requireNonNull(relay, "relay");
@@ -54,10 +64,26 @@ public final class OutboxRelayScheduler implements SmartLifecycle {
             OutboxRelay.CycleResult result;
             do {
                 result = relay.runOnce();
-            } while (running && result.claimed() >= batchSize);
+            } while (running && result.claimed() >= batchSize && madeProgress(result));
         } catch (RuntimeException ex) {
             log.warn("Outbox relay cycle failed; retrying on the next cycle: {}", ex.toString());
+        } catch (Error fatal) {
+            fatalError = fatal;
+            log.error(
+                    "Outbox relay stopped by a fatal error; no event will be published until the service restarts",
+                    fatal);
+            throw fatal;
         }
+    }
+
+    /** Rows that left PENDING (sent or parked) free the next claim; rescheduled or fenced rows do not. */
+    private static boolean madeProgress(OutboxRelay.CycleResult result) {
+        return result.sent() + result.parked() > 0;
+    }
+
+    /** The error that stopped the relay, if any. */
+    public Optional<Error> fatalError() {
+        return Optional.ofNullable(fatalError);
     }
 
     @Override

@@ -244,6 +244,15 @@ class OrderApiIT {
     }
 
     @Test
+    void livenessIncludesTheOutboxRelay() {
+        ResponseEntity<JsonNode> liveness = get("/actuator/health/liveness");
+
+        assertThat(liveness.getStatusCode().value()).isEqualTo(200);
+        assertThat(liveness.getBody().at("/components/outboxRelay/status").asString())
+                .isEqualTo("UP");
+    }
+
+    @Test
     void unknownOrderIs404ProblemDetail() {
         ResponseEntity<JsonNode> response = get("/api/v1/orders/" + UUID.randomUUID());
 

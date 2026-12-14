@@ -2,6 +2,7 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayScheduler;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxSqlDialect;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
@@ -16,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -84,5 +86,12 @@ public class OutboxAutoConfiguration {
     @ConditionalOnBean(OutboxRelay.class)
     OutboxRelayScheduler outboxRelayScheduler(OutboxRelay outboxRelay, OutboxProperties properties) {
         return new OutboxRelayScheduler(outboxRelay, properties.relay());
+    }
+
+    /** Always present with the outbox, so health groups can reference {@code outboxRelay} in every service. */
+    @Bean
+    @ConditionalOnClass(HealthIndicator.class)
+    OutboxRelayHealthIndicator outboxRelayHealthIndicator(ObjectProvider<OutboxRelayScheduler> scheduler) {
+        return new OutboxRelayHealthIndicator(scheduler.getIfAvailable());
     }
 }
