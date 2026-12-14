@@ -1,0 +1,211 @@
+package io.github.guilhermedosantoss.sagacommerce.inventory.infrastructure.web;
+
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.IdempotencyKeyReusedException;
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ProductNotFoundException;
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReservationNotFoundException;
+import io.github.guilhermedosantoss.sagacommerce.inventory.domain.shared.DomainValidationException;
+import io.github.guilhermedosantoss.sagacommerce.inventory.domain.stock.InsufficientStockException;
+import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * RFC 9457 problem details for every error (blueprint §17): standard members plus {@code code},
+ * {@code timestamp} and, for validation, {@code validationErrors}. {@code type} is {@code
+ * urn:saga-commerce:problem:<code>}. Never exposes stack traces, SQL or framework messages.
+ * ({@code traceId} is added with OpenTelemetry in Phase 6.)
+ */
+@RestControllerAdvice
+class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    private static final String RETRY_AFTER_SECONDS = "5";
+
+    @ExceptionHandler(DomainValidationException.class)
+    ResponseEntity<Object> handleDomainValidation(DomainValidationException ex, HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ProductNotFoundException.class)
+    ResponseEntity<Object> handleProductNotFound(ProductNotFoundException ex, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND", "Product not found", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ReservationNotFoundException.class)
+    ResponseEntity<Object> handleReservationNotFound(ReservationNotFoundException ex, HttpServletRequest request) {
+        return problem(
+                HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND", "Reservation not found", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InsufficientStockException.class)
+    ResponseEntity<Object> handleInsufficientStock(InsufficientStockException ex, HttpServletRequest request) {
+        return problem(
+                HttpStatus.CONFLICT,
+                "INSUFFICIENT_AVAILABLE_STOCK",
+                "Insufficient available stock",
+                ex.getMessage(),
+                request);
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    ResponseEntity<Object> handleKeyReused(IdempotencyKeyReusedException ex, HttpServletRequest request) {
+        return problem(
+                HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key reused", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler({
+        CannotCreateTransactionException.class,
+        DataAccessResourceFailureException.class,
+        TransientDataAccessException.class
+    })
+    ResponseEntity<Object> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) {
+        log.warn(
+                "Database unavailable while handling {} {}: {}",
+                request.getMethod(),
+                request.getRequestURI(),
+                ex.toString());
+        ResponseEntity<Object> response = problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
+                "Service temporarily unavailable",
+                "The request could not be processed now; retry later (with the same Idempotency-Key, if any)",
+                request);
+        return ResponseEntity.status(response.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+                .body(response.getBody());
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<Object> handleUnexpected(Exception ex, HttpServletRequest request) {
+        log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        return problem(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "Internal error",
+                "An unexpected error occurred",
+                request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        List<Map<String, String>> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> Map.of("field", error.getField(), "message", String.valueOf(error.getDefaultMessage())))
+                .toList();
+        ProblemDetail body = build(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Invalid request",
+                "One or more fields are invalid",
+                path(request));
+        body.setProperty("validationErrors", errors);
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // the parser message may name internal classes: keep it in the log only
+        log.debug("Unreadable request body: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(build(
+                        HttpStatus.BAD_REQUEST,
+                        "MALFORMED_REQUEST",
+                        "Malformed request",
+                        "The request body is missing, is not valid JSON or has unknown fields",
+                        path(request)));
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleServletRequestBindingException(
+            ServletRequestBindingException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        String detail = ex instanceof MissingRequestHeaderException missing
+                ? "Required header '" + missing.getHeaderName() + "' is missing"
+                : "The request is missing required parameters";
+        return ResponseEntity.badRequest()
+                .body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", "Missing parameter", detail, path(request)));
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(
+            TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return ResponseEntity.badRequest()
+                .body(build(
+                        HttpStatus.BAD_REQUEST,
+                        "INVALID_PARAMETER",
+                        "Invalid parameter",
+                        "Parameter '" + ex.getPropertyName() + "' has an invalid format",
+                        path(request)));
+    }
+
+    /** Remaining framework errors (405, 406, 415, no handler...): add our extensions to Spring's problem. */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        // Spring passes body == null for its own exceptions and builds the ProblemDetail in super
+        ResponseEntity<Object> response = super.handleExceptionInternal(ex, body, headers, statusCode, request);
+        if (response != null && response.getBody() instanceof ProblemDetail problem && lacksExtensions(problem)) {
+            HttpStatus known = HttpStatus.resolve(problem.getStatus());
+            String code = known != null ? known.name() : "HTTP_" + problem.getStatus();
+            problem.setType(type(code));
+            problem.setProperty("code", code);
+            problem.setProperty("timestamp", Instant.now());
+            problem.setInstance(URI.create(path(request)));
+        }
+        return response;
+    }
+
+    private static boolean lacksExtensions(ProblemDetail problem) {
+        Map<String, Object> properties = problem.getProperties();
+        return properties == null || !properties.containsKey("code");
+    }
+
+    private static ResponseEntity<Object> problem(
+            HttpStatus status, String code, String title, String detail, HttpServletRequest request) {
+        return ResponseEntity.status(status).body(build(status, code, title, detail, request.getRequestURI()));
+    }
+
+    private static ProblemDetail build(HttpStatus status, String code, String title, String detail, String path) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setType(type(code));
+        problem.setTitle(title);
+        problem.setInstance(URI.create(path));
+        problem.setProperty("code", code);
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    private static URI type(String code) {
+        return URI.create(
+                "urn:saga-commerce:problem:" + code.toLowerCase(Locale.ROOT).replace('_', '-'));
+    }
+
+    private static String path(WebRequest request) {
+        return request instanceof ServletWebRequest servlet
+                ? servlet.getRequest().getRequestURI()
+                : "/";
+    }
+}
