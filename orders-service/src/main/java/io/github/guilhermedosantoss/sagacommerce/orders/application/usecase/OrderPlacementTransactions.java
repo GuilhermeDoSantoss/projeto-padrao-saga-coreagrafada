@@ -27,8 +27,11 @@ public class OrderPlacementTransactions {
     private final Duration keyRetention;
 
     public OrderPlacementTransactions(
-            OrderRepository orders, IdempotencyKeyStore idempotencyKeys, OrderEventOutbox outbox,
-            OrderIdGenerator ids, Duration keyRetention) {
+            OrderRepository orders,
+            IdempotencyKeyStore idempotencyKeys,
+            OrderEventOutbox outbox,
+            OrderIdGenerator ids,
+            Duration keyRetention) {
         this.orders = Objects.requireNonNull(orders, "orders");
         this.idempotencyKeys = Objects.requireNonNull(idempotencyKeys, "idempotencyKeys");
         this.outbox = Objects.requireNonNull(outbox, "outbox");
@@ -57,11 +60,11 @@ public class OrderPlacementTransactions {
     /** Order, idempotency key and {@code orders.created} outbox row: one atomic local transaction. */
     @Transactional
     public PlaceOrderResult create(PlaceOrderCommand command, Instant now) {
-        Order order = Order.place(ids.next(), command.customerId(), command.productId(), command.quantity(),
-                command.paymentType(), now);
+        Order order = Order.place(
+                ids.next(), command.customerId(), command.productId(), command.quantity(), command.paymentType(), now);
         orders.add(order);
-        idempotencyKeys.claim(new IdempotencyRecord(command.idempotencyKey(), command.fingerprint(), order.id(), now,
-                now.plus(keyRetention)));
+        idempotencyKeys.claim(new IdempotencyRecord(
+                command.idempotencyKey(), command.fingerprint(), order.id(), now, now.plus(keyRetention)));
         order.pullDomainEvents().forEach(outbox::record);
         return new PlaceOrderResult(order.id(), order.status(), now, false);
     }

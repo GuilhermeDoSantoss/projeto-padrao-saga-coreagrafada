@@ -19,11 +19,18 @@ public record Money(long amountCents, Currency currency) {
     }
 
     public static Money of(long amountCents, String currencyCode) {
+        if (currencyCode == null) {
+            throw new DomainValidationException("currency is required");
+        }
         try {
             return new Money(amountCents, Currency.getInstance(currencyCode));
-        } catch (IllegalArgumentException | NullPointerException ex) {
+        } catch (IllegalArgumentException ex) {
             throw new DomainValidationException("unknown currency: " + currencyCode);
         }
+    }
+
+    public boolean isPositive() {
+        return amountCents > 0;
     }
 
     /** Multiplies without silent overflow. */

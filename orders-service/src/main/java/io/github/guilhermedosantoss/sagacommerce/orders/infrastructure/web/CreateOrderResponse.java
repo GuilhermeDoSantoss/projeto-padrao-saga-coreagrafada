@@ -7,6 +7,4 @@ import java.util.UUID;
 /** Acceptance of an order. {@code status} is always {@code PENDING}: the saga has only started. */
 @Schema(description = "Order accepted and persisted locally; the saga continues asynchronously")
 record CreateOrderResponse(
-        UUID orderId,
-        @Schema(example = "PENDING") String status,
-        Instant createdAt) {}
+        UUID orderId, @Schema(example = "PENDING") String status, Instant createdAt) {}

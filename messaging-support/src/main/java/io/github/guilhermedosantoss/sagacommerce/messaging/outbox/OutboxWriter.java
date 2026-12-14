@@ -28,8 +28,8 @@ public final class OutboxWriter {
                 INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, topic, message_key,
                     schema_version, payload, correlation_id, causation_id, traceparent, tracestate,
                     status, attempts, next_attempt_at, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, %s, ?, ?, ?, ?, 'PENDING', 0, ?, ?)
-                """.formatted(dialect.jsonPlaceholder());
+                VALUES (?, ?, ?, ?, ?, ?, ?, {payload}, ?, ?, ?, ?, 'PENDING', 0, ?, ?)
+                """.replace("{payload}", dialect.jsonPlaceholder());
     }
 
     /**
@@ -43,7 +43,8 @@ public final class OutboxWriter {
                     "outbox append must run inside the business transaction (event " + message.eventId() + ")");
         }
         Instant now = clock.instant();
-        jdbc.update(insertSql,
+        jdbc.update(
+                insertSql,
                 dialect.bindUuid(message.eventId()),
                 message.aggregateType(),
                 dialect.bindUuid(message.aggregateId()),

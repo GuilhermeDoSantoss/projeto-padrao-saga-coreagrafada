@@ -40,9 +40,14 @@ public class OrdersCreatedContractTest {
         OutboxWriter writer = mock(OutboxWriter.class);
         UUID order = UUID.randomUUID();
         UUID product = UUID.randomUUID();
-        new OutboxOrderEventPublisher(writer, new EnvelopeSerializer(JSON), new UuidV7Generator()).record(
-                new OrderPlaced(new OrderId(order), new CustomerId("demo-customer-001"), new ProductId(product),
-                        new Quantity(2), PaymentType.CREDIT_CARD, Instant.parse("2026-12-14T10:00:00.123456Z")));
+        new OutboxOrderEventPublisher(writer, new EnvelopeSerializer(JSON), new UuidV7Generator())
+                .record(new OrderPlaced(
+                        new OrderId(order),
+                        new CustomerId("demo-customer-001"),
+                        new ProductId(product),
+                        new Quantity(2),
+                        PaymentType.CREDIT_CARD,
+                        Instant.parse("2026-12-14T10:00:00.123456Z")));
 
         ArgumentCaptor<OutboxMessage> captor = ArgumentCaptor.forClass(OutboxMessage.class);
         verify(writer).append(captor.capture());
@@ -50,7 +55,8 @@ public class OrdersCreatedContractTest {
         JsonNode envelope = JSON.readTree(message.payload());
 
         assertThat(violations(envelope)).isEmpty();
-        assertThat(envelope.get("eventId").asString()).isEqualTo(message.eventId().toString());
+        assertThat(envelope.get("eventId").asString())
+                .isEqualTo(message.eventId().toString());
         assertThat(envelope.get("aggregateId").asString()).isEqualTo(order.toString());
         assertThat(envelope.get("correlationId").asString()).isEqualTo(order.toString());
         assertThat(envelope.get("payload").get("orderId").asString()).isEqualTo(order.toString());
@@ -82,7 +88,9 @@ public class OrdersCreatedContractTest {
         assertThat(violations(wrongVersion)).isNotEmpty();
         ObjectNode unknownField = valid.deepCopy();
         unknownField.put("futureField", "ignored by consumers");
-        assertThat(violations(unknownField)).as("forward compatible: unknown fields allowed").isEmpty();
+        assertThat(violations(unknownField))
+                .as("forward compatible: unknown fields allowed")
+                .isEmpty();
     }
 
     /** Validates a message against the orders.created v1 schema; shared with the integration tests. */
@@ -92,7 +100,8 @@ public class OrdersCreatedContractTest {
 
     private static Schema schema() {
         try (InputStream in = Files.newInputStream(SCHEMA)) {
-            return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(in);
+            return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                    .getSchema(in);
         } catch (IOException ex) {
             throw new IllegalStateException("cannot read " + SCHEMA.toAbsolutePath(), ex);
         }

@@ -2,6 +2,7 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayScheduler;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxSqlDialect;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
@@ -16,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,13 +31,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Transactional outbox infrastructure (ADR-005): the writer is available to every service with a
  * {@link JdbcTemplate}; the relay is opt-in through {@code saga.messaging.outbox.relay.enabled}.
  */
-@AutoConfiguration(afterName = {
-    "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration",
-    "org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration",
-    "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration",
-    "org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration",
-    "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration"
-})
+@AutoConfiguration(
+        afterName = {
+            "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration",
+            "org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration",
+            "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration",
+            "org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration",
+            "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration"
+        })
 @ConditionalOnClass(JdbcTemplate.class)
 @ConditionalOnBean({JdbcTemplate.class, DataSource.class})
 @EnableConfigurationProperties(OutboxProperties.class)
@@ -68,13 +71,27 @@ public class OutboxAutoConfiguration {
                 ? relay.instanceId()
                 : environment.getProperty("spring.application.name", "service") + "-"
                         + UUID.randomUUID().toString().substring(0, 8);
-        return new OutboxRelay(jdbcTemplate, new TransactionTemplate(transactionManager), dialect, kafkaTemplate,
-                clock.getIfAvailable(Clock::systemUTC), relay, instanceId, new PublishFailureClassifier());
+        return new OutboxRelay(
+                jdbcTemplate,
+                new TransactionTemplate(transactionManager),
+                dialect,
+                kafkaTemplate,
+                clock.getIfAvailable(Clock::systemUTC),
+                relay,
+                instanceId,
+                new PublishFailureClassifier());
     }
 
     @Bean
     @ConditionalOnBean(OutboxRelay.class)
     OutboxRelayScheduler outboxRelayScheduler(OutboxRelay outboxRelay, OutboxProperties properties) {
         return new OutboxRelayScheduler(outboxRelay, properties.relay());
+    }
+
+    /** Always present with the outbox, so health groups can reference {@code outboxRelay} in every service. */
+    @Bean
+    @ConditionalOnClass(HealthIndicator.class)
+    OutboxRelayHealthIndicator outboxRelayHealthIndicator(ObjectProvider<OutboxRelayScheduler> scheduler) {
+        return new OutboxRelayHealthIndicator(scheduler.getIfAvailable());
     }
 }

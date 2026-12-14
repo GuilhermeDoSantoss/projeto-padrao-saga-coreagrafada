@@ -16,7 +16,7 @@ import java.util.Objects;
  *
  * <p>Not transactional itself: each step runs in its own transaction.
  */
-public class PlaceOrderUseCase {
+public final class PlaceOrderUseCase {
 
     private final OrderPlacementTransactions transactions;
     private final Clock clock;
@@ -34,7 +34,8 @@ public class PlaceOrderUseCase {
         try {
             return transactions.create(command, clock.instant());
         } catch (IdempotencyKeyAlreadyClaimedException lostRace) {
-            return transactions.findReplay(command, clock.instant())
+            return transactions
+                    .findReplay(command, clock.instant())
                     .orElseThrow(() -> new IllegalStateException(
                             "Idempotency-Key claimed concurrently but no live record found", lostRace));
         }

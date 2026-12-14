@@ -59,19 +59,42 @@ class OrderController {
                     + "locally\", not \"confirmed\": poll GET /api/v1/orders/{orderId} until CONFIRMED or "
                     + "CANCELLED. Repeating a request with the same Idempotency-Key and payload returns the original "
                     + "response with Idempotent-Replayed: true; the same key with another payload returns 409.")
-    @ApiResponse(responseCode = "201", description = "Order accepted (or replayed)", headers = {
-            @Header(name = "Location", description = "URI of the order"),
-            @Header(name = IDEMPOTENT_REPLAYED, description = "true when this response replays an earlier request")})
-    @ApiResponse(responseCode = "400", description = "Invalid body or Idempotency-Key",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "Idempotency-Key reused with a different payload",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "503", description = "Database unavailable; safe to retry with the same key",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "201",
+            description = "Order accepted (or replayed)",
+            headers = {
+                @Header(name = "Location", description = "URI of the order"),
+                @Header(name = IDEMPOTENT_REPLAYED, description = "true when this response replays an earlier request")
+            })
+    @ApiResponse(
+            responseCode = "400",
+            description = "Invalid body or Idempotency-Key",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Idempotency-Key reused with a different payload",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "Database unavailable; safe to retry with the same key",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<CreateOrderResponse> placeOrder(
-            @Parameter(in = ParameterIn.HEADER, required = true, example = "7f6c2a9e-demo-0001",
-                    description = "Client-generated key, 8-128 chars [A-Za-z0-9_-]; reuse it when retrying")
-            @RequestHeader(IDEMPOTENCY_KEY) String idempotencyKey,
+            @Parameter(
+                            in = ParameterIn.HEADER,
+                            required = true,
+                            example = "7f6c2a9e-demo-0001",
+                            description = "Client-generated key, 8-128 chars [A-Za-z0-9_-]; reuse it when retrying")
+                    @RequestHeader(IDEMPOTENCY_KEY)
+                    String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest body) {
         PlaceOrderResult result = placeOrder.execute(new PlaceOrderCommand(
                 new IdempotencyKey(idempotencyKey),
@@ -83,16 +106,27 @@ class OrderController {
                 // relative reference (RFC 9110 §10.2.2): never built from the client-controlled Host header
                 .location(URI.create(BASE_PATH + "/" + result.orderId()))
                 .header(IDEMPOTENT_REPLAYED, Boolean.toString(result.replayed()))
-                .body(new CreateOrderResponse(result.orderId().value(), result.status().name(), result.createdAt()));
+                .body(new CreateOrderResponse(
+                        result.orderId().value(), result.status().name(), result.createdAt()));
     }
 
     @GetMapping("/{orderId}")
     @Operation(summary = "Get an order", description = "Returns the persisted state, which may be intermediate.")
     @ApiResponse(responseCode = "200", description = "Order found")
-    @ApiResponse(responseCode = "400", description = "Malformed order id",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "404", description = "Order not found",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "Malformed order id",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "Order not found",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetail.class)))
     OrderResponse getOrder(@PathVariable UUID orderId) {
         return OrderResponse.of(getOrder.execute(new OrderId(orderId)));
     }

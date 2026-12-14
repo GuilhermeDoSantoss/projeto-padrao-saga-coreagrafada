@@ -37,8 +37,7 @@ public record TopicSpec(
             throw new IllegalArgumentException(name + ": retention must be positive");
         }
         if (minInsyncReplicas < 1 || minInsyncReplicas > replicationFactor) {
-            throw new IllegalArgumentException(
-                    name + ": minInsyncReplicas must be between 1 and replicationFactor");
+            throw new IllegalArgumentException(name + ": minInsyncReplicas must be between 1 and replicationFactor");
         }
     }
 

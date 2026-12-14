@@ -29,7 +29,9 @@ class TopicsPropertiesTest {
 
     @Test
     void resolvesToNoTopicsWhenNothingIsOwned() {
-        assertThat(bind(Map.of("saga.messaging.topics.defaults.partitions", "3")).resolve()).isEmpty();
+        assertThat(bind(Map.of("saga.messaging.topics.defaults.partitions", "3"))
+                        .resolve())
+                .isEmpty();
     }
 
     @Test

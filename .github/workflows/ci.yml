@@ -34,7 +34,7 @@ jobs:
         run: scripts/ci-provision-maven.sh
       - name: Image tags are consistent between Compose and Testcontainers
         run: scripts/check-image-versions.sh
-      - name: Build and run unit/architecture tests (no Docker)
+      - name: Build, unit/architecture tests, formatting (Spotless) and static analysis (SpotBugs), no Docker
         run: ./mvnw -B -ntp -DskipITs verify
       - name: Upload unit test reports
         if: always()
@@ -71,6 +71,13 @@ jobs:
         with:
           name: failsafe-reports
           path: "**/target/failsafe-reports/"
+          if-no-files-found: warn
+      - name: Upload coverage reports (JaCoCo, unit + integration)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: "**/target/site/jacoco/"
           if-no-files-found: warn
 
   secrets:

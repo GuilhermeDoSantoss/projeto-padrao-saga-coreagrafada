@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -30,6 +31,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 /** HTTP contract of the Orders API: status codes, headers and RFC 9457 bodies. */
 @WebMvcTest(OrderController.class)
+@Import(JsonInputConfiguration.class)
 class OrderControllerTest {
 
     private static final UUID ORDER = UUID.fromString("0194b9a6-0000-7000-8000-000000000001");
@@ -49,12 +51,13 @@ class OrderControllerTest {
 
     @Test
     void createdOrderReturns201WithRelativeLocationAndPendingBody() {
-        given(placeOrder.execute(any())).willReturn(
-                new PlaceOrderResult(new OrderId(ORDER), OrderStatus.PENDING, CREATED, false));
+        given(placeOrder.execute(any()))
+                .willReturn(new PlaceOrderResult(new OrderId(ORDER), OrderStatus.PENDING, CREATED, false));
 
         MvcTestResult result = post("key-00000001", BODY);
 
-        assertThat(result).hasStatus(201)
+        assertThat(result)
+                .hasStatus(201)
                 .hasHeader("Location", "/api/v1/orders/" + ORDER)
                 .hasHeader("Idempotent-Replayed", "false");
         assertThat(result).bodyJson().extractingPath("$.orderId").isEqualTo(ORDER.toString());
@@ -69,15 +72,18 @@ class OrderControllerTest {
 
     @Test
     void replayIsFlaggedInTheHeader() {
-        given(placeOrder.execute(any())).willReturn(
-                new PlaceOrderResult(new OrderId(ORDER), OrderStatus.PENDING, CREATED, true));
+        given(placeOrder.execute(any()))
+                .willReturn(new PlaceOrderResult(new OrderId(ORDER), OrderStatus.PENDING, CREATED, true));
 
         assertThat(post("key-00000001", BODY)).hasStatus(201).hasHeader("Idempotent-Replayed", "true");
     }
 
     @Test
     void missingIdempotencyKeyIs400() {
-        MvcTestResult result = mvc.post().uri("/api/v1/orders").contentType(MediaType.APPLICATION_JSON).content(BODY)
+        MvcTestResult result = mvc.post()
+                .uri("/api/v1/orders")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(BODY)
                 .exchange();
 
         assertProblem(result, 400, "MISSING_PARAMETER");
@@ -98,7 +104,10 @@ class OrderControllerTest {
                 {"customerId":"x","productId":"not-a-uuid","quantity":0,"paymentType":"BOLETO"}""");
 
         assertProblem(result, 400, "VALIDATION_FAILED");
-        assertThat(result).bodyJson().extractingPath("$.validationErrors[*].field").asArray()
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.validationErrors[*].field")
+                .asArray()
                 .containsExactlyInAnyOrder("customerId", "productId", "quantity", "paymentType");
         verifyNoInteractions(placeOrder);
     }
@@ -113,8 +122,18 @@ class OrderControllerTest {
     }
 
     @Test
+    void quantityMustBeAJsonIntegerNotADecimalOrAString() {
+        assertProblem(
+                post("key-00000001", BODY.replace("\"quantity\":2", "\"quantity\":2.7")), 400, "MALFORMED_REQUEST");
+        assertProblem(
+                post("key-00000001", BODY.replace("\"quantity\":2", "\"quantity\":\"2\"")), 400, "MALFORMED_REQUEST");
+        verifyNoInteractions(placeOrder);
+    }
+
+    @Test
     void reusedKeyWithAnotherPayloadIs409() {
-        given(placeOrder.execute(any())).willThrow(new IdempotencyKeyReusedException(new IdempotencyKey("key-00000001")));
+        given(placeOrder.execute(any()))
+                .willThrow(new IdempotencyKeyReusedException(new IdempotencyKey("key-00000001")));
 
         assertProblem(post("key-00000001", BODY), 409, "IDEMPOTENCY_KEY_REUSED");
     }
@@ -137,14 +156,25 @@ class OrderControllerTest {
         MvcTestResult result = post("key-00000001", BODY);
 
         assertProblem(result, 500, "INTERNAL_ERROR");
-        assertThat(result.getResponse().getContentAsString()).doesNotContain("secret_table", "IllegalStateException",
-                "at io.github");
+        assertThat(result.getResponse().getContentAsString())
+                .doesNotContain("secret_table", "IllegalStateException", "at io.github");
     }
 
     @Test
     void getReturnsTheOrderAndOmitsNotApplicableFields() {
-        given(getOrder.execute(new OrderId(ORDER))).willReturn(new OrderView(ORDER, "demo-customer-001",
-                UUID.randomUUID(), 2, "PIX", "PENDING", null, null, null, CREATED, CREATED));
+        given(getOrder.execute(new OrderId(ORDER)))
+                .willReturn(new OrderView(
+                        ORDER,
+                        "demo-customer-001",
+                        UUID.randomUUID(),
+                        2,
+                        "PIX",
+                        "PENDING",
+                        null,
+                        null,
+                        null,
+                        CREATED,
+                        CREATED));
 
         MvcTestResult result = mvc.get().uri("/api/v1/orders/{id}", ORDER).exchange();
 
@@ -170,14 +200,20 @@ class OrderControllerTest {
     }
 
     private MvcTestResult post(String key, String body) {
-        return mvc.post().uri("/api/v1/orders").header("Idempotency-Key", key)
-                .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+        return mvc.post()
+                .uri("/api/v1/orders")
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
     }
 
     private static void assertProblem(MvcTestResult result, int status, String code) {
         assertThat(result).hasStatus(status).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo(code);
-        assertThat(result).bodyJson().extractingPath("$.type")
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.type")
                 .isEqualTo("urn:saga-commerce:problem:" + code.toLowerCase().replace('_', '-'));
         assertThat(result).bodyJson().extractingPath("$.status").isEqualTo(status);
         assertThat(result).bodyJson().hasPath("$.title").hasPath("$.instance").hasPath("$.timestamp");

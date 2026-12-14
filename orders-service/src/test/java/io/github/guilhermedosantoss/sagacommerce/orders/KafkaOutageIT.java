@@ -45,8 +45,9 @@ class KafkaOutageIT {
     @Test
     void staysReadyWhileKafkaIsDownAndReportsTheBrokerAsDown() {
         RestClient client = RestClient.create("http://localhost:" + port);
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(get(client, "/actuator/health").getStatusCode().value()).isEqualTo(200));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(
+                        get(client, "/actuator/health").getStatusCode().value())
+                .isEqualTo(200));
 
         KAFKA.stop();
 
@@ -56,19 +57,25 @@ class KafkaOutageIT {
             assertThat(componentStatus(health, "kafkaBroker")).isEqualTo("DOWN");
             assertThat(componentStatus(health, "db")).isEqualTo("UP");
         });
-        assertThat(get(client, "/actuator/health/readiness").getStatusCode().value()).isEqualTo(200);
-        assertThat(get(client, "/actuator/health/liveness").getStatusCode().value()).isEqualTo(200);
+        assertThat(get(client, "/actuator/health/readiness").getStatusCode().value())
+                .isEqualTo(200);
+        assertThat(get(client, "/actuator/health/liveness").getStatusCode().value())
+                .isEqualTo(200);
     }
 
     @SuppressWarnings("rawtypes")
     private static ResponseEntity<Map> get(RestClient client, String path) {
-        return client.get().uri(path).retrieve().onStatus(HttpStatusCode::isError, (request, response) -> { })
+        return client.get()
+                .uri(path)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
                 .toEntity(Map.class);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static Object componentStatus(ResponseEntity<Map> health, String component) {
-        Map<String, Map<String, Object>> components = (Map<String, Map<String, Object>>) health.getBody().get("components");
+        Map<String, Map<String, Object>> components =
+                (Map<String, Map<String, Object>>) health.getBody().get("components");
         return components.get(component).get("status");
     }
 }

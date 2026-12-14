@@ -29,7 +29,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties(prefix = "saga.messaging.topics")
 public record TopicsProperties(
-        @DefaultValue Defaults defaults, List<TopicDefinition> owned, @DefaultValue Provisioning provisioning) {
+        @DefaultValue Defaults defaults,
+        List<TopicDefinition> owned,
+        @DefaultValue Provisioning provisioning) {
 
     public TopicsProperties {
         owned = owned == null ? List.of() : List.copyOf(owned);
@@ -58,11 +60,7 @@ public record TopicsProperties(
 
     /** One owned topic; {@code null} fields fall back to {@link Defaults}. */
     public record TopicDefinition(
-            String name,
-            Integer partitions,
-            Short replicationFactor,
-            Duration retention,
-            Integer minInsyncReplicas) {
+            String name, Integer partitions, Short replicationFactor, Duration retention, Integer minInsyncReplicas) {
 
         TopicSpec resolve(Defaults defaults) {
             Objects.requireNonNull(name, "every owned topic needs a name");
@@ -77,5 +75,6 @@ public record TopicsProperties(
 
     /** Retry policy for provisioning while the broker is unreachable. */
     public record Provisioning(
-            @DefaultValue("1s") Duration initialBackoff, @DefaultValue("60s") Duration maxBackoff) {}
+            @DefaultValue("1s") Duration initialBackoff,
+            @DefaultValue("60s") Duration maxBackoff) {}
 }

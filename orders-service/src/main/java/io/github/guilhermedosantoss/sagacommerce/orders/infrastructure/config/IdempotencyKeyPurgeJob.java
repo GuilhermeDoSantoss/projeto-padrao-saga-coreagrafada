@@ -26,7 +26,8 @@ public class IdempotencyKeyPurgeJob {
         this.batchSize = properties.idempotency().purgeBatchSize();
     }
 
-    @Scheduled(initialDelayString = "${saga.orders.idempotency.purge-interval:1h}",
+    @Scheduled(
+            initialDelayString = "${saga.orders.idempotency.purge-interval:1h}",
             fixedDelayString = "${saga.orders.idempotency.purge-interval:1h}")
     void purge() {
         try {

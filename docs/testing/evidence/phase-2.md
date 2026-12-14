@@ -4,17 +4,17 @@
 
 ## 1. Build e testes
 
-Comando: `./mvnw -B -ntp clean verify` (todos os módulos). Término: **2026-12-14T06:41:34Z**, `BUILD SUCCESS`.
+Comando: `./mvnw -B -ntp clean verify` (todos os módulos), que desde a revisão da Fase 2 também executa **Spotless** (formatação), **SpotBugs** (análise estática) e **JaCoCo** (cobertura). Última execução: branch `claude/phase-2-review-fixes`, SHA `800daf5`, término **2026-12-14T07:51:53Z**, `BUILD SUCCESS`, **0 falhas e 0 testes ignorados**, SpotBugs com **0 achados** nos 4 módulos, Spotless sem violações.
 
-| Módulo | Unitários e arquitetura (Surefire) | Integração (Failsafe, Testcontainers) | Falhas |
-|---|---|---|---|
-| `messaging-support` | 29 | 22 | 0 |
-| `orders-service` | 55 | 25 | 0 |
-| `inventory-service` | 3 | 13 | 0 |
-| `payments-service` | 3 | 9 | 0 |
-| **Total** | **90** | **69** | **0** |
+| Módulo | Unitários e arquitetura (Surefire) | Integração (Failsafe, Testcontainers) | Falhas | Cobertura de linhas (JaCoCo, informativa) |
+|---|---|---|---|---|
+| `messaging-support` | 38 | 26 | 0 | 85,7% (478/558); ramos 75,8% |
+| `orders-service` | 58 | 27 | 0 | 94,9% (468/493); ramos 65,6% |
+| `inventory-service` | 3 | 13 | 0 | — (só a classe de bootstrap) |
+| `payments-service` | 3 | 9 | 0 | — (só a classe de bootstrap) |
+| **Total** | **102** | **75** | **0** | |
 
-Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **89 testes**.
+Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **107 testes**: 89 na entrega integrada pelo PR #17 (execução de 06:41:34Z: 90 + 69 = 159) e 18 nas correções da revisão ([seção 7](#7-revisão-independente-e-segunda-rodada-de-correções)).
 
 ### 1.1. Testes novos e o que provam
 
@@ -33,7 +33,9 @@ Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **89 testes**.
 
 ## 2. Smoke test na stack Docker Compose
 
-Comandos: `scripts/infra-up.sh`, `scripts/start-services.sh`, `scripts/smoke-test.sh --with-services`. Resultado: **35/35** verificações aprovadas às **2026-12-14T06:37:32Z** (27 da Fase 1 + 8 novas):
+Comandos: `scripts/infra-up.sh`, `scripts/start-services.sh`, `scripts/smoke-test.sh --with-services`. Resultado: **34/34** verificações aprovadas (27 da Fase 1 + 7 novas), às 2026-12-14T06:37:32Z (código do PR #17) e de novo às **2026-12-14T07:53:02Z** (SHA `800daf5`, com as correções). Na segunda execução, a *liveness* do Orders também mostrou o componente novo: `{"livenessState":UP, "outboxRelay":UP}`.
+
+> **Correção:** a primeira versão deste documento e do PR #17 dizia "35/35". A contagem usava `grep -c "[ ok ]"`, que também conta a linha final "all smoke checks passed". O número real de verificações é 34 (defeito de documentação F2-D07).
 
 ```text
 [info] Orders flow (Phase 2)
@@ -149,3 +151,71 @@ A coluna `payload` é do tipo `JSON` no MySQL, que **normaliza** o documento (or
 | `traceId` no Problem Details e `traceparent` no outbox | Dependem do OpenTelemetry (Fase 6); hoje ficam ausentes, não nulos inventados | PEND-F2-02 |
 | E2E completos da saga (E2E-01/02/03) | Exigem Inventory e Payments | [E2E_SCENARIOS.md](../E2E_SCENARIOS.md) |
 | Execução no notebook pessoal | Não é requisito | — |
+
+## 7. Revisão independente e segunda rodada de correções
+
+> **Linha do tempo.** O [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) foi integrado em `main` em 2026-12-14T07:02:32Z com o head `3654fa9`, **antes** das correções abaixo. Elas foram reconstruídas sobre `main` no branch `claude/phase-2-review-fixes` e seguem em PR próprio, com a formatação mecânica isolada num commit `style:` separado das correções de concorrência e transação.
+
+Depois da abertura do PR #17, uma **revisão independente** (um agente revisor que recebeu o código e a especificação, não as conclusões da primeira revisão) procurou defeitos de concorrência, transação, perda de eventos, contrato HTTP, domínio, schema e testes falsamente positivos. Ela confirmou como corretos a idempotência sob concorrência, os limites transacionais, o fencing, o UUIDv7 e o contrato RFC 9457. **Cada achado foi verificado no código antes de corrigir**, e cada correção começou por um teste que falhava contra o código antigo (vermelho) e passou depois (verde).
+
+### 7.1. Os 8 testes que falharam antes das correções
+
+Executados contra o código do PR #17 em 2026-12-14 (MySQL 8.4.13, PostgreSQL 18.7, Kafka 4.3.2 reais):
+
+| # | Teste | Falha observada | Achado |
+|---|---|---|---|
+| 1 | `MySqlOutboxRelayIT` e `PostgresOutboxRelayIT` `.aSynchronousSendFailureEndsTheCycleWithoutBlockingOnEveryRecord` | ciclo de **8,0 s** para 4 registros (esperado < 5 s) | M1 |
+| 2 | `MySqlOutboxRelayIT.aClaimLocksOnlyTheRowsItReturns` | o segundo relay recebeu **0** linhas (esperado 1); no PostgreSQL passava | M3 |
+| 3 | `OutboxUnitTest.environmentProblemsAreRetriedNotParked` | autenticação/versão classificadas como não retriáveis | M2, L3 |
+| 4 | `OutboxUnitTest.retryDelayFollowsTheCappedBackoffPlusBoundedJitter` | atraso acima do teto de 60 s | L4 |
+| 5 | `OutboxRelaySchedulerTest.aFullBatchThatPublishedNothingWaitsForTheNextPollInsteadOfSpinning` | centenas de ciclos em 0,7 s | M2 |
+| 6 | `OutboxRelaySchedulerTest` (erro fatal) | um `Error` cancelava a tarefa sem registro | L2 |
+| 7 | `OrderTest.anAuthorizationMustCarryAPositiveTotal` | total 0 aceito pelo domínio | L1 |
+| 8 | `OrderControllerTest.quantityMustBeAJsonIntegerNotADecimalOrAString` | `2.7` e `"2"` aceitos | L6 |
+
+### 7.2. Achados classificados
+
+| # | Achado | Classificação | Correção | Prova depois (verde) |
+|---|---|---|---|---|
+| R2-01 (M1) | O prazo do lote começava **depois** dos envios; com o broker fora, cada envio bloqueava `max.block.ms` (50 × 10 s ≫ lease de 60 s) e outro relay podia reassumir linhas ainda em envio, publicando em duplicidade | **Defeito confirmado** (média) | Prazo calculado antes dos envios; o lote para no 1º erro síncrono retriável | < 5 s nos dois bancos |
+| R2-02 (M3) | **MySQL:** o claim (`OR` + `ORDER BY created_at`) fazia *filesort* e travava **todas** as linhas elegíveis antes do `LIMIT` | **Defeito confirmado** (média; só MySQL) | Duas consultas na ordem do índice `(status, next_attempt_at)`; sem migration nova | Verde nos dois bancos |
+| R2-03 (M2) | Autenticação e versão incompatível iam para `PARKED`; o *drain* repetia o ciclo sem progresso | **Defeito confirmado** (média) | `PARKED` só para erros do registro (autorização também passou a ser retriável, mudança registrada no ADR-005); o *drain* só continua com progresso | Testes 3 e 5 verdes |
+| R2-04 (L2) | Um `Error` dentro do ciclo cancelava a tarefa periódica sem nenhum registro, com o serviço aparentemente saudável | **Defeito confirmado** (baixa) | **Sem `catch (Throwable)`:** `RuntimeException` → log e nova tentativa; `Error` → log ERROR com stack trace, estado de falha, erro repropagado (nenhum ciclo novo) e health `outboxRelay` DOWN no grupo de *liveness* do Orders | `aFatalErrorStopsTheRelayAndIsReported`; **teste de mutação**: removendo o `throw`, o teste falha (`TooManyActualInvocations`) |
+| R2-05 (L3) | A interrupção no desligamento consumia uma das 10 tentativas não classificadas | **Defeito confirmado** (baixa) | `InterruptedException` é retriável | Teste 3 verde |
+| R2-06 (L4) | O jitter passava do teto de 60 s (até 72 s), contra o blueprint §12.1 | **Defeito confirmado** (baixa) | `min(backoff + jitter, 60 s)` | Teste 4 verde |
+| R2-07 (L1) | Autorização com total 0 passava no domínio e falhava no commit | **Defeito confirmado** (baixa) | Regra no aggregate (`Money.isPositive`) | Teste 7 verde |
+| R2-08 (L6) | `"quantity": 2.7` virava 2 e `"quantity": "2"` era aceito | **Defeito confirmado** (baixa) | Coerção estrita para inteiros no Jackson do HTTP | Teste 8 e `OrderApiIT.theRunningServiceRejectsNonIntegerQuantities` |
+| R2-09 | IT do outbox em REPEATABLE READ no MySQL; asserção que não podia falhar; duplicata sem verificação de `event-id` | **Fraqueza de teste** | READ COMMITTED via `IsolationLevelDataSourceAdapter`; a duplicata é provada pelo `event-id` | Verde |
+| L5 | Ordem por agregado depende do relógio de quem grava; `PARKED` bloqueia os eventos seguintes do mesmo pedido | **Risco de manutenção** (não ocorre na Fase 2: um evento por pedido) | Documentado no ADR-005 e em `orders-service.md` | — |
+| L7 | `OrderSnapshot` sem `stalled_since`; entidade sem `@Version` | **Risco de manutenção** para a Fase 4 | PEND-F2-08 | — |
+
+### 7.3. Os 13 alertas originais do SpotBugs
+
+Primeira execução (esforço máximo, limiar Low) sobre o código do PR #17:
+
+| Alerta | Onde | Classificação | Tratamento |
+|---|---|---|---|
+| `EI_EXPOSE_REP` ×3 e `EI_EXPOSE_REP2` ×3 | `TopicProvisioner.ProvisioningReport` | **Defeito confirmado** (o relatório lido pelo health indicator podia mudar depois de publicado) | Cópias imutáveis; `ProvisioningReportTest` falhava antes |
+| `NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE` | `ApiExceptionHandler.handleExceptionInternal` | **Defeito confirmado**; a investigação mostrou um segundo: `HttpStatus.valueOf(499)` lançava exceção dentro do próprio tratamento de erro | `HttpStatus.resolve` e leitura única do mapa; `ApiExceptionHandlerTest` falhava antes (`IllegalArgumentException: No matching constant for [499]`) |
+| `DCN_NULLPOINTER_EXCEPTION` | `Money.of` | **Risco de manutenção** (capturar NPE esconde bugs) | Validação explícita de moeda ausente |
+| `CT_CONSTRUCTOR_THROW` ×2 | `PlaceOrderUseCase`, `OutboxOrderEventPublisher` | **Falso positivo** no contexto (sem subclasses não confiáveis) | Resolvido no código: classes `final` |
+| `CT_CONSTRUCTOR_THROW` ×2 | `OrderPlacementTransactions`, `GetOrderUseCase` | **Falso positivo**: o Spring precisa criar subclasses CGLIB por causa do `@Transactional` | **Única exclusão**, restrita às duas classes, com justificativa em `config/spotbugs/exclude.xml` |
+| `VA_FORMAT_STRING_USES_NEWLINE` | `OutboxWriter` (SQL em *text block*) | **Falso positivo** (`\n` é correto em SQL) | Resolvido no código (`replace` em vez de `formatted`), sem exclusão |
+
+Verificação final sem nenhum filtro, no limiar Low: restam exatamente os 2 `CT_CONSTRUCTOR_THROW` excluídos acima. Com o filtro, no limiar Medium do gate: **0 achados** nos 4 módulos.
+
+### 7.4. Ferramentas de qualidade
+
+| Ferramenta | Versão | Uso | Compatibilidade verificada |
+|---|---|---|---|
+| Spotless + palantir-java-format | 3.12.0 + 2.81.0 | `verify` falha em código não formatado; `./mvnw spotless:apply` corrige | Java 21, Boot 4.2 (build completo) |
+| SpotBugs | 4.10.5 | `verify` falha em qualquer achado Medium ou High | idem |
+| JaCoCo | 0.8.16 | Relatório único de testes unitários e de integração por módulo; artefato `coverage-reports` no CI; sem meta | idem; artefato publicado no run de push do `e9a9fdf` |
+
+A formatação mudou 52 arquivos Java e foi aplicada num commit próprio, comprovadamente mecânico: sem espaços, o código de cada arquivo é idêntico e o conjunto de imports é o mesmo.
+
+### 7.5. Defeitos de documentação
+
+| # | Defeito | Correção |
+|---|---|---|
+| F2-D07 | O smoke test foi relatado como "35/35"; o `grep` contava também a linha final de resumo. São 34 verificações. | Corrigido aqui, no README e no checklist (a descrição do PR #17 não foi alterada, porque ele já estava integrado) |
