@@ -5,7 +5,9 @@
 #   - PostgreSQL: inventory_db owned by the non-superuser service role
 #   - with --with-services: health/readiness of the three services, Liquibase changesets applied,
 #     the seven saga topics provisioned with 3 partitions, and (Phase 2) the Orders flow:
-#     POST -> 201 PENDING, idempotent replay, 409 on key reuse, GET, outbox SENT, orders.created on Kafka
+#     POST -> 201 PENDING, idempotent replay, 409 on key reuse, GET, outbox SENT, orders.created on Kafka,
+#     and (Phase 3) the Inventory flow: catalog, idempotent stock adjustment, orders.created consumed from Kafka,
+#     RESERVED / REJECTED decisions, balances, inventory.* events on Kafka and the three dead-letter topics
 # Exit code is non-zero if any check fails.
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -79,11 +81,11 @@ SMOKE_KEY="smoke-$(date +%s)-$RANDOM"
 SMOKE_PRODUCT="0194b9a6-7e3c-7d2a-9b41-5f8a2c1e0d33"
 SMOKE_ORDER_ID=""
 
-# post_order <idempotency-key> <quantity>: writes headers/body to $SMOKE_TMP and prints the HTTP status
+# post_order <idempotency-key> <quantity> [product-id]: writes headers/body to $SMOKE_TMP, prints the HTTP status
 post_order() {
     curl -sS -o "$SMOKE_TMP/body" -D "$SMOKE_TMP/headers" -w '%{http_code}' -X POST "$ORDERS_URL" \
         -H 'Content-Type: application/json' -H "Idempotency-Key: $1" \
-        -d "{\"customerId\":\"smoke-customer\",\"productId\":\"$SMOKE_PRODUCT\",\"quantity\":$2,\"paymentType\":\"PIX\"}"
+        -d "{\"customerId\":\"smoke-customer\",\"productId\":\"${3:-$SMOKE_PRODUCT}\",\"quantity\":$2,\"paymentType\":\"PIX\"}"
 }
 
 json_field() {
@@ -130,9 +132,98 @@ order_outbox_sent() {
 }
 
 orders_created_on_kafka() {
-    compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:19092 \
-        --topic orders.created --from-beginning --timeout-ms 15000 --property print.key=true 2>/dev/null \
-        | grep -q "^$SMOKE_ORDER_ID"
+    on_kafka orders.created "$SMOKE_ORDER_ID"
+}
+
+INVENTORY_URL="http://localhost:${SERVICE_PORT[inventory-service]:-8082}/api/v1"
+SMOKE_INVENTORY_PRODUCT=""
+SMOKE_RESERVED_ORDER=""
+SMOKE_SHORT_ORDER=""
+
+json_number() {
+    grep -o "\"$1\":[0-9-]*" "$SMOKE_TMP/body" | head -1 | cut -d: -f2
+}
+
+inventory_phase3_changesets() {
+    [[ "$(psql_admin inventory_db "SELECT COUNT(*) FROM databasechangelog WHERE id IN (
+        'inventory-0003-create-products', 'inventory-0004-create-stock-levels',
+        'inventory-0005-create-stock-reservations', 'inventory-0006-create-stock-adjustments')")" == "4" ]]
+}
+
+product_is_created() {
+    local status
+    status="$(curl -sS -o "$SMOKE_TMP/body" -D "$SMOKE_TMP/headers" -w '%{http_code}' -X POST \
+        "$INVENTORY_URL/products" -H 'Content-Type: application/json' \
+        -d '{"name":"Smoke keyboard","unitPriceCents":12990,"initialQuantity":2}')"
+    [[ "$status" == "201" ]] || return 1
+    grep -qi '^location: /api/v1/products/' "$SMOKE_TMP/headers" || return 1
+    SMOKE_INVENTORY_PRODUCT="$(json_field productId)"
+    [[ -n "$SMOKE_INVENTORY_PRODUCT" ]]
+}
+
+# adjust <idempotency-key> <delta>: prints the HTTP status
+adjust() {
+    curl -sS -o "$SMOKE_TMP/body" -D "$SMOKE_TMP/headers" -w '%{http_code}' -X POST \
+        "$INVENTORY_URL/products/$SMOKE_INVENTORY_PRODUCT/stock/adjustments" -H 'Content-Type: application/json' \
+        -H "Idempotency-Key: $1" -d "{\"delta\":$2,\"reason\":\"smoke restock\"}"
+}
+
+adjustment_is_idempotent() {
+    local key
+    key="smoke-adjust-$(date +%s)-$RANDOM"
+    [[ "$(adjust "$key" 1)" == "201" ]] && [[ "$(json_number available)" == "3" ]] || return 1
+    [[ "$(adjust "$key" 1)" == "201" ]] && grep -qi '^idempotent-replayed: true' "$SMOKE_TMP/headers" || return 1
+    [[ "$(json_number available)" == "3" ]] || return 1
+    [[ "$(adjust "$key" 2)" == "409" ]] && grep -q '"code":"IDEMPOTENCY_KEY_REUSED"' "$SMOKE_TMP/body"
+}
+
+removal_beyond_available_conflicts() {
+    [[ "$(adjust "smoke-remove-$(date +%s)-$RANDOM" -99)" == "409" ]] \
+        && grep -q '"code":"INSUFFICIENT_AVAILABLE_STOCK"' "$SMOKE_TMP/body"
+}
+
+# reservation_is <order-id> <status> [rejection-reason]: polls the Inventory decision of an order
+reservation_is() {
+    local body
+    for _ in $(seq 1 30); do
+        body="$(curl -fsS "$INVENTORY_URL/stock-reservations?orderId=$1" 2>/dev/null)"
+        if grep -q "\"status\":\"$2\"" <<<"$body"; then
+            [[ -z "${3:-}" ]] || grep -q "\"rejectionReason\":\"$3\"" <<<"$body"
+            return
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+stock_is() {
+    curl -fsS "$INVENTORY_URL/products/$SMOKE_INVENTORY_PRODUCT/stock" \
+        | grep -q "\"available\":$1,\"reserved\":$2,\"sold\":$3"
+}
+
+place_order_for() {
+    [[ "$(post_order "smoke-$1-$(date +%s)-$RANDOM" "$2" "$SMOKE_INVENTORY_PRODUCT")" == "201" ]] || return 1
+    json_field orderId
+}
+
+# on_kafka <topic> <key>: true if a record with this key is on the topic. The output is captured first: piping
+# into "grep -q" would close the pipe early, the consumer would die on SIGPIPE and pipefail would report a failure.
+on_kafka() {
+    local records
+    records="$(compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:19092 \
+        --topic "$1" --from-beginning --timeout-ms 15000 --formatter-property print.key=true 2>/dev/null)"
+    grep -q "^$2" <<<"$records"
+}
+
+inventory_outbox_sent() {
+    local pending
+    for _ in $(seq 1 20); do
+        pending="$(psql_admin inventory_db "SELECT COUNT(*) FROM outbox_events
+            WHERE message_key IN ('$SMOKE_RESERVED_ORDER', '$SMOKE_SHORT_ORDER') AND status <> 'SENT'")"
+        [[ "$pending" == "0" ]] && return 0
+        sleep 1
+    done
+    return 1
 }
 
 topic_has_partitions() {
@@ -188,6 +279,37 @@ if [[ "${1:-}" == "--with-services" ]]; then
         check "orders.created record with key = orderId is on Kafka" orders_created_on_kafka
     else
         fail "POST /api/v1/orders returns 201 PENDING with Location"
+        failures=$((failures + 1))
+    fi
+
+    info "Inventory flow (Phase 3)"
+    check "inventory_db has the Phase 3 changesets (catalog, balances, reservations, adjustments)" \
+        inventory_phase3_changesets
+    for dlt in orders.created.inventory-service.dlt orders.confirmed.inventory-service.dlt \
+        payments.denied.inventory-service.dlt; do
+        check "dead-letter topic $dlt has 1 partition" topic_has_partitions "$dlt" 1
+    done
+    if [[ -n "$SMOKE_ORDER_ID" ]]; then
+        check "order for an unknown product is REJECTED (PRODUCT_NOT_FOUND) by Inventory" \
+            reservation_is "$SMOKE_ORDER_ID" REJECTED PRODUCT_NOT_FOUND
+        check "inventory.insufficient-stock record with key = orderId is on Kafka" \
+            on_kafka inventory.insufficient-stock "$SMOKE_ORDER_ID"
+    fi
+    if product_is_created; then
+        ok "POST /api/v1/products returns 201 with Location ($SMOKE_INVENTORY_PRODUCT)"
+        check "stock adjustment is applied once per Idempotency-Key (replay, 409 on reuse)" adjustment_is_idempotent
+        check "removal beyond the available balance returns 409" removal_beyond_available_conflicts
+        SMOKE_RESERVED_ORDER="$(place_order_for reserve 2)"
+        SMOKE_SHORT_ORDER="$(place_order_for short 5)"
+        check "orders.created consumed: order of 2 units is RESERVED" reservation_is "$SMOKE_RESERVED_ORDER" RESERVED
+        check "order of 5 units with 1 left is REJECTED (INSUFFICIENT_STOCK)" \
+            reservation_is "$SMOKE_SHORT_ORDER" REJECTED INSUFFICIENT_STOCK
+        check "balances are available=1 reserved=2 sold=0" stock_is 1 2 0
+        check "inventory outbox rows reach SENT" inventory_outbox_sent
+        check "inventory.reserved record with key = orderId is on Kafka" \
+            on_kafka inventory.reserved "$SMOKE_RESERVED_ORDER"
+    else
+        fail "POST /api/v1/products returns 201 with Location"
         failures=$((failures + 1))
     fi
 fi
