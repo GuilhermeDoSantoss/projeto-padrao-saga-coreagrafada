@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:saga-commerce:events:inventory.reserved:v1",
+  "title": "inventory.reserved v1",
+  "description": "Envelope and payload of inventory.reserved, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.2). aggregateId is the reservationId; correlationId is the orderId; causationId is the orders.created eventId. Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateType",
+    "aggregateId",
+    "correlationId",
+    "causationId",
+    "occurredAt",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "eventType": {
+      "const": "inventory.reserved"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "producer": {
+      "const": "inventory-service"
+    },
+    "aggregateType": {
+      "const": "StockReservation"
+    },
+    "aggregateId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "correlationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "causationId": {
+      "$ref": "#/$defs/uuid",
+      "description": "eventId of the event that caused this one"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "orderId",
+        "reservationId",
+        "productId",
+        "quantity",
+        "unitPriceCents",
+        "totalAmountCents",
+        "currency",
+        "customerId",
+        "paymentType"
+      ],
+      "properties": {
+        "orderId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "reservationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "productId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "unitPriceCents": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "price snapshot at reservation time, in cents"
+        },
+        "totalAmountCents": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "unitPriceCents x quantity; the consumer checks it"
+        },
+        "currency": {
+          "const": "BRL"
+        },
+        "customerId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{3,64}$"
+        },
+        "paymentType": {
+          "enum": [
+            "PIX",
+            "CREDIT_CARD"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

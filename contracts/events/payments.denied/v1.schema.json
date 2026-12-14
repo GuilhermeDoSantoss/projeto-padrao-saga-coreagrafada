@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:saga-commerce:events:payments.denied:v1",
+  "title": "payments.denied v1",
+  "description": "Envelope and payload of payments.denied, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.5). Definitive refusal only (a timeout never produces this event). Consumer contract fixed in Phase 3; the producer (Payments) implements it in Phase 4. Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateType",
+    "aggregateId",
+    "correlationId",
+    "causationId",
+    "occurredAt",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "eventType": {
+      "const": "payments.denied"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "producer": {
+      "const": "payments-service"
+    },
+    "aggregateType": {
+      "const": "Payment"
+    },
+    "aggregateId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "correlationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "causationId": {
+      "$ref": "#/$defs/uuid",
+      "description": "eventId of the event that caused this one"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "orderId",
+        "paymentId",
+        "reservationId",
+        "amountCents",
+        "currency",
+        "reason"
+      ],
+      "properties": {
+        "orderId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "paymentId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "reservationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "amountCents": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "currency": {
+          "const": "BRL"
+        },
+        "reason": {
+          "enum": [
+            "CARD_DECLINED",
+            "AMOUNT_LIMIT_EXCEEDED"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

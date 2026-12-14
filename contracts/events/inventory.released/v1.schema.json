@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:saga-commerce:events:inventory.released:v1",
+  "title": "inventory.released v1",
+  "description": "Envelope and payload of inventory.released, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.6). The compensation was applied exactly once; causationId is the payments.denied eventId. Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateType",
+    "aggregateId",
+    "correlationId",
+    "causationId",
+    "occurredAt",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "eventType": {
+      "const": "inventory.released"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "producer": {
+      "const": "inventory-service"
+    },
+    "aggregateType": {
+      "const": "StockReservation"
+    },
+    "aggregateId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "correlationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "causationId": {
+      "$ref": "#/$defs/uuid",
+      "description": "eventId of the event that caused this one"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "orderId",
+        "reservationId",
+        "productId",
+        "quantity",
+        "releaseReason",
+        "paymentId"
+      ],
+      "properties": {
+        "orderId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "reservationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "productId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "releaseReason": {
+          "const": "PAYMENT_DENIED"
+        },
+        "paymentId": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}
