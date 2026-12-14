@@ -149,16 +149,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
         // Spring passes body == null for its own exceptions and builds the ProblemDetail in super
         ResponseEntity<Object> response = super.handleExceptionInternal(ex, body, headers, statusCode, request);
-        if (response != null
-                && response.getBody() instanceof ProblemDetail problem
-                && (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
-            String code = HttpStatus.valueOf(problem.getStatus()).name();
+        if (response != null && response.getBody() instanceof ProblemDetail problem && lacksExtensions(problem)) {
+            HttpStatus known = HttpStatus.resolve(problem.getStatus());
+            String code = known != null ? known.name() : "HTTP_" + problem.getStatus();
             problem.setType(type(code));
             problem.setProperty("code", code);
             problem.setProperty("timestamp", Instant.now());
             problem.setInstance(URI.create(path(request)));
         }
         return response;
+    }
+
+    private static boolean lacksExtensions(ProblemDetail problem) {
+        Map<String, Object> properties = problem.getProperties();
+        return properties == null || !properties.containsKey("code");
     }
 
     private static ResponseEntity<Object> problem(

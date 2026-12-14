@@ -63,7 +63,7 @@ public final class TopicProvisioner {
                 }
             }
         }
-        return new ProvisioningReport(List.copyOf(created), List.copyOf(alreadyPresent), detectDrift(specs));
+        return new ProvisioningReport(created, alreadyPresent, detectDrift(specs));
     }
 
     private boolean createOrDetectRace(KafkaFuture<Void> creation, String topic) {
@@ -121,7 +121,14 @@ public final class TopicProvisioner {
      * @param alreadyPresent topics that already existed
      * @param drift human-readable differences between desired and actual configuration
      */
-    public record ProvisioningReport(List<String> created, List<String> alreadyPresent, List<String> drift) {}
+    public record ProvisioningReport(List<String> created, List<String> alreadyPresent, List<String> drift) {
+
+        public ProvisioningReport {
+            created = List.copyOf(created);
+            alreadyPresent = List.copyOf(alreadyPresent);
+            drift = List.copyOf(drift);
+        }
+    }
 
     /** The broker could not be reached or rejected the request; provisioning should be retried. */
     public static final class TopicProvisioningException extends RuntimeException {
