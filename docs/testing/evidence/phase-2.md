@@ -154,7 +154,7 @@ A coluna `payload` é do tipo `JSON` no MySQL, que **normaliza** o documento (or
 
 ## 7. Revisão independente e segunda rodada de correções
 
-> **Linha do tempo.** O [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) foi integrado em `main` em 2026-12-14T07:02:32Z com o head `3654fa9`, **antes** das correções abaixo. Elas foram reconstruídas sobre `main` no branch `claude/phase-2-review-fixes` e seguem em PR próprio, com a formatação mecânica isolada num commit `style:` separado das correções de concorrência e transação.
+> **Linha do tempo.** O [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) foi integrado em `main` em 2026-12-14T07:02:32Z com o head `3654fa9`, **antes** das correções abaixo. Elas foram reconstruídas sobre `main` no branch `claude/phase-2-review-fixes` e seguem no [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26), com a formatação mecânica isolada num commit `style:` separado das correções de concorrência e transação.
 
 Depois da abertura do PR #17, uma **revisão independente** (um agente revisor que recebeu o código e a especificação, não as conclusões da primeira revisão) procurou defeitos de concorrência, transação, perda de eventos, contrato HTTP, domínio, schema e testes falsamente positivos. Ela confirmou como corretos a idempotência sob concorrência, os limites transacionais, o fencing, o UUIDv7 e o contrato RFC 9457. **Cada achado foi verificado no código antes de corrigir**, e cada correção começou por um teste que falhava contra o código antigo (vermelho) e passou depois (verde).
 
@@ -219,3 +219,9 @@ A formatação mudou 52 arquivos Java e foi aplicada num commit próprio, compro
 | # | Defeito | Correção |
 |---|---|---|
 | F2-D07 | O smoke test foi relatado como "35/35"; o `grep` contava também a linha final de resumo. São 34 verificações. | Corrigido aqui, no README e no checklist (a descrição do PR #17 não foi alterada, porque ele já estava integrado) |
+
+### 7.6. Infraestrutura de CI (achado durante a auditoria)
+
+| # | Achado | Classificação | Correção | Prova |
+|---|---|---|---|---|
+| F2-CI-01 | Os PRs do Dependabot #21 e #25 falharam no provisionamento do Maven: `repo.maven.apache.org` respondeu **HTTP 429** nas 4 tentativas, com ~14 runs começando juntos; o script esperava só 10/20/40 s e ignorava o `Retry-After` | **Infraestrutura** (limite de taxa externo), não incompatibilidade: o outro run de cada PR passou com a mesma versão | O script respeita o `Retry-After` (teto de 120 s) e adiciona até 50% de jitter | `scripts/test-ci-provision-maven.sh` sobe um servidor local que sempre responde 429 com `Retry-After: 3`: falhava no script antigo (esperava 1 s) e passa agora; roda no CI antes do provisionamento. Caminho feliz conferido com download real (Maven 3.9.11 na 1ª tentativa). |

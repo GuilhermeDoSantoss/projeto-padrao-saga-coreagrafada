@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e **2 (Orders Service)** estão integradas em `main`: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. As correções da revisão independente da Fase 2 e os gates de qualidade (Spotless, SpotBugs, JaCoCo) estão em PR próprio, em revisão. Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e **2 (Orders Service)** estão integradas em `main`: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. As correções da revisão independente da Fase 2 e os gates de qualidade (Spotless, SpotBugs, JaCoCo) estão no [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26), em revisão. Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -362,7 +362,7 @@ Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui mem�
 
 ## 25. CI/CD
 
-Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de arquitetura, **formatação (Spotless) e análise estática (SpotBugs)**, testes de integração (Testcontainers) com relatório de cobertura (JaCoCo, publicado como artefato), varredura de segredos (gitleaks) e *Dependency review* em PRs. O Dependabot cobre Maven, Actions e imagens Docker, sempre contra `main`; para MySQL, PostgreSQL e Kafka, só propõe *patches* (as linhas de versão são fixadas pelos ADR-003/004).
+Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de arquitetura, **formatação (Spotless) e análise estática (SpotBugs)**, testes de integração (Testcontainers) com relatório de cobertura (JaCoCo, publicado como artefato), varredura de segredos (gitleaks) e *Dependency review* em PRs. O download do Maven pelo wrapper tem tentativas limitadas, registra o código HTTP e respeita o `Retry-After` quando o repositório limita a taxa (429), com jitter para runs simultâneos. O Dependabot cobre Maven, Actions e imagens Docker, sempre contra `main`; para MySQL, PostgreSQL e Kafka, só propõe *patches* (as linhas de versão são fixadas pelos ADR-003/004).
 
 **Gate local antes de abrir um PR** (o mesmo que o CI executa):
 
@@ -403,7 +403,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 |---|---|---|---|
 | 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
 | 1 | Foundation & Infrastructure | **Parcial**: implementação validada; gates de CI pendentes | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
-| 2 | Orders Service | **Integrada**; correções da revisão independente em revisão | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) → `main` (integrado); correções: PR de revisão (ver checklist) |
+| 2 | Orders Service | **Integrada**; correções da revisão independente em revisão | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) → `main` (integrado); correções: [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) (aberto) |
 | 3 | Inventory Service | Não iniciada | — |
 | 4 | Payments e Saga completa | Não iniciada | — |
 | 5 | Reliability Engineering | Não iniciada | — |
