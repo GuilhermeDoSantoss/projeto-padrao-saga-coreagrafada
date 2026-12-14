@@ -22,7 +22,7 @@
 | 17. [Observabilidade](#17-observabilidade-distribuída) | 18. [Estrutura do repositório](#18-estrutura-do-repositório) | 19. [Pré-requisitos](#19-pré-requisitos) | 20. [Execução com Docker](#20-execução-com-docker) |
 | 21. [APIs](#21-apis-disponíveis) | 22. [Contratos de eventos](#22-contratos-de-eventos) | 23. [Testes](#23-estratégia-de-testes) | 24. [Evidências](#24-evidências-de-execução) |
 | 25. [CI/CD](#25-cicd) | 26. [Segurança e limitações](#26-segurança-e-limitações) | 27. [Status](#27-status-de-implementação) | 28. [Roadmap](#28-roadmap) |
-| 29. [Checklist](#29-checklist-de-acompanhamento) | 30. [Decisões arquiteturais](#30-decisões-arquiteturais) | 31. [Material para demonstração](#31-material-para-demonstração) | 32. [Referências e créditos](#32-referências-e-créditos) |
+| 29. [Checklist](#29-checklist-de-acompanhamento) | 30. [Decisões arquiteturais](#30-decisões-arquiteturais) | 31. [Material para demonstração](#31-material-para-demonstração) | 32. [Documentação do projeto](#32-documentação-do-projeto) |
 
 ---
 
@@ -429,8 +429,27 @@ Depois das fases técnicas, o projeto vai virar material de apresentação. **Na
 
 Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparação-da-documentação-e-do-vídeo).
 
-## 32. Referências e créditos
+## 32. Documentação do projeto
 
-- Inspiração funcional e arquitetural: [vsouzx/choreography-saga-pattern](https://github.com/vsouzx/choreography-saga-pattern) (Go/Kotlin). O Saga Commerce é uma implementação Java independente. **Nenhum código foi copiado**, e as diferenças estão documentadas na [análise da referência](docs/architecture/reference-analysis.md).
-- Conceitos de System Design: [System Design Workbook](https://fidelissauro.dev/), de Matheus Fidelis ([fontes consultadas](docs/references.md)).
-- *Microservices Patterns*, Chris Richardson (classificação das transações da saga).
+| Documento | Conteúdo |
+|---|---|
+| [Checklist mestre](docs/PROJECT_CHECKLIST.md) | Estado real de cada fase, pendências, quality gates, PRs e próximos passos |
+| [Diagramas de arquitetura](docs/architecture/diagrams.md) | C4 de contexto e de containers, arquitetura interna e sequências |
+| [Máquinas de estado](docs/architecture/state-machines.md) | Order, StockReservation, Payment, Outbox e Inbox |
+| [Blueprint de System Design](docs/architecture/phase-0-blueprint.md) | Requisitos, domínio, consistência, dados, APIs, riscos e revisões |
+| [Catálogo de eventos](docs/events/event-catalog.md) | Envelope, os sete eventos, consumer groups, DLTs e evolução de contrato |
+| [ADRs](docs/adr/README.md) | Decisões arquiteturais 001 a 016 |
+| [Evidências da Fase 1](docs/testing/evidence/phase-1.md) | Build, testes, Compose, smoke, recuperação e memória medida |
+| [Cenários E2E](docs/testing/E2E_SCENARIOS.md) | Registro dos 20 cenários de ponta a ponta |
+| [Estratégia de testes](docs/testing/test-strategy.md) | Pirâmide de testes, injeção de falhas e evidências |
+| [Runbook da Fase 1](docs/operations/phase-1-runbook.md) | Execução, topologia do Kafka, bancos e troubleshooting |
+| [Infraestrutura e capacidade](docs/operations/infrastructure-and-capacity.md) | Perfis Docker, consumo de memória, CI e scripts |
+| [Fontes consultadas](docs/references.md) | Registro factual das fontes usadas no desenho |
+
+---
+
+## Referência de estudo
+
+Este projeto foi desenvolvido como um estudo de caso prático de arquitetura de sistemas distribuídos, utilizando conceitos abordados no livro **System Design Workbook**, de **Matheus Fidelis**.
+
+O objetivo é explorar os desafios de consistência eventual, transações distribuídas, comunicação orientada a eventos, resiliência e observabilidade, aplicando esses conceitos em uma implementação própria com Java 21, Spring Boot e Apache Kafka.
