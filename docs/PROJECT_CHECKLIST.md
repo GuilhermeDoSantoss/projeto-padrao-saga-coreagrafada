@@ -22,7 +22,7 @@
 
 - **`main` (`401aed1`)** contém as Fases 0 e 1, a documentação PT-BR, a correção do CI ([PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14)) e a sincronização do checklist ([PR #15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15)).
 - **CI de `main`:** o push de `401aed1` passou em todos os jobs que rodam em push: build, integração e gitleaks ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)). O *Dependency review* só roda em PRs e continua falhando com 403, porque o *Dependency graph* está desativado (PEND-CI-02). Por isso o CI ainda **não** é chamado de totalmente verde.
-- **Fase 2 (Orders Service): implementada e validada no Claude Code**, no branch `claude/phase-2-orders-service`. O PR da fase aguarda revisão; o resultado do CI dele fica registrado na [seção 7](#7-quality-gates).
+- **Fase 2 (Orders Service): implementada e validada** no Claude Code e no GitHub Actions (159 testes; o único job vermelho é o *Dependency review*). [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) aguarda revisão.
   - 159 testes, 0 falhas (eram 70 na Fase 1); smoke 35/35.
   - Entregas: aggregate `Order` com máquina de estados; `POST`/`GET /api/v1/orders` com idempotência durável (replay, 409, concorrência); `orders.created` v1 publicado via Transactional Outbox com lease e fencing; JSON Schema do evento.
   - Seis defeitos foram encontrados e corrigidos durante a fase ([phase-2.md §5](testing/evidence/phase-2.md#5-defeitos-encontrados-e-corrigidos-durante-a-fase)).
@@ -66,7 +66,7 @@
 | PEND-F2-04 | Política de retenção das linhas `SENT` do outbox (a tabela cresce sem limite) | Média | Mensageria | 5 | Linhas enviadas nunca são apagadas; `PARKED` e `PENDING` nunca podem ser | ⚪ NÃO INICIADO | `OutboxRelay` (não há `DELETE`, por desenho) | Purga em lotes de `SENT` mais antigos que a janela de replay, na Fase 5 |
 | PEND-F2-05 | Reprocessamento manual de eventos `PARKED` (runbook e comando seguro) | Média | Mensageria e operação | 5 | `PARKED` é visível, mas ainda não há procedimento para reenfileirar | ⚪ NÃO INICIADO | `parksEventsThatCanNeverBePublished` | Runbook e script na Fase 5 |
 | PEND-F2-06 | Baseline de capacidade do `POST /api/v1/orders` (pool Hikari de 5 conexões, latência p50/p95) | Baixa | Orders | 5/7 | Sem baseline medida; sob carga, a falta de conexão vira 503 com `Retry-After` (tratado) | ⚪ NÃO INICIADO | `OrderControllerTest.unavailableDatabaseIs503WithRetryAfter` | Medir antes de ajustar (Fase 5 ou 7) |
-| PEND-F2-07 | Registrar o resultado do CI do PR da Fase 2 | Crítica | CI | 2 | O checklist só marca o CI com evidência | 🔵 EM ANDAMENTO | [Seção 7](#7-quality-gates) | Conferir o run do PR e registrar o link |
+| PEND-F2-07 | Registrar o resultado do CI do PR da Fase 2 | Crítica | CI | 2 | O checklist só marca o CI com evidência | ✅ VALIDADO (falha registrada): no head `fa6b9f9`, gitleaks, build (90 testes) e integração (69 testes) com success; só o *Dependency review* falhou (PEND-CI-02) | PR run [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137); push run [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850) | Reexecutar depois de ativar o *Dependency graph* |
 
 ### C. Melhorias futuras (fora do escopo obrigatório)
 
@@ -85,7 +85,7 @@
 
 ### Próximos passos, em ordem de prioridade
 
-1. **PEND-F2-07:** registrar o CI do PR da Fase 2.
+1. **PEND-F2-07:** ✅ CI do PR #17 registrado (código verde; só o *Dependency review* falha).
 2. **Responsável:** revisar e integrar o [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) (Fase 2); ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
 3. **PEND-CI-03:** registrar o primeiro run de PR completamente verde, assim que o *Dependency graph* estiver ativo.
 4. **Fase 3 (com autorização):**
@@ -291,7 +291,7 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 | Qualidade | Product review | ✅ | Descrição do PR da Fase 2 |
 | Qualidade | Documentação | ✅ | READMEs (PT-BR), `orders-service.md`, `contracts/README.md`, este checklist, E2E |
 | Qualidade | Evidências | ✅ | [phase-2.md](testing/evidence/phase-2.md) |
-| Qualidade | PR e CI | 🔵 | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) aberto, aguardando revisão; CI do PR registrado na [seção 7](#7-quality-gates) (PEND-F2-07) |
+| Qualidade | PR e CI | 🔵 | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) aberto, aguardando revisão. CI: código verde no GitHub Actions (159 testes); só o *Dependency review* falha (PEND-CI-02). Falta o merge. |
 
 ### Fase 3 — Inventory Service (⚪ não iniciada)
 
@@ -363,7 +363,7 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 | **Fase 2** — build, unitários, arquitetura e integração | Claude Code (branch da Fase 2) | `./mvnw clean verify`: **159 testes** (90 + 69), 0 falhas, término 2026-12-14T06:41:34Z | ✅ |
 | **Fase 2** — smoke test com o fluxo de pedidos | Claude Code (stack Compose) | **35/35**, 2026-12-14T06:37:32Z | ✅ |
 | **Fase 2** — varredura de segredos | Claude Code | `check-secrets.sh` limpo antes de cada commit (arquivos *staged*); na árvore de trabalho, achados só em arquivos ignorados pelo git (`.env` local e `target/`) | ✅ |
-| **Fase 2** — CI do PR | GitHub Actions | A registrar (PEND-F2-07) | 🔵 |
+| **Fase 2** — CI do PR #17 | GitHub Actions (head `fa6b9f9`) | Push [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850): success em todos os jobs. PR [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137): gitleaks, build (29+55+3+3 testes) e integração (22+25+13+9) com success; *Dependency review* com failure: "Dependency graph is not enabled" | ✅ (jobs de código) · 🔴 Dependency review |
 | Smoke test (stack completa, Fase 1) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
 | Consistência de tags de imagem | CI e local | OK em `main` e no branch da Fase 2 (8.4.13, 18.7, 4.3.2); barra corretamente o branch antigo | ✅ |
 | Varredura de segredos (gitleaks v8.30.1) | CI e local | Sem achados | ✅ |
@@ -452,7 +452,7 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 ## 12. Próxima ação
 
 1. **Responsável:** revisar e integrar o [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) (Fase 2); ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
-2. **Claude:** registrar o CI do PR da Fase 2 (PEND-F2-07). Depois do merge, conferir o run de push em `main` e atualizar este checklist.
+2. **Claude:** depois do merge do #17, conferir o run de push em `main` e atualizar este checklist.
 3. **Claude:** com autorização (D-NEXT-3), iniciar a **Fase 3 — Inventory Service** pela Inbox (PEND-F2-01).
 
 ## 13. Preparação da documentação e do vídeo
@@ -579,11 +579,11 @@ Cada fase iniciada ganha uma coluna, preenchida com evidências. As Fases 3 a 7 
 | 10. Débitos técnicos | — | PEND-F1-03, PEND-F1-04, PEND-CI-04 | PEND-F2-02 a PEND-F2-06; PEND-F1-04 cresceu |
 | 11. Decisões pendentes | — | D-GOV-01, 02, 04, 05 e 06 | D-NEXT-3 |
 | 12. Testes a criar | — | — | Nenhum da fase. Os consumidores dos cenários E2E-05/07/15 entram nas Fases 3–5. |
-| 13. Testes a executar | — | Run completo verde no CI (PEND-CI-03) | CI do PR (PEND-F2-07) |
+| 13. Testes a executar | — | Run completo verde no CI (PEND-CI-03) | Nenhum; o run de PR completamente verde depende de PEND-CI-02 |
 | 14. Evidências | [phase-1.md](testing/evidence/phase-1.md) | [phase-1.md](testing/evidence/phase-1.md); runs na [seção 7](#7-quality-gates) | [phase-2.md](testing/evidence/phase-2.md); [orders-service.md](architecture/orders-service.md) |
 | 15. Commits | `36770fb`…`25bd006` | `4da1db0`…`592c8f1`; CI `79acabc` | `a76d365`…, no branch `claude/phase-2-orders-service` |
 | 16. Pull Requests | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) (integrado) | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1), [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12), [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14), [#15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15) (integrados) | [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) (aberto) |
-| 17. GitHub Actions | Não se aplica (só documentação) | `main` verde nos jobs de push ([49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); *Dependency review* bloqueado | A registrar no PR (PEND-F2-07) |
+| 17. GitHub Actions | Não se aplica (só documentação) | `main` verde nos jobs de push ([49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); *Dependency review* bloqueado | Push [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850) verde; PR [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137): só o *Dependency review* falhou |
 | 18. Dependências entre fases | — | Fase 0 | Fase 1 integrada; CI corrigido (#14) |
 | 19. Riscos para a próxima fase | — | — | Inbox e lock pessimista no caminho crítico da Fase 3; R-F2-01 e R-F2-02 |
 | 20. Próximas tarefas | — | PEND-CI-02/03 | Ver [Próximos passos](#próximos-passos-em-ordem-de-prioridade) |
