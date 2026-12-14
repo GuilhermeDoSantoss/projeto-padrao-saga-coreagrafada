@@ -25,6 +25,13 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        type:
+          # Instants map to DATETIME(6) holding UTC (see jdbc.time_zone), matching the Liquibase schema.
+          preferred_instant_jdbc_type: TIMESTAMP
+  jackson:
+    deserialization:
+      # A client sending a field the contract does not define (e.g. a price) gets 400, not silent acceptance.
+      fail-on-unknown-properties: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     analytics-enabled: false # ADR-016: no usage data sent to the vendor
@@ -44,6 +51,8 @@ spring:
         delivery.timeout.ms: 30000
         request.timeout.ms: 10000
         linger.ms: 5
+        # Bounded wait for metadata when the broker is down; must stay below the relay send-timeout.
+        max.block.ms: 10000
     consumer:
       enable-auto-commit: false
       auto-offset-reset: earliest
@@ -60,6 +69,25 @@ saga:
       owned:
         - name: orders.created
         - name: orders.confirmed
+    outbox:
+      relay:
+        enabled: true
+        # producer delivery.timeout.ms (30s) < send-timeout (40s) < lease-duration (60s):
+        # the producer reports its own failure before the relay gives up, and the relay finalizes before the lease expires.
+        send-timeout: 40s
+        lease-duration: 60s
+  orders:
+    idempotency:
+      retention: 7d
+      purge-interval: 1h
+      purge-batch-size: 500
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  paths-to-match: /api/**
 
 management:
   endpoints:

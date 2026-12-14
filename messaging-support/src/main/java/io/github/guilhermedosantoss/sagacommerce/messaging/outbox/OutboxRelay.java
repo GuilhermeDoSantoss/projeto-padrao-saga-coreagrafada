@@ -1,0 +1,293 @@
+package io.github.guilhermedosantoss.sagacommerce.messaging.outbox;
+
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.PublishFailureClassifier.Kind;
+import io.github.guilhermedosantoss.sagacommerce.messaging.support.ExponentialBackoff;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Polling publisher of the transactional outbox (ADR-005).
+ *
+ * <p>One cycle:
+ *
+ * <ol>
+ *   <li><b>Claim</b> in a short transaction: rows that are {@code PENDING} and due, or {@code
+ *       IN_FLIGHT} with an expired lease, using {@code FOR UPDATE SKIP LOCKED}. A row is only
+ *       eligible when no older unsent row exists for the same aggregate, which preserves the
+ *       per-aggregate order across concurrent relays. Claimed rows become {@code IN_FLIGHT} with a
+ *       lease and {@code attempts + 1}.
+ *   <li><b>Publish outside any transaction</b>: no database lock is held during network I/O.
+ *   <li><b>Finalize with fencing</b>: each update is conditional on {@code lease_owner} and the
+ *       claimed {@code attempts}; a relay whose lease expired cannot overwrite a newer claim. A row
+ *       is marked {@code SENT} only after the broker acknowledgement.
+ * </ol>
+ *
+ * <p>Delivery is at-least-once: a crash between the acknowledgement and {@code SENT} republishes
+ * the same {@code eventId}, which consumers deduplicate (ADR-006).
+ */
+public final class OutboxRelay {
+
+    private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
+    private static final int MAX_ERROR_LENGTH = 1000;
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+    private final OutboxSqlDialect dialect;
+    private final KafkaTemplate<String, String> kafka;
+    private final Clock clock;
+    private final OutboxProperties.Relay settings;
+    private final String instanceId;
+    private final PublishFailureClassifier classifier;
+    private final ExponentialBackoff backoff;
+    private final String claimSql;
+
+    public OutboxRelay(
+            JdbcTemplate jdbc,
+            TransactionTemplate transactions,
+            OutboxSqlDialect dialect,
+            KafkaTemplate<String, String> kafka,
+            Clock clock,
+            OutboxProperties.Relay settings,
+            String instanceId,
+            PublishFailureClassifier classifier) {
+        this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
+        this.transactions = Objects.requireNonNull(transactions, "transactions");
+        this.dialect = Objects.requireNonNull(dialect, "dialect");
+        this.kafka = Objects.requireNonNull(kafka, "kafka");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.instanceId = Objects.requireNonNull(instanceId, "instanceId");
+        this.classifier = Objects.requireNonNull(classifier, "classifier");
+        this.backoff = new ExponentialBackoff(settings.initialBackoff(), settings.maxBackoff());
+        this.claimSql = """
+                SELECT o.id, o.topic, o.message_key, o.payload, o.event_type, o.schema_version,
+                       o.traceparent, o.tracestate, o.attempts
+                  FROM outbox_events o
+                 WHERE ((o.status = 'PENDING' AND o.next_attempt_at <= ?)
+                        OR (o.status = 'IN_FLIGHT' AND o.lease_until < ?))
+                   AND NOT EXISTS (
+                        SELECT 1 FROM outbox_events p
+                         WHERE p.aggregate_id = o.aggregate_id
+                           AND p.status <> 'SENT'
+                           AND (p.created_at < o.created_at OR (p.created_at = o.created_at AND p.id < o.id)))
+                 ORDER BY o.created_at, o.id
+                 LIMIT ?
+                 FOR UPDATE SKIP LOCKED
+                """;
+    }
+
+    /** Runs one claim → publish → finalize cycle. */
+    public CycleResult runOnce() {
+        List<ClaimedEvent> claimed = claim();
+        if (claimed.isEmpty()) {
+            return CycleResult.EMPTY;
+        }
+        List<CompletableFuture<?>> sends = new ArrayList<>(claimed.size());
+        for (ClaimedEvent event : claimed) {
+            sends.add(send(event));
+        }
+        long deadline = System.nanoTime() + settings.sendTimeout().toNanos();
+        int sent = 0;
+        int retried = 0;
+        int parked = 0;
+        int leaseLost = 0;
+        for (int i = 0; i < claimed.size(); i++) {
+            ClaimedEvent event = claimed.get(i);
+            Throwable failure = await(sends.get(i), deadline);
+            Outcome outcome = failure == null ? markSent(event) : markFailed(event, failure);
+            switch (outcome) {
+                case SENT -> sent++;
+                case RETRY_SCHEDULED -> retried++;
+                case PARKED -> parked++;
+                case LEASE_LOST -> leaseLost++;
+            }
+        }
+        CycleResult result = new CycleResult(claimed.size(), sent, retried, parked, leaseLost);
+        log.debug("Outbox relay cycle by {}: {}", instanceId, result);
+        return result;
+    }
+
+    List<ClaimedEvent> claim() {
+        List<ClaimedEvent> claimed = transactions.execute(status -> {
+            Instant now = clock.instant();
+            List<ClaimedEvent> rows = jdbc.query(claimSql, (rs, rowNum) -> new ClaimedEvent(
+                            dialect.readUuid(rs, "id"),
+                            rs.getString("topic"),
+                            rs.getString("message_key"),
+                            rs.getString("payload"),
+                            rs.getString("event_type"),
+                            rs.getInt("schema_version"),
+                            rs.getString("traceparent"),
+                            rs.getString("tracestate"),
+                            rs.getInt("attempts") + 1),
+                    dialect.bindInstant(now), dialect.bindInstant(now), settings.batchSize());
+            if (!rows.isEmpty()) {
+                Object leaseUntil = dialect.bindInstant(now.plus(settings.leaseDuration()));
+                jdbc.batchUpdate("""
+                                UPDATE outbox_events
+                                   SET status = 'IN_FLIGHT', lease_owner = ?, lease_until = ?, attempts = attempts + 1
+                                 WHERE id = ?
+                                """,
+                        rows.stream().map(row -> new Object[] {instanceId, leaseUntil, dialect.bindUuid(row.id())})
+                                .toList());
+            }
+            return rows;
+        });
+        return claimed == null ? List.of() : claimed;
+    }
+
+    private CompletableFuture<?> send(ClaimedEvent event) {
+        ProducerRecord<String, String> record = new ProducerRecord<>(event.topic(), event.messageKey(), event.payload());
+        header(record, "event-id", event.id().toString());
+        header(record, "event-type", event.eventType());
+        header(record, "schema-version", Integer.toString(event.schemaVersion()));
+        header(record, "traceparent", event.traceparent());
+        header(record, "tracestate", event.tracestate());
+        try {
+            return kafka.send(record);
+        } catch (RuntimeException ex) { // e.g. metadata wait exceeded max.block.ms
+            return CompletableFuture.failedFuture(ex);
+        }
+    }
+
+    private static void header(ProducerRecord<String, String> record, String name, String value) {
+        if (value != null) {
+            record.headers().add(name, value.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static Throwable await(CompletableFuture<?> future, long deadlineNanos) {
+        try {
+            future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
+            return null;
+        } catch (ExecutionException ex) {
+            return ex.getCause() == null ? ex : ex.getCause();
+        } catch (TimeoutException ex) {
+            future.cancel(false);
+            return ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return ex;
+        }
+    }
+
+    Outcome markSent(ClaimedEvent event) {
+        int updated = jdbc.update("""
+                        UPDATE outbox_events
+                           SET status = 'SENT', published_at = ?, lease_owner = NULL, lease_until = NULL, last_error = NULL
+                         WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
+                        """,
+                dialect.bindInstant(clock.instant()), dialect.bindUuid(event.id()), instanceId, event.attempts());
+        if (updated == 0) {
+            log.warn("Outbox event {} was published but its lease was lost; it may be published again (same eventId)",
+                    event.id());
+            return Outcome.LEASE_LOST;
+        }
+        return Outcome.SENT;
+    }
+
+    Outcome markFailed(ClaimedEvent event, Throwable failure) {
+        Kind kind = classifier.classify(failure);
+        boolean park = kind == Kind.NON_RETRIABLE
+                || (kind == Kind.UNCLASSIFIED && event.attempts() >= settings.maxUnclassifiedAttempts());
+        String error = describe(failure);
+        int updated;
+        if (park) {
+            updated = jdbc.update("""
+                            UPDATE outbox_events
+                               SET status = 'PARKED', lease_owner = NULL, lease_until = NULL, last_error = ?
+                             WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
+                            """,
+                    error, dialect.bindUuid(event.id()), instanceId, event.attempts());
+        } else {
+            Instant nextAttempt = clock.instant().plus(retryDelay(event.attempts()));
+            updated = jdbc.update("""
+                            UPDATE outbox_events
+                               SET status = 'PENDING', next_attempt_at = ?, lease_owner = NULL, lease_until = NULL,
+                                   last_error = ?
+                             WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
+                            """,
+                    dialect.bindInstant(nextAttempt), error, dialect.bindUuid(event.id()), instanceId,
+                    event.attempts());
+        }
+        if (updated == 0) {
+            return Outcome.LEASE_LOST;
+        }
+        if (park) {
+            log.error("Outbox event {} PARKED after attempt {} ({}): {}", event.id(), event.attempts(), kind, error);
+            return Outcome.PARKED;
+        }
+        log.warn("Outbox event {} publication failed on attempt {} ({}); will retry: {}",
+                event.id(), event.attempts(), kind, error);
+        return Outcome.RETRY_SCHEDULED;
+    }
+
+    Duration retryDelay(int attempts) {
+        Duration base = backoff.delayAfter(attempts);
+        long jitterMillis = (long) (base.toMillis() * settings.jitterRatio() * ThreadLocalRandom.current().nextDouble());
+        return base.plusMillis(jitterMillis);
+    }
+
+    private static String describe(Throwable failure) {
+        Throwable root = failure;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String text = root.getClass().getName() + ": " + Objects.toString(root.getMessage(), "");
+        return text.length() > MAX_ERROR_LENGTH ? text.substring(0, MAX_ERROR_LENGTH) : text;
+    }
+
+    String instanceId() {
+        return instanceId;
+    }
+
+    /** A row claimed by this relay; {@code attempts} is the value written by the claim (fencing token). */
+    record ClaimedEvent(
+            UUID id,
+            String topic,
+            String messageKey,
+            String payload,
+            String eventType,
+            int schemaVersion,
+            String traceparent,
+            String tracestate,
+            int attempts) {}
+
+    /** Result of finalizing one claimed row. */
+    enum Outcome {
+        SENT,
+        RETRY_SCHEDULED,
+        PARKED,
+        LEASE_LOST
+    }
+
+    /**
+     * Summary of one cycle.
+     *
+     * @param claimed rows claimed
+     * @param sent rows marked {@code SENT}
+     * @param retried rows rescheduled
+     * @param parked rows parked
+     * @param leaseLost rows whose finalization was fenced off
+     */
+    public record CycleResult(int claimed, int sent, int retried, int parked, int leaseLost) {
+        static final CycleResult EMPTY = new CycleResult(0, 0, 0, 0, 0);
+    }
+}

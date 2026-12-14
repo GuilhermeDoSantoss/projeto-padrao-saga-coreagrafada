@@ -1,1 +1,3 @@
+io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure.KafkaProducerLoggingAutoConfiguration
 io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure.MessagingSupportAutoConfiguration
+io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure.OutboxAutoConfiguration

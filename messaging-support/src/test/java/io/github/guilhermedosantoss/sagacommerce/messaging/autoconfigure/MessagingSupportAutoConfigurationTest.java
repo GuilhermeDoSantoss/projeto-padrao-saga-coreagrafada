@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.kafka.support.LoggingProducerListener;
+import org.springframework.kafka.support.ProducerListener;
 
 class MessagingSupportAutoConfigurationTest {
 
@@ -35,6 +37,20 @@ class MessagingSupportAutoConfigurationTest {
                     assertThat(context).hasBean("kafkaBrokerHealthIndicator");
                     assertThat(context).hasSingleBean(KafkaBrokerHealthIndicator.class);
                     assertThat(context).hasSingleBean(KafkaTopicsHealthIndicator.class);
+                });
+    }
+
+    @Test
+    void producerFailuresAreLoggedWithoutRecordContents() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        KafkaProducerLoggingAutoConfiguration.class, KafkaAutoConfiguration.class))
+                .withPropertyValues("spring.kafka.bootstrap-servers=localhost:1")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ProducerListener.class);
+                    assertThat(context.getBean(ProducerListener.class)).isInstanceOfSatisfying(
+                            LoggingProducerListener.class,
+                            listener -> assertThat(listener).hasFieldOrPropertyWithValue("includeContents", false));
                 });
     }
 

@@ -1,6 +1,6 @@
 # ADR-005 — Transactional Outbox com Polling Publisher
 
-**Status:** Aceito (aprovado em 2026-12-14) · **Data:** 2026-12-14
+**Status:** Aceito (aprovado em 2026-12-14) · Implementado no Orders (Fase 2) · **Data:** 2026-12-14
 
 ## Contexto
 Gravar no banco e publicar no Kafka são duas operações sem transação comum. Esse é o problema de *dual write*.
@@ -20,6 +20,24 @@ Como garantir que toda mudança de negócio confirmada gere o evento corresponde
 6. `traceparent` e `tracestate` são gravados no momento do fato.
 7. Ordem por aggregate: garantida pela causalidade dos fluxos da v1. Se surgirem eventos concorrentes do mesmo aggregate, entra uma coluna `aggregate_sequence`.
 8. Implementação em módulo técnico compartilhado, se a D4 for aprovada.
+
+## Implementação (Fase 2, 2026-12-14)
+
+O que o código faz hoje e onde difere do texto da decisão. A decisão continua válida; os itens abaixo refinam ou adiam partes dela.
+
+| Item da decisão | Implementação | Estado |
+|---|---|---|
+| 1. Mesma transação | `OutboxWriter.append` falha se não houver transação ativa | ✅ Validado (MySQL e PostgreSQL) |
+| 2. Polling, claim e publicação fora da transação | `OutboxRelay` e `OutboxRelayScheduler` no `messaging-support`. No Orders: `delivery.timeout.ms` 30 s < `send-timeout` do relay 40 s < lease 60 s, e `max.block.ms` 10 s. | ✅ Validado |
+| 2. Fencing | **Refinado:** a finalização exige `status='IN_FLIGHT' AND lease_owner=? AND attempts=?`. O `lease_owner` torna explícito qual relay detém o lease. | ✅ Validado (teste de relay antigo) |
+| 3. Classificação e backoff | `PublishFailureClassifier`; backoff de 1 s a 60 s com jitter de 20% | ✅ Validado |
+| 4. `PARKED` visível e reenfileirável | Visível com `last_error`; métrica e alerta na Fase 6; runbook de reenfileiramento na Fase 5 (PEND-F2-05) | 🔵 Parcial |
+| 5. Purga de `SENT` | **Adiada** para a Fase 5 (PEND-F2-04) | ⚪ |
+| 6. `traceparent` | Colunas existem e ficam nulas até a Fase 6 (PEND-F2-02) | ⚪ |
+| 7. Ordem por aggregate | **Reforçada:** o claim ignora um evento enquanto houver evento anterior não enviado do mesmo `aggregate_id` (`NOT EXISTS`), além da chave Kafka = `orderId`. Não foi preciso `aggregate_sequence`. | ✅ Validado |
+| 8. Módulo compartilhado | D4 aprovada; implementado no `messaging-support`, sem domínio (ArchUnit) | ✅ |
+
+Evidências: [phase-2.md](../testing/evidence/phase-2.md) e [orders-service.md §3](../architecture/orders-service.md#3-outbox-relay--estados-e-garantias).
 
 ## Alternativas consideradas
 - **CDC com Debezium**: latência menor e sem polling, mas acrescenta Kafka Connect e Debezium (muita memória para 4 GB) e mais operação. Fica como evolução.

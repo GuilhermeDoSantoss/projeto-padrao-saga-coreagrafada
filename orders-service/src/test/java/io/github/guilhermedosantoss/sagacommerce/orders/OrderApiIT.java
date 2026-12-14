@@ -1,0 +1,362 @@
+package io.github.guilhermedosantoss.sagacommerce.orders;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.config.IdempotencyKeyPurgeJob;
+import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.messaging.OrdersCreatedContractTest;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Phase 2 gate: the Orders API end to end against real MySQL and Kafka — atomic order + key + outbox,
+ * publication of a schema-valid orders.created, HTTP idempotency (replay, conflict, concurrency,
+ * retention), migrations and OpenAPI.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "saga.orders.scheduling.enabled=false")
+@Import(TestcontainersConfiguration.class)
+class OrderApiIT {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String PRODUCT = "0194b9a6-7e3c-7d2a-9b41-5f8a2c1e0d33";
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ConsumerFactory<String, String> consumerFactory;
+
+    @Autowired
+    private IdempotencyKeyPurgeJob purgeJob;
+
+    @Test
+    void placesAnOrderAtomicallyAndPublishesASchemaValidOrdersCreated() {
+        String customer = uniqueCustomer();
+        ResponseEntity<JsonNode> created = post(uniqueKey(), body(customer, 2, "PIX"));
+
+        assertThat(created.getStatusCode().value()).isEqualTo(201);
+        UUID orderId = UUID.fromString(created.getBody().get("orderId").asString());
+        assertThat(created.getHeaders().getLocation()).hasToString("/api/v1/orders/" + orderId);
+        assertThat(created.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("false");
+        assertThat(created.getBody().get("status").asString()).isEqualTo("PENDING");
+        assertThat(orderId.version()).isEqualTo(7);
+
+        // one local transaction wrote the order, the idempotency key and the outbox row
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, bytes(orderId)))
+                .isEqualTo("PENDING");
+        Map<String, Object> key = jdbc.queryForMap(
+                "SELECT request_fingerprint, created_at, expires_at FROM order_idempotency_keys WHERE order_id = ?",
+                bytes(orderId));
+        assertThat((String) key.get("request_fingerprint")).hasSize(64);
+        assertThat(Duration.between((LocalDateTime) key.get("created_at"), (LocalDateTime) key.get("expires_at")))
+                .isEqualTo(Duration.ofDays(7));
+        Map<String, Object> outbox = jdbc.queryForMap(
+                "SELECT id, event_type, topic, message_key FROM outbox_events WHERE aggregate_id = ?", bytes(orderId));
+        assertThat(outbox).containsEntry("event_type", "orders.created").containsEntry("message_key", orderId.toString());
+        UUID eventId = uuid((byte[]) outbox.get("id"));
+
+        // the relay publishes after commit and marks SENT only after the broker acknowledgement
+        await().atMost(Duration.ofSeconds(30)).until(() -> "SENT".equals(
+                jdbc.queryForObject("SELECT status FROM outbox_events WHERE id = ?", String.class, bytes(eventId))));
+        assertThat(jdbc.queryForObject("SELECT published_at FROM outbox_events WHERE id = ?", LocalDateTime.class,
+                bytes(eventId))).isNotNull();
+
+        List<ConsumerRecord<String, String>> records = consumeOrdersCreated(orderId.toString(), 1);
+        assertThat(records).hasSize(1);
+        ConsumerRecord<String, String> record = records.getFirst();
+        assertThat(header(record, "event-id")).isEqualTo(eventId.toString());
+        assertThat(header(record, "event-type")).isEqualTo("orders.created");
+        JsonNode envelope = JSON.readTree(record.value());
+        assertThat(OrdersCreatedContractTest.violations(envelope)).isEmpty();
+        assertThat(envelope.get("eventId").asString()).isEqualTo(eventId.toString());
+        assertThat(envelope.get("payload").get("customerId").asString()).isEqualTo(customer);
+        assertThat(envelope.get("payload").get("quantity").asInt()).isEqualTo(2);
+
+        ResponseEntity<JsonNode> fetched = get("/api/v1/orders/" + orderId);
+        assertThat(fetched.getStatusCode().value()).isEqualTo(200);
+        assertThat(fetched.getBody().get("status").asString()).isEqualTo("PENDING");
+        assertThat(fetched.getBody().get("productId").asString()).isEqualTo(PRODUCT);
+        assertThat(fetched.getBody().has("totalAmountCents")).isFalse();
+        assertThat(fetched.getBody().get("createdAt")).as("stored instant = returned instant")
+                .isEqualTo(created.getBody().get("createdAt"));
+    }
+
+    @Test
+    void sameKeyAndPayloadReplaysTheOriginalResponseWithoutNewEffects() {
+        String key = uniqueKey();
+        String customer = uniqueCustomer();
+        ResponseEntity<JsonNode> first = post(key, body(customer, 1, "CREDIT_CARD"));
+        // same payload, different JSON layout: the fingerprint is computed on the canonical form
+        ResponseEntity<JsonNode> second = post(key, """
+                { "paymentType" : "CREDIT_CARD", "quantity" : 1,
+                  "productId" : "%s", "customerId" : "%s" }""".formatted(PRODUCT.toUpperCase(), customer));
+
+        assertThat(second.getStatusCode().value()).isEqualTo(201);
+        assertThat(second.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(second.getBody()).isEqualTo(first.getBody());
+        assertThat(second.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(ordersOf(customer)).isEqualTo(1);
+        assertThat(outboxRowsOf(customer)).isEqualTo(1);
+    }
+
+    @Test
+    void sameKeyWithAnotherPayloadIs409AndChangesNothing() {
+        String key = uniqueKey();
+        String customer = uniqueCustomer();
+        post(key, body(customer, 1, "PIX"));
+
+        ResponseEntity<JsonNode> conflict = post(key, body(customer, 5, "PIX"));
+
+        assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+        assertThat(conflict.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
+        assertThat(conflict.getBody().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(ordersOf(customer)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM orders WHERE customer_id = ?", Integer.class, customer))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void keysAreCaseSensitive() {
+        String customer = uniqueCustomer();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        ResponseEntity<JsonNode> upper = post("CaseKey-" + suffix.toUpperCase(), body(customer, 1, "PIX"));
+        ResponseEntity<JsonNode> lower = post("casekey-" + suffix.toLowerCase(), body(customer, 1, "PIX"));
+
+        assertThat(lower.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("false");
+        assertThat(lower.getBody().get("orderId")).isNotEqualTo(upper.getBody().get("orderId"));
+        assertThat(ordersOf(customer)).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentRequestsWithTheSameKeyCreateExactlyOneOrder() throws Exception {
+        String key = uniqueKey();
+        String customer = uniqueCustomer();
+        int clients = 10;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(clients);
+        try {
+            List<Future<ResponseEntity<JsonNode>>> calls = new ArrayList<>();
+            for (int i = 0; i < clients; i++) {
+                calls.add(pool.submit(() -> {
+                    start.await();
+                    return post(key, body(customer, 3, "PIX"));
+                }));
+            }
+            start.countDown();
+            List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+            for (Future<ResponseEntity<JsonNode>> call : calls) {
+                responses.add(call.get(60, TimeUnit.SECONDS));
+            }
+
+            assertThat(responses).allSatisfy(r -> assertThat(r.getStatusCode().value()).isEqualTo(201));
+            Set<String> orderIds = responses.stream().map(r -> r.getBody().get("orderId").asString())
+                    .collect(Collectors.toSet());
+            assertThat(orderIds).hasSize(1);
+            assertThat(responses.stream().filter(r -> "false".equals(r.getHeaders().getFirst("Idempotent-Replayed"))))
+                    .hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(ordersOf(customer)).isEqualTo(1);
+        assertThat(outboxRowsOf(customer)).isEqualTo(1);
+    }
+
+    @Test
+    void expiredKeysArePurgedAndThenCreateANewOrder() {
+        String key = uniqueKey();
+        String customer = uniqueCustomer();
+        String firstId = post(key, body(customer, 1, "PIX")).getBody().get("orderId").asString();
+        expire(key);
+
+        // expired but not yet purged: the key no longer protects, and the stale row is replaced
+        ResponseEntity<JsonNode> afterExpiry = post(key, body(customer, 1, "PIX"));
+        assertThat(afterExpiry.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("false");
+        String secondId = afterExpiry.getBody().get("orderId").asString();
+        assertThat(secondId).isNotEqualTo(firstId);
+
+        expire(key);
+        assertThat(purgeJob.purgeNow()).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_idempotency_keys WHERE idempotency_key = ?",
+                Integer.class, key)).isZero();
+        assertThat(ordersOf(customer)).as("orders are never purged").isEqualTo(2);
+    }
+
+    @Test
+    void unknownOrderIs404ProblemDetail() {
+        ResponseEntity<JsonNode> response = get("/api/v1/orders/" + UUID.randomUUID());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        assertThat(response.getBody().get("code").asString()).isEqualTo("ORDER_NOT_FOUND");
+        assertThat(response.getBody().get("type").asString()).isEqualTo("urn:saga-commerce:problem:order-not-found");
+    }
+
+    @Test
+    void checkConstraintsGuardTheInvariantsBelowTheDomain() {
+        UUID id = UUID.randomUUID();
+        assertThatThrownBy(() -> insertOrder(id, 0, "PENDING", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_orders_quantity");
+        assertThatThrownBy(() -> insertOrder(id, 1, "CONFIRMED", null, null, null))
+                .as("INV-06").isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_confirmed_authorized");
+        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLED", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_orders_cancelled_has_reason");
+        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLED", "PAYMENT_DENIED", "DENIED", null))
+                .as("INV-07").isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_denied_released");
+        assertThatThrownBy(() -> insertOrder(id, 1, "SHIPPED", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_orders_status");
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO order_idempotency_keys (idempotency_key, request_fingerprint, order_id, created_at, expires_at)
+                VALUES ('orphan-key-0001', REPEAT('a', 64), ?, NOW(6), NOW(6) + INTERVAL 1 DAY)""", bytes(UUID.randomUUID())))
+                .as("no key without its order").isInstanceOf(DataIntegrityViolationException.class);
+
+        insertOrder(id, 1, "CANCELLED", "PAYMENT_DENIED", "DENIED", Timestamp.from(Instant.now()));
+        assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, bytes(id)))
+                .isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void openApiDescribesTheAsynchronousContract() {
+        ResponseEntity<JsonNode> docs = get("/v3/api-docs");
+
+        assertThat(docs.getStatusCode().value()).isEqualTo(200);
+        JsonNode paths = docs.getBody().get("paths");
+        assertThat(paths.has("/api/v1/orders")).isTrue();
+        assertThat(paths.has("/api/v1/orders/{orderId}")).isTrue();
+        JsonNode post = paths.get("/api/v1/orders").get("post");
+        assertThat(post.get("description").asString()).contains("not \"confirmed\"").doesNotContain("  ");
+        assertThat(post.get("responses").has("201")).isTrue();
+        assertThat(post.get("responses").has("409")).isTrue();
+        assertThat(post.toString()).contains("Idempotency-Key");
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private ResponseEntity<JsonNode> post(String key, String body) {
+        return client().post().uri("/api/v1/orders").header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> { }).toEntity(JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> get(String path) {
+        return client().get().uri(path).retrieve().onStatus(HttpStatusCode::isError, (request, response) -> { })
+                .toEntity(JsonNode.class);
+    }
+
+    private RestClient client() {
+        return RestClient.create("http://localhost:" + port);
+    }
+
+    private static String body(String customer, int quantity, String paymentType) {
+        return """
+                {"customerId":"%s","productId":"%s","quantity":%d,"paymentType":"%s"}"""
+                .formatted(customer, PRODUCT, quantity, paymentType);
+    }
+
+    private static String uniqueKey() {
+        return "it-" + UUID.randomUUID();
+    }
+
+    private static String uniqueCustomer() {
+        return "it-customer-" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private int ordersOf(String customer) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE customer_id = ?", Integer.class, customer);
+    }
+
+    private int outboxRowsOf(String customer) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM outbox_events e JOIN orders o ON o.id = e.aggregate_id WHERE o.customer_id = ?""",
+                Integer.class, customer);
+    }
+
+    private void expire(String key) {
+        jdbc.update("""
+                UPDATE order_idempotency_keys
+                   SET created_at = UTC_TIMESTAMP(6) - INTERVAL 8 DAY, expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 DAY
+                 WHERE idempotency_key = ?""", key);
+    }
+
+    private void insertOrder(UUID id, int quantity, String status, String reason, String outcome, Timestamp released) {
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO orders (id, customer_id, product_id, quantity, payment_type, status, cancellation_reason,
+                                    payment_outcome, stock_released_at, created_at, updated_at)
+                VALUES (?, 'check-customer', ?, ?, 'PIX', ?, ?, ?, ?, ?, ?)""",
+                bytes(id), bytes(UUID.randomUUID()), quantity, status, reason, outcome, released, now, now);
+    }
+
+    private List<ConsumerRecord<String, String>> consumeOrdersCreated(String key, int expected) {
+        List<ConsumerRecord<String, String>> matching = new ArrayList<>();
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer("it-" + UUID.randomUUID(), "it")) {
+            consumer.subscribe(List.of("orders.created"));
+            long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (matching.size() < expected && System.nanoTime() < deadline) {
+                consumer.poll(Duration.ofMillis(500)).forEach(r -> {
+                    if (key.equals(r.key())) {
+                        matching.add(r);
+                    }
+                });
+            }
+            consumer.poll(Duration.ofSeconds(1)).forEach(r -> {
+                if (key.equals(r.key())) {
+                    matching.add(r);
+                }
+            });
+        }
+        return matching;
+    }
+
+    private static String header(ConsumerRecord<String, String> record, String name) {
+        var header = record.headers().lastHeader(name);
+        return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] bytes(UUID uuid) {
+        return ByteBuffer.allocate(16).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits())
+                .array();
+    }
+
+    private static UUID uuid(byte[] bytes) {
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        return new UUID(buffer.getLong(), buffer.getLong());
+    }
+}
