@@ -208,7 +208,7 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | Estado | Tarefas |
 |---|---|
 | ✅ Concluídas e validadas | Fase 0 completa (exceto os JSON Schemas); implementação da Fase 1 (38 itens) |
-| 🔵 Em andamento | README em PT-BR e governança documental (este PR de documentação) |
+| 🔵 Em andamento | README em PT-BR e governança documental ([PR #12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12), aguardando revisão) |
 | ⚪ Pendentes | JSON Schemas de eventos; Spring profiles; Fases 2–7; documentação didática e vídeo |
 | 🔴 Bloqueadas | Dependency review (D-GOV-02); CI verde nos runs de push em `main` (D-GOV-03) |
 
@@ -247,7 +247,7 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) Fase 1 | `claude/phase-1-foundation` → `claude/inspiring-tesla-28d0jj` | Integrado (2026-12-14T05:12:55Z) | `8f4593f` |
 | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) Fase 0 (incluiu a Fase 1, já integrada no branch de origem) | `claude/inspiring-tesla-28d0jj` → `main` | Integrado (2026-12-14T05:13:08Z) | `1b9bd6c` |
 | [#3](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/3) Sincronização | `main` → `claude/inspiring-tesla-28d0jj` | Integrado (2026-12-14T05:13:27Z) | `92dbcf2` |
-| PR de documentação e governança (esta atualização) | `claude/docs-ptbr-governance` → `main` | Aberto, aguardando revisão | — |
+| [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12) Documentação PT-BR e checklist mestre | `claude/docs-ptbr-governance` → `main` | Aberto, aguardando revisão | — |
 
 ### 9.2. PRs do Dependabot — análise
 
