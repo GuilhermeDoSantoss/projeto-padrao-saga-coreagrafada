@@ -26,7 +26,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Cache the Maven distribution used by the wrapper
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -59,7 +59,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Cache the Maven distribution used by the wrapper
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
