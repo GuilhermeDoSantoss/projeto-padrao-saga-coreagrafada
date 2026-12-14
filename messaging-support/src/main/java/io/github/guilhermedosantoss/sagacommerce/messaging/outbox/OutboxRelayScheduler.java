@@ -44,7 +44,8 @@ public final class OutboxRelayScheduler implements SmartLifecycle {
             return thread;
         });
         running = true;
-        executor.scheduleWithFixedDelay(this::drain, pollInterval.toMillis(), pollInterval.toMillis(), TimeUnit.MILLISECONDS);
+        executor.scheduleWithFixedDelay(
+                this::drain, pollInterval.toMillis(), pollInterval.toMillis(), TimeUnit.MILLISECONDS);
         log.info("Outbox relay started (instance {}, poll {}, batch {})", relay.instanceId(), pollInterval, batchSize);
     }
 

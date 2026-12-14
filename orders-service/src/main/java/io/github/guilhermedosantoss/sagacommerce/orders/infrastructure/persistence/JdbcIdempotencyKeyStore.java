@@ -32,33 +32,44 @@ class JdbcIdempotencyKeyStore implements IdempotencyKeyStore {
 
     @Override
     public Optional<IdempotencyRecord> find(IdempotencyKey key, Instant now) {
-        return jdbc.query("""
+        return jdbc
+                .query(
+                        """
                         SELECT request_fingerprint, order_id, created_at, expires_at
                           FROM order_idempotency_keys
                          WHERE idempotency_key = ? AND expires_at >= ?
                         """,
-                (rs, rowNum) -> new IdempotencyRecord(
-                        key,
-                        new RequestFingerprint(rs.getString("request_fingerprint")),
-                        new OrderId(uuid(rs.getBytes("order_id"))),
-                        instant(rs.getObject("created_at", LocalDateTime.class)),
-                        instant(rs.getObject("expires_at", LocalDateTime.class))),
-                key.value(), utc(now)).stream().findFirst();
+                        (rs, rowNum) -> new IdempotencyRecord(
+                                key,
+                                new RequestFingerprint(rs.getString("request_fingerprint")),
+                                new OrderId(uuid(rs.getBytes("order_id"))),
+                                instant(rs.getObject("created_at", LocalDateTime.class)),
+                                instant(rs.getObject("expires_at", LocalDateTime.class))),
+                        key.value(),
+                        utc(now))
+                .stream()
+                .findFirst();
     }
 
     @Override
     public void claim(IdempotencyRecord record) {
         // an expired key may be reused (blueprint 13): drop it before claiming
-        jdbc.update("DELETE FROM order_idempotency_keys WHERE idempotency_key = ? AND expires_at < ?",
-                record.key().value(), utc(record.createdAt()));
+        jdbc.update(
+                "DELETE FROM order_idempotency_keys WHERE idempotency_key = ? AND expires_at < ?",
+                record.key().value(),
+                utc(record.createdAt()));
         try {
-            jdbc.update("""
+            jdbc.update(
+                    """
                             INSERT INTO order_idempotency_keys
                                 (idempotency_key, request_fingerprint, order_id, created_at, expires_at)
                             VALUES (?, ?, ?, ?, ?)
                             """,
-                    record.key().value(), record.fingerprint().value(), bytes(record.orderId().value()),
-                    utc(record.createdAt()), utc(record.expiresAt()));
+                    record.key().value(),
+                    record.fingerprint().value(),
+                    bytes(record.orderId().value()),
+                    utc(record.createdAt()),
+                    utc(record.expiresAt()));
         } catch (DuplicateKeyException ex) {
             throw new IdempotencyKeyAlreadyClaimedException(record.key(), ex);
         }
@@ -66,8 +77,8 @@ class JdbcIdempotencyKeyStore implements IdempotencyKeyStore {
 
     @Override
     public int purgeExpired(Instant now, int limit) {
-        return jdbc.update("DELETE FROM order_idempotency_keys WHERE expires_at < ? ORDER BY expires_at LIMIT ?",
-                utc(now), limit);
+        return jdbc.update(
+                "DELETE FROM order_idempotency_keys WHERE expires_at < ? ORDER BY expires_at LIMIT ?", utc(now), limit);
     }
 
     private static LocalDateTime utc(Instant instant) {
@@ -79,7 +90,9 @@ class JdbcIdempotencyKeyStore implements IdempotencyKeyStore {
     }
 
     private static byte[] bytes(UUID uuid) {
-        return ByteBuffer.allocate(16).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits())
+        return ByteBuffer.allocate(16)
+                .putLong(uuid.getMostSignificantBits())
+                .putLong(uuid.getLeastSignificantBits())
                 .array();
     }
 

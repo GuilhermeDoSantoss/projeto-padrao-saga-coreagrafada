@@ -24,8 +24,11 @@ class HexagonalArchitectureTest {
     @Test
     void domainDependsOnlyOnTheJdk() {
         classes()
-                .that().resideInAPackage(BASE + ".domain..")
-                .should().onlyDependOnClassesThat().resideInAnyPackage("java..", BASE + ".domain..")
+                .that()
+                .resideInAPackage(BASE + ".domain..")
+                .should()
+                .onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", BASE + ".domain..")
                 .because("the domain is plain Java: no Spring, JPA, Jackson or Kafka")
                 .allowEmptyShould(true)
                 .check(classes);
@@ -34,9 +37,14 @@ class HexagonalArchitectureTest {
     @Test
     void applicationUsesOnlyDomainJdkAndTransactionalAnnotation() {
         classes()
-                .that().resideInAPackage(BASE + ".application..")
-                .should().onlyDependOnClassesThat().resideInAnyPackage(
-                        "java..", BASE + ".domain..", BASE + ".application..",
+                .that()
+                .resideInAPackage(BASE + ".application..")
+                .should()
+                .onlyDependOnClassesThat()
+                .resideInAnyPackage(
+                        "java..",
+                        BASE + ".domain..",
+                        BASE + ".application..",
                         "org.springframework.transaction.annotation..")
                 .because("@Transactional is the only framework concession in the application layer")
                 .allowEmptyShould(true)
@@ -46,8 +54,11 @@ class HexagonalArchitectureTest {
     @Test
     void innerLayersDoNotDependOnInfrastructureOrSharedMessaging() {
         noClasses()
-                .that().resideInAnyPackage(BASE + ".domain..", BASE + ".application..")
-                .should().dependOnClassesThat().resideInAnyPackage(BASE + ".infrastructure..", MESSAGING)
+                .that()
+                .resideInAnyPackage(BASE + ".domain..", BASE + ".application..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(BASE + ".infrastructure..", MESSAGING)
                 .allowEmptyShould(true)
                 .check(classes);
     }

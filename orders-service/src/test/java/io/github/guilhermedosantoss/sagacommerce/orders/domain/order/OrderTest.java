@@ -8,10 +8,10 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.api.Test;
 
 class OrderTest {
 
@@ -58,7 +58,9 @@ class OrderTest {
 
         assertThat(order.onPaymentDenied(PAYMENT, T1)).isEqualTo(TransitionResult.APPLIED);
 
-        assertThat(order.status()).as("INV-07: not CANCELLED before the release").isEqualTo(OrderStatus.CANCELLATION_PENDING);
+        assertThat(order.status())
+                .as("INV-07: not CANCELLED before the release")
+                .isEqualTo(OrderStatus.CANCELLATION_PENDING);
         assertThat(order.snapshot().paymentOutcome()).isEqualTo(PaymentOutcome.DENIED);
         assertThat(order.snapshot().cancellationReason()).isNull();
     }
@@ -98,7 +100,8 @@ class OrderTest {
         Function<Order, TransitionResult> authorized = o -> o.onPaymentAuthorized(PAYMENT, TOTAL, T1);
         Function<Order, TransitionResult> denied = o -> o.onPaymentDenied(PAYMENT, T1);
         Function<Order, TransitionResult> released = o -> o.onStockReleased(PAYMENT, T1, T1);
-        Function<Order, TransitionResult> rejected = o -> o.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
+        Function<Order, TransitionResult> rejected =
+                o -> o.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
         return Stream.of(
                 Arguments.of(OrderStatus.CONFIRMED, "authorized", authorized, TransitionResult.NO_OP),
                 Arguments.of(OrderStatus.CONFIRMED, "denied", denied, TransitionResult.ANOMALY),
@@ -131,26 +134,34 @@ class OrderTest {
     void restoreRejectsSnapshotsThatBreakInvariants() {
         OrderSnapshot base = pending().snapshot();
 
-        assertThatIllegalStateException().as("INV-06")
+        assertThatIllegalStateException()
+                .as("INV-06")
                 .isThrownBy(() -> Order.restore(with(base, OrderStatus.CONFIRMED, null, null)))
                 .withMessageContaining("INV-06");
         assertThatIllegalStateException()
                 .isThrownBy(() -> Order.restore(with(base, OrderStatus.CANCELLED, null, null)));
-        assertThatIllegalStateException().as("INV-07")
-                .isThrownBy(() -> Order.restore(with(base, OrderStatus.CANCELLED, CancellationReason.PAYMENT_DENIED, null)))
+        assertThatIllegalStateException()
+                .as("INV-07")
+                .isThrownBy(
+                        () -> Order.restore(with(base, OrderStatus.CANCELLED, CancellationReason.PAYMENT_DENIED, null)))
                 .withMessageContaining("INV-07");
         assertThat(Order.restore(base).snapshot()).isEqualTo(base);
     }
 
     private static Order pending() {
-        return Order.place(new OrderId(UUID.randomUUID()), new CustomerId("demo-customer-001"),
-                new ProductId(UUID.randomUUID()), new Quantity(2), PaymentType.PIX, T0);
+        return Order.place(
+                new OrderId(UUID.randomUUID()),
+                new CustomerId("demo-customer-001"),
+                new ProductId(UUID.randomUUID()),
+                new Quantity(2),
+                PaymentType.PIX,
+                T0);
     }
 
     private static Order inState(OrderStatus state) {
         Order order = pending();
         switch (state) {
-            case PENDING -> { }
+            case PENDING -> {}
             case CONFIRMED -> order.onPaymentAuthorized(PAYMENT, TOTAL, T1);
             case CANCELLATION_PENDING -> order.onPaymentDenied(PAYMENT, T1);
             case CANCELLED -> order.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
@@ -158,9 +169,23 @@ class OrderTest {
         return order;
     }
 
-    private static OrderSnapshot with(OrderSnapshot s, OrderStatus status, CancellationReason reason, Instant released) {
-        return new OrderSnapshot(s.id(), s.customerId(), s.productId(), s.quantity(), s.paymentType(), status, reason,
-                s.paymentOutcome(), s.paymentId(), s.totalAmount(), released, s.createdAt(), s.updatedAt(),
-                s.confirmedAt(), s.cancelledAt());
+    private static OrderSnapshot with(
+            OrderSnapshot s, OrderStatus status, CancellationReason reason, Instant released) {
+        return new OrderSnapshot(
+                s.id(),
+                s.customerId(),
+                s.productId(),
+                s.quantity(),
+                s.paymentType(),
+                status,
+                reason,
+                s.paymentOutcome(),
+                s.paymentId(),
+                s.totalAmount(),
+                released,
+                s.createdAt(),
+                s.updatedAt(),
+                s.confirmedAt(),
+                s.cancelledAt());
     }
 }

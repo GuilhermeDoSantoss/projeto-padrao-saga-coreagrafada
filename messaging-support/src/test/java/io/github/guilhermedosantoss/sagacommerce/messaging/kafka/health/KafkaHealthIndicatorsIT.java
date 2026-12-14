@@ -20,7 +20,8 @@ class KafkaHealthIndicatorsIT {
 
     @Test
     void brokerIsUpWhenTheClusterAnswers() {
-        try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+        try (Admin admin =
+                Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
             var health = new KafkaBrokerHealthIndicator(admin, Duration.ofSeconds(5)).health();
 
             assertThat(health.getStatus()).isEqualTo(Status.UP);

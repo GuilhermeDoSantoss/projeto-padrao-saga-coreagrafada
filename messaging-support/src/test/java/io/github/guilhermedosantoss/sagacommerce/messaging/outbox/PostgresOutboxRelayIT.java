@@ -13,8 +13,8 @@ class PostgresOutboxRelayIT extends AbstractOutboxRelayIT {
         POSTGRES.start();
     }
 
-    private final DataSource dataSource = new DriverManagerDataSource(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    private final DataSource dataSource =
+            new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
 
     @Override
     protected DataSource dataSource() {

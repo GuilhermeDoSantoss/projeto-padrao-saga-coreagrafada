@@ -53,8 +53,8 @@ public final class TopicProvisioner {
             }
         }
         if (!missing.isEmpty()) {
-            CreateTopicsResult result =
-                    admin.createTopics(missing.stream().map(TopicSpec::toNewTopic).toList());
+            CreateTopicsResult result = admin.createTopics(
+                    missing.stream().map(TopicSpec::toNewTopic).toList());
             for (TopicSpec spec : missing) {
                 if (createOrDetectRace(result.values().get(spec.name()), spec.name())) {
                     created.add(spec.name());
@@ -85,7 +85,8 @@ public final class TopicProvisioner {
 
     private List<String> detectDrift(List<TopicSpec> specs) {
         Map<String, TopicDescription> descriptions = await(
-                admin.describeTopics(specs.stream().map(TopicSpec::name).toList()).allTopicNames(),
+                admin.describeTopics(specs.stream().map(TopicSpec::name).toList())
+                        .allTopicNames(),
                 "describe topics");
         List<String> drift = new ArrayList<>();
         for (TopicSpec spec : specs) {

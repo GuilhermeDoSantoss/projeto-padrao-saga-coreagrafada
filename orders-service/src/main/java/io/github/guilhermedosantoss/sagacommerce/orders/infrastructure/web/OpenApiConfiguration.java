@@ -11,11 +11,13 @@ class OpenApiConfiguration {
 
     @Bean
     OpenAPI ordersOpenApi() {
-        return new OpenAPI().info(new Info()
-                .title("Saga Commerce — Orders Service API")
-                .version("v1")
-                .description("Entry point of the choreographed order saga. Responses describe the locally persisted "
-                        + "state: 201 means accepted, not confirmed. Errors follow RFC 9457 (application/problem+json). "
-                        + "Demonstration environment: no authentication in v1."));
+        return new OpenAPI()
+                .info(new Info()
+                        .title("Saga Commerce — Orders Service API")
+                        .version("v1")
+                        .description(
+                                "Entry point of the choreographed order saga. Responses describe the locally persisted "
+                                        + "state: 201 means accepted, not confirmed. Errors follow RFC 9457 (application/problem+json). "
+                                        + "Demonstration environment: no authentication in v1."));
     }
 }

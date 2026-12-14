@@ -43,7 +43,8 @@ public final class OutboxWriter {
                     "outbox append must run inside the business transaction (event " + message.eventId() + ")");
         }
         Instant now = clock.instant();
-        jdbc.update(insertSql,
+        jdbc.update(
+                insertSql,
                 dialect.bindUuid(message.eventId()),
                 message.aggregateType(),
                 dialect.bindUuid(message.aggregateId()),

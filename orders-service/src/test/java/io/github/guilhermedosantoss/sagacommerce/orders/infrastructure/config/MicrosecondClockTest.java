@@ -11,10 +11,12 @@ class MicrosecondClockTest {
 
     @Test
     void truncatesToMicrosecondsAndStillServesMillis() {
-        Clock clock = new MicrosecondClock(Clock.fixed(Instant.parse("2026-12-14T10:00:00.123456789Z"), ZoneOffset.UTC));
+        Clock clock =
+                new MicrosecondClock(Clock.fixed(Instant.parse("2026-12-14T10:00:00.123456789Z"), ZoneOffset.UTC));
 
         assertThat(clock.instant()).isEqualTo(Instant.parse("2026-12-14T10:00:00.123456Z"));
-        assertThat(clock.millis()).isEqualTo(Instant.parse("2026-12-14T10:00:00.123Z").toEpochMilli());
+        assertThat(clock.millis())
+                .isEqualTo(Instant.parse("2026-12-14T10:00:00.123Z").toEpochMilli());
         assertThat(clock.withZone(ZoneOffset.ofHours(-3)).instant()).isEqualTo(clock.instant());
     }
 }

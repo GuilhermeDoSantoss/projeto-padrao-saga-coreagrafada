@@ -50,7 +50,8 @@ class OrderOutboxResilienceIT {
     static void startInfrastructure() {
         MYSQL.start();
         KAFKA.start();
-        jdbc = new JdbcTemplate(new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword()));
+        jdbc = new JdbcTemplate(
+                new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword()));
     }
 
     @AfterAll
@@ -67,7 +68,9 @@ class OrderOutboxResilienceIT {
             String orderId;
             try {
                 ResponseEntity<JsonNode> created = post(port(app), "outage-" + UUID.randomUUID());
-                assertThat(created.getStatusCode().value()).as("writes do not depend on Kafka").isEqualTo(201);
+                assertThat(created.getStatusCode().value())
+                        .as("writes do not depend on Kafka")
+                        .isEqualTo(201);
                 orderId = created.getBody().get("orderId").asString();
 
                 await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
@@ -75,17 +78,23 @@ class OrderOutboxResilienceIT {
                     assertThat((Integer) row.get("attempts")).isGreaterThanOrEqualTo(1);
                     assertThat(row.get("last_error")).isNotNull();
                 });
-                assertThat(outboxRow(orderId).get("status")).as("never SENT without an ack").isNotEqualTo("SENT");
+                assertThat(outboxRow(orderId).get("status"))
+                        .as("never SENT without an ack")
+                        .isNotEqualTo("SENT");
                 assertThat(outboxRow(orderId).get("status")).isIn("PENDING", "IN_FLIGHT");
             } finally {
-                KAFKA.getDockerClient().unpauseContainerCmd(KAFKA.getContainerId()).exec();
+                KAFKA.getDockerClient()
+                        .unpauseContainerCmd(KAFKA.getContainerId())
+                        .exec();
             }
 
-            await().atMost(Duration.ofSeconds(60)).until(() -> "SENT".equals(outboxRow(orderId).get("status")));
+            await().atMost(Duration.ofSeconds(60))
+                    .until(() -> "SENT".equals(outboxRow(orderId).get("status")));
             List<ConsumerRecord<String, String>> records = consume(orderId);
             assertThat(records).isNotEmpty();
             // a send that timed out may still be delivered later: duplicates carry the same eventId
-            assertThat(records.stream().map(r -> header(r, "event-id")).distinct()).hasSize(1);
+            assertThat(records.stream().map(r -> header(r, "event-id")).distinct())
+                    .hasSize(1);
         }
     }
 
@@ -101,7 +110,8 @@ class OrderOutboxResilienceIT {
         }
 
         try (ConfigurableApplicationContext second = start(true)) {
-            await().atMost(Duration.ofSeconds(30)).until(() -> "SENT".equals(outboxRow(orderId).get("status")));
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> "SENT".equals(outboxRow(orderId).get("status")));
             assertThat(consume(orderId)).hasSize(1);
 
             // the idempotency key survived the restart: a client retry is a replay, not a new order
@@ -112,22 +122,23 @@ class OrderOutboxResilienceIT {
     }
 
     private static ConfigurableApplicationContext start(boolean relayEnabled) {
-        return new SpringApplicationBuilder(OrdersServiceApplication.class).run(
-                "--server.port=0",
-                "--spring.datasource.url=" + MYSQL.getJdbcUrl(),
-                "--spring.datasource.username=" + MYSQL.getUsername(),
-                "--spring.datasource.password=" + MYSQL.getPassword(),
-                "--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(),
-                "--spring.kafka.producer.properties.max.block.ms=2000",
-                "--spring.kafka.producer.properties.request.timeout.ms=2000",
-                "--spring.kafka.producer.properties.delivery.timeout.ms=5000",
-                "--saga.messaging.outbox.relay.enabled=" + relayEnabled,
-                "--saga.messaging.outbox.relay.poll-interval=200ms",
-                "--saga.messaging.outbox.relay.send-timeout=8s",
-                "--saga.messaging.outbox.relay.lease-duration=20s",
-                "--saga.messaging.outbox.relay.initial-backoff=200ms",
-                "--saga.messaging.outbox.relay.max-backoff=1s",
-                "--saga.orders.scheduling.enabled=false");
+        return new SpringApplicationBuilder(OrdersServiceApplication.class)
+                .run(
+                        "--server.port=0",
+                        "--spring.datasource.url=" + MYSQL.getJdbcUrl(),
+                        "--spring.datasource.username=" + MYSQL.getUsername(),
+                        "--spring.datasource.password=" + MYSQL.getPassword(),
+                        "--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(),
+                        "--spring.kafka.producer.properties.max.block.ms=2000",
+                        "--spring.kafka.producer.properties.request.timeout.ms=2000",
+                        "--spring.kafka.producer.properties.delivery.timeout.ms=5000",
+                        "--saga.messaging.outbox.relay.enabled=" + relayEnabled,
+                        "--saga.messaging.outbox.relay.poll-interval=200ms",
+                        "--saga.messaging.outbox.relay.send-timeout=8s",
+                        "--saga.messaging.outbox.relay.lease-duration=20s",
+                        "--saga.messaging.outbox.relay.initial-backoff=200ms",
+                        "--saga.messaging.outbox.relay.max-backoff=1s",
+                        "--saga.orders.scheduling.enabled=false");
     }
 
     private static int port(ConfigurableApplicationContext app) {
@@ -135,34 +146,46 @@ class OrderOutboxResilienceIT {
     }
 
     private static ResponseEntity<JsonNode> post(int port, String key) {
-        return RestClient.create("http://localhost:" + port).post().uri("/api/v1/orders")
-                .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+        return RestClient.create("http://localhost:" + port)
+                .post()
+                .uri("/api/v1/orders")
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body("""
-                        {"customerId":"resilience-it","productId":"%s","quantity":1,"paymentType":"PIX"}"""
-                        .formatted(PRODUCT))
-                .retrieve().onStatus(HttpStatusCode::isError, (request, response) -> { }).toEntity(JsonNode.class);
+                        {"customerId":"resilience-it","productId":"%s","quantity":1,"paymentType":"PIX"}""".formatted(PRODUCT))
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
+                .toEntity(JsonNode.class);
     }
 
     private static Map<String, Object> outboxRow(String orderId) {
-        return jdbc.queryForMap("SELECT status, attempts, last_error FROM outbox_events WHERE aggregate_id = ?",
+        return jdbc.queryForMap(
+                "SELECT status, attempts, last_error FROM outbox_events WHERE aggregate_id = ?",
                 bytes(UUID.fromString(orderId)));
     }
 
     private static void awaitTopicsProvisioned() {
-        try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
-            await().atMost(Duration.ofSeconds(30)).until(() ->
-                    admin.listTopics().names().get(5, TimeUnit.SECONDS).contains("orders.created"));
+        try (Admin admin =
+                Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() ->
+                            admin.listTopics().names().get(5, TimeUnit.SECONDS).contains("orders.created"));
         }
     }
 
     private static List<ConsumerRecord<String, String>> consume(String key) {
         List<ConsumerRecord<String, String>> matching = new ArrayList<>();
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                ConsumerConfig.GROUP_ID_CONFIG, "it-" + UUID.randomUUID(),
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG,
+                "it-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
+                "earliest",
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,
+                StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,
+                StringDeserializer.class))) {
             consumer.subscribe(List.of("orders.created"));
             long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
             while (matching.isEmpty() && System.nanoTime() < deadline) {
@@ -187,7 +210,9 @@ class OrderOutboxResilienceIT {
     }
 
     private static byte[] bytes(UUID uuid) {
-        return ByteBuffer.allocate(16).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits())
+        return ByteBuffer.allocate(16)
+                .putLong(uuid.getMostSignificantBits())
+                .putLong(uuid.getLeastSignificantBits())
                 .array();
     }
 }

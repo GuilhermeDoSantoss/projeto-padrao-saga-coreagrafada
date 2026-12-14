@@ -48,14 +48,16 @@ class SharedMySqlIsolationIT {
 
     @Test
     void ordersUserCannotAccessPaymentsDatabase() {
-        assertThatThrownBy(() -> connect("payments_db", "orders_app", "orders-test-pass").close())
+        assertThatThrownBy(() ->
+                        connect("payments_db", "orders_app", "orders-test-pass").close())
                 .isInstanceOf(SQLException.class)
                 .hasMessageContaining("Access denied");
     }
 
     @Test
     void paymentsUserCannotAccessOrdersDatabase() {
-        assertThatThrownBy(() -> connect("orders_db", "payments_app", "payments-test-pass").close())
+        assertThatThrownBy(() -> connect("orders_db", "payments_app", "payments-test-pass")
+                        .close())
                 .isInstanceOf(SQLException.class)
                 .hasMessageContaining("Access denied");
     }

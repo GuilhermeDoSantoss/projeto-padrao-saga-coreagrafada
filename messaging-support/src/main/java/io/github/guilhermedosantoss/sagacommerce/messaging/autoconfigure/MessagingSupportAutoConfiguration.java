@@ -63,7 +63,8 @@ public class MessagingSupportAutoConfiguration {
     }
 
     @Bean
-    KafkaBrokerHealthIndicator kafkaBrokerHealthIndicator(Admin sagaKafkaAdminClient, KafkaClientProperties properties) {
+    KafkaBrokerHealthIndicator kafkaBrokerHealthIndicator(
+            Admin sagaKafkaAdminClient, KafkaClientProperties properties) {
         return new KafkaBrokerHealthIndicator(sagaKafkaAdminClient, properties.operationTimeout());
     }
 

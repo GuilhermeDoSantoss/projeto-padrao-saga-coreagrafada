@@ -75,9 +75,7 @@ public enum OutboxSqlDialect {
         if (instant == null) {
             return null;
         }
-        return this == POSTGRESQL
-                ? instant.atOffset(ZoneOffset.UTC)
-                : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+        return this == POSTGRESQL ? instant.atOffset(ZoneOffset.UTC) : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
     Instant readInstant(ResultSet resultSet, String column) throws SQLException {

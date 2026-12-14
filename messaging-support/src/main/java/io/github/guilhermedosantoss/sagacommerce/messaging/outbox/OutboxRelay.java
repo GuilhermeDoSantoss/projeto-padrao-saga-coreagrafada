@@ -127,7 +127,9 @@ public final class OutboxRelay {
     List<ClaimedEvent> claim() {
         List<ClaimedEvent> claimed = transactions.execute(status -> {
             Instant now = clock.instant();
-            List<ClaimedEvent> rows = jdbc.query(claimSql, (rs, rowNum) -> new ClaimedEvent(
+            List<ClaimedEvent> rows = jdbc.query(
+                    claimSql,
+                    (rs, rowNum) -> new ClaimedEvent(
                             dialect.readUuid(rs, "id"),
                             rs.getString("topic"),
                             rs.getString("message_key"),
@@ -137,15 +139,19 @@ public final class OutboxRelay {
                             rs.getString("traceparent"),
                             rs.getString("tracestate"),
                             rs.getInt("attempts") + 1),
-                    dialect.bindInstant(now), dialect.bindInstant(now), settings.batchSize());
+                    dialect.bindInstant(now),
+                    dialect.bindInstant(now),
+                    settings.batchSize());
             if (!rows.isEmpty()) {
                 Object leaseUntil = dialect.bindInstant(now.plus(settings.leaseDuration()));
-                jdbc.batchUpdate("""
+                jdbc.batchUpdate(
+                        """
                                 UPDATE outbox_events
                                    SET status = 'IN_FLIGHT', lease_owner = ?, lease_until = ?, attempts = attempts + 1
                                  WHERE id = ?
                                 """,
-                        rows.stream().map(row -> new Object[] {instanceId, leaseUntil, dialect.bindUuid(row.id())})
+                        rows.stream()
+                                .map(row -> new Object[] {instanceId, leaseUntil, dialect.bindUuid(row.id())})
                                 .toList());
             }
             return rows;
@@ -154,7 +160,8 @@ public final class OutboxRelay {
     }
 
     private CompletableFuture<?> send(ClaimedEvent event) {
-        ProducerRecord<String, String> record = new ProducerRecord<>(event.topic(), event.messageKey(), event.payload());
+        ProducerRecord<String, String> record =
+                new ProducerRecord<>(event.topic(), event.messageKey(), event.payload());
         header(record, "event-id", event.id().toString());
         header(record, "event-type", event.eventType());
         header(record, "schema-version", Integer.toString(event.schemaVersion()));
@@ -189,14 +196,15 @@ public final class OutboxRelay {
     }
 
     Outcome markSent(ClaimedEvent event) {
-        int updated = jdbc.update("""
+        int updated = jdbc.update(
+                """
                         UPDATE outbox_events
                            SET status = 'SENT', published_at = ?, lease_owner = NULL, lease_until = NULL, last_error = NULL
                          WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
-                        """,
-                dialect.bindInstant(clock.instant()), dialect.bindUuid(event.id()), instanceId, event.attempts());
+                        """, dialect.bindInstant(clock.instant()), dialect.bindUuid(event.id()), instanceId, event.attempts());
         if (updated == 0) {
-            log.warn("Outbox event {} was published but its lease was lost; it may be published again (same eventId)",
+            log.warn(
+                    "Outbox event {} was published but its lease was lost; it may be published again (same eventId)",
                     event.id());
             return Outcome.LEASE_LOST;
         }
@@ -214,17 +222,20 @@ public final class OutboxRelay {
                             UPDATE outbox_events
                                SET status = 'PARKED', lease_owner = NULL, lease_until = NULL, last_error = ?
                              WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
-                            """,
-                    error, dialect.bindUuid(event.id()), instanceId, event.attempts());
+                            """, error, dialect.bindUuid(event.id()), instanceId, event.attempts());
         } else {
             Instant nextAttempt = clock.instant().plus(retryDelay(event.attempts()));
-            updated = jdbc.update("""
+            updated = jdbc.update(
+                    """
                             UPDATE outbox_events
                                SET status = 'PENDING', next_attempt_at = ?, lease_owner = NULL, lease_until = NULL,
                                    last_error = ?
                              WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
                             """,
-                    dialect.bindInstant(nextAttempt), error, dialect.bindUuid(event.id()), instanceId,
+                    dialect.bindInstant(nextAttempt),
+                    error,
+                    dialect.bindUuid(event.id()),
+                    instanceId,
                     event.attempts());
         }
         if (updated == 0) {
@@ -234,14 +245,20 @@ public final class OutboxRelay {
             log.error("Outbox event {} PARKED after attempt {} ({}): {}", event.id(), event.attempts(), kind, error);
             return Outcome.PARKED;
         }
-        log.warn("Outbox event {} publication failed on attempt {} ({}); will retry: {}",
-                event.id(), event.attempts(), kind, error);
+        log.warn(
+                "Outbox event {} publication failed on attempt {} ({}); will retry: {}",
+                event.id(),
+                event.attempts(),
+                kind,
+                error);
         return Outcome.RETRY_SCHEDULED;
     }
 
     Duration retryDelay(int attempts) {
         Duration base = backoff.delayAfter(attempts);
-        long jitterMillis = (long) (base.toMillis() * settings.jitterRatio() * ThreadLocalRandom.current().nextDouble());
+        long jitterMillis = (long) (base.toMillis()
+                * settings.jitterRatio()
+                * ThreadLocalRandom.current().nextDouble());
         return base.plusMillis(jitterMillis);
     }
 
