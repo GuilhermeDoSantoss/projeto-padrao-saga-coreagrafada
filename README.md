@@ -1,63 +1,272 @@
 # Saga Commerce — Distributed Order Processing
 
-Distributed order processing with a **choreographed Saga**, **Transactional Outbox/Inbox** and **Apache Kafka**,
-built with **Java 21** and **Spring Boot 4.2** across three independent microservices.
+[![CI](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml)
+![Java](https://img.shields.io/badge/Java-21-blue)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-blue)
+![Fase atual](https://img.shields.io/badge/fase-1%20de%207-lightgrey)
 
-> **Status:** Phase 1 (Foundation & Infrastructure). The business flows (orders, stock reservation, payments,
-> compensation) are **not implemented yet**. They arrive in Phases 2–4. Nothing below claims otherwise.
+> **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
+>
+> **Estado atual:** as Fases 0 (System Design) e 1 (Foundation & Infrastructure) estão integradas em `main`. As regras de negócio (pedidos, estoque, pagamentos e compensações) **ainda não foram implementadas**; elas chegam nas Fases 2 a 4. Este README separa o que já está **validado** do que está **projetado**.
 
-## Why this project
+---
 
-An order must only be confirmed when stock is reserved **and** payment is authorized, but stock and payments live
-in different services with different databases, so there is no global ACID transaction. Saga Commerce shows how to
-keep business consistency with local transactions, events, intermediate states and compensations, and how to
-recover from failures without losing events or duplicating effects.
+## Sumário
 
-## Architecture at a glance
+| | | | |
+|---|---|---|---|
+| 1. [Apresentação](#1-apresentação) | 2. [Visão geral](#2-visão-geral) | 3. [Problema de negócio](#3-problema-de-negócio) | 4. [Objetivo e proposta de valor](#4-objetivo-e-proposta-de-valor) |
+| 5. [Visão da arquitetura](#5-visão-da-arquitetura) | 6. [Microsserviços e responsabilidades](#6-microsserviços-e-responsabilidades) | 7. [Tecnologias](#7-tecnologias-utilizadas) | 8. [Padrões arquiteturais](#8-padrões-arquiteturais) |
+| 9. [Saga Coreografada](#9-funcionamento-da-saga-coreografada) | 10. [Fluxo de sucesso](#10-fluxo-de-sucesso) | 11. [Falha de estoque](#11-falha-de-estoque) | 12. [Falha de pagamento e compensação](#12-falha-de-pagamento-e-compensação) |
+| 13. [Transactional Outbox](#13-transactional-outbox) | 14. [Inbox e idempotência](#14-inbox-e-idempotência) | 15. [Consistência eventual](#15-consistência-eventual) | 16. [Resiliência](#16-estratégias-de-resiliência) |
+| 17. [Observabilidade](#17-observabilidade-distribuída) | 18. [Estrutura do repositório](#18-estrutura-do-repositório) | 19. [Pré-requisitos](#19-pré-requisitos) | 20. [Execução com Docker](#20-execução-com-docker) |
+| 21. [APIs](#21-apis-disponíveis) | 22. [Contratos de eventos](#22-contratos-de-eventos) | 23. [Testes](#23-estratégia-de-testes) | 24. [Evidências](#24-evidências-de-execução) |
+| 25. [CI/CD](#25-cicd) | 26. [Segurança e limitações](#26-segurança-e-limitações) | 27. [Status](#27-status-de-implementação) | 28. [Roadmap](#28-roadmap) |
+| 29. [Checklist](#29-checklist-de-acompanhamento) | 30. [Decisões arquiteturais](#30-decisões-arquiteturais) | 31. [Material para demonstração](#31-material-para-demonstração) | 32. [Documentação do projeto](#32-documentação-do-projeto) |
 
-| Service | Owns | Database | Port | Publishes |
+---
+
+## 1. Apresentação
+
+**Saga Commerce** é uma plataforma demonstrativa de processamento distribuído de pedidos. Ela usa o **Saga Pattern na abordagem coreografada**, com comunicação assíncrona por **Apache Kafka**, **Transactional Outbox**, **Transactional Inbox** e **idempotência persistente**, em três microsserviços **Java 21 + Spring Boot** com arquitetura hexagonal.
+
+É um projeto de portfólio de engenharia de software distribuído, construído em fases com revisão crítica e evidências reais de execução.
+
+## 2. Visão geral
+
+| Aspecto | Escolha |
+|---|---|
+| Estilo | Microsserviços orientados a eventos, Saga **coreografada** (sem orquestrador central) |
+| Serviços | `orders-service`, `inventory-service`, `payments-service` |
+| Persistência | Um banco por serviço: MySQL (Orders), PostgreSQL (Inventory), MySQL (Payments) |
+| Mensageria | Apache Kafka 4.3 em modo **KRaft**; 7 tópicos com chave `orderId` |
+| Consistência | Transações locais, eventos, estados intermediários e compensações |
+| Garantia de entrega | *At-least-once*, com efeitos idempotentes (sem prometer *exactly-once*) |
+| Arquitetura interna | Hexagonal (Ports & Adapters) com DDD, verificada por ArchUnit |
+
+## 3. Problema de negócio
+
+Um pedido só pode ser confirmado quando há **estoque reservado** e **pagamento autorizado**. Estoque e pagamento pertencem a domínios diferentes, cada um com seu próprio banco, então **não existe transação ACID global**. Sem coordenação explícita, aparecem:
+
+- pedidos confirmados sem reserva válida;
+- estoque negativo (overselling) ou reservas duplicadas;
+- cobranças duplicadas;
+- pedidos cancelados com estoque ainda preso;
+- eventos perdidos entre o commit no banco e a publicação no broker;
+- mensagens duplicadas ou atrasadas que corrompem o estado.
+
+## 4. Objetivo e proposta de valor
+
+Demonstrar, com testes e evidências executáveis, que dá para manter **consistência de negócio entre microsserviços** usando **consistência eventual controlada**:
+
+- estados intermediários visíveis ao cliente (por exemplo, `CANCELLATION_PENDING`);
+- compensações aplicadas **exatamente uma vez** no efeito;
+- recuperação automática de falhas técnicas (Kafka, banco, provedor de pagamento);
+- nenhuma decisão de negócio tomada sem evidência. Um *timeout* de pagamento, por exemplo, **nunca** vira recusa.
+
+> **Observação honesta de produto:** para um e-commerce real deste porte, um monólito modular seria mais simples. A complexidade aqui é intencional, porque o objetivo é demonstrar consistência em sistemas distribuídos ([blueprint, R-17](docs/architecture/phase-0-blueprint.md#24-risks-and-trade-offs)).
+
+## 5. Visão da arquitetura
+
+```mermaid
+flowchart LR
+    client["Cliente HTTP"]
+    subgraph saga["Saga Commerce"]
+        orders["orders-service<br/>:8081"]
+        inventory["inventory-service<br/>:8082"]
+        payments["payments-service<br/>:8083"]
+        kafka[("Apache Kafka<br/>KRaft · 7 tópicos")]
+        mysqlO[("MySQL<br/>orders_db")]
+        pg[("PostgreSQL<br/>inventory_db")]
+        mysqlP[("MySQL<br/>payments_db")]
+    end
+    client -- "REST /api/v1/orders" --> orders
+    client -- "REST /api/v1/products" --> inventory
+    orders <-- "eventos (outbox / inbox)" --> kafka
+    inventory <-- "eventos (outbox / inbox)" --> kafka
+    payments <-- "eventos (outbox / inbox)" --> kafka
+    orders --- mysqlO
+    inventory --- pg
+    payments --- mysqlP
+```
+
+- Entre os serviços, a comunicação é **somente por Kafka**. Não há HTTP síncrono dentro da saga.
+- Nenhum serviço acessa o banco de outro. No ambiente local, `orders_db` e `payments_db` ficam na mesma instância MySQL, com **usuários isolados** (decisão D3).
+- Diagramas completos (C4 de contexto e de containers, componentes internos e sequências): [docs/architecture/diagrams.md](docs/architecture/diagrams.md).
+
+## 6. Microsserviços e responsabilidades
+
+| Serviço | É dono de | Banco | Publica | Consome |
 |---|---|---|---|---|
-| `orders-service` | Order and customer-facing saga state | MySQL `orders_db` | 8081 | `orders.created`, `orders.confirmed` |
-| `inventory-service` | Catalog, prices, stock, reservations | PostgreSQL `inventory_db` | 8082 | `inventory.reserved`, `inventory.insufficient-stock`, `inventory.released` |
-| `payments-service` | Payments via a simulated provider | MySQL `payments_db` | 8083 | `payments.authorized`, `payments.denied` |
+| `orders-service` | Pedido e estado da saga visto pelo cliente; idempotência HTTP | MySQL `orders_db` | `orders.created`, `orders.confirmed` | `inventory.insufficient-stock`, `inventory.released`, `payments.authorized`, `payments.denied` |
+| `inventory-service` | Catálogo, preço, saldos e reservas | PostgreSQL `inventory_db` | `inventory.reserved`, `inventory.insufficient-stock`, `inventory.released` | `orders.created`, `orders.confirmed`, `payments.denied` |
+| `payments-service` | Pagamento via provedor **simulado** e reconciliação | MySQL `payments_db` | `payments.authorized`, `payments.denied` | `inventory.reserved` |
+| `messaging-support` | Infraestrutura de mensageria **sem domínio** (provisionamento de tópicos e health checks; outbox e inbox a partir da Fase 2) | — | — | — |
 
-- Services talk **only through Kafka** (seven topics, keyed by `orderId`); no synchronous HTTP inside the saga.
-- Every service uses **hexagonal architecture** (`domain` / `application` / `infrastructure`), enforced by ArchUnit.
-- `messaging-support` is a small **domain-free** shared module (topic provisioning, Kafka health checks; outbox and
-  inbox from Phase 2), guarded by ArchUnit (decision D4).
+Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e ports) e `infrastructure` (adapters). As regras de dependência são verificadas por ArchUnit.
 
-Full design: [Phase 0 blueprint](docs/architecture/phase-0-blueprint.md) · [event catalog](docs/events/event-catalog.md) ·
-[state machines](docs/architecture/state-machines.md) · [diagrams](docs/architecture/diagrams.md) · [ADRs](docs/adr/README.md).
+## 7. Tecnologias utilizadas
 
-## Phase status
-
-| Phase | Scope | Status |
+| Categoria | Tecnologia (versão efetivamente usada) | Status |
 |---|---|---|
-| 0 | Discovery, product thinking, system design | Done (approved 2026-12-14) |
-| 1 | Foundation & infrastructure | **In review** (this branch) |
-| 2 | Orders Service | Planned (early Jan 2027) |
-| 3 | Inventory Service | Planned (Jan 2027) |
-| 4 | Payments & saga completion | Planned (late Jan 2027) |
-| 5 | Reliability engineering | Planned (early Feb 2027) |
-| 6 | Observability (OpenTelemetry, Jaeger, Loki, Grafana) | Planned (Feb 2027) |
-| 7 | Final review & portfolio | Planned (by 2027-02-28) |
+| Linguagem | Java 21 | Validado |
+| Framework | Spring Boot 4.2.0 (Spring Framework 7.1.0) | Validado |
+| Mensageria | Apache Kafka 4.3.2 (KRaft), Spring Kafka 4.2.0, kafka-clients 4.4.0 | Validado (infraestrutura) |
+| Bancos | MySQL 8.4.13, PostgreSQL 18.7 | Validado |
+| Persistência | Spring Data JPA (Hibernate 7.4.15), HikariCP 7.1.0 | Configurado (entidades a partir da Fase 2) |
+| Migrations | Liquibase 5.0.4 (licença analisada no [ADR-016](docs/adr/ADR-016-liquibase-license.md)) | Validado |
+| Testes | JUnit 6.1.3, Mockito 5.24.0, Testcontainers 2.0.5, ArchUnit 1.5.1, Awaitility | Validado |
+| Build | Maven 3.9.11 (Maven Wrapper), multi-módulo | Validado |
+| Infraestrutura | Docker Compose (perfis `core` e `tools`) | Validado |
+| CI | GitHub Actions, gitleaks, Dependency review, Dependabot | Parcial (ver [seção 25](#25-cicd)) |
+| Observabilidade | OpenTelemetry, Jaeger, Loki, Prometheus, Grafana | Planejado (Fase 6) |
+| API | OpenAPI (springdoc), Problem Details (RFC 9457) | Planejado (Fase 2) |
 
-## What Phase 1 delivers
+## 8. Padrões arquiteturais
 
-- Maven multi-module build (parent POM, Maven Wrapper, enforcer rules, unit/integration split).
-- Three bootable Spring Boot services with health, liveness and readiness probes.
-- Liquibase migrations (database-specific SQL) for the technical tables: `outbox_events` and `processed_messages`.
-- One MySQL instance with two isolated databases/users (D3) and PostgreSQL with a non-superuser owner role.
-- Kafka 4.3 in KRaft mode; each service provisions the topics it owns, **retrying until the broker is reachable**,
-  and never modifies an existing topic (only reports drift).
-- Readiness ignores Kafka on purpose: services keep accepting writes while the broker is down (outbox, ADR-005).
-- Docker Compose with profiles, health checks, memory limits and ports bound to `127.0.0.1`.
-- Tests: unit, architecture (ArchUnit), integration (Testcontainers with real MySQL, PostgreSQL and Kafka).
-- GitHub Actions: build, unit/architecture tests, integration tests, secret scan (gitleaks), dependency review.
+| Padrão | Uso no projeto | Status |
+|---|---|---|
+| Saga Coreografada | Coordenação entre os três serviços por eventos | Projetado ([ADR-001](docs/adr/ADR-001-choreographed-saga.md)) |
+| Transactional Outbox | Publicação confiável depois do commit | Tabelas criadas; relay na Fase 2 ([ADR-005](docs/adr/ADR-005-transactional-outbox-polling.md)) |
+| Transactional Inbox / Idempotent Consumer | Deduplicação durável de mensagens | Tabelas criadas; uso a partir da Fase 2 ([ADR-006](docs/adr/ADR-006-transactional-inbox-idempotency.md)) |
+| Hexagonal / Ports & Adapters | Estrutura interna dos serviços | Estrutura e regras ArchUnit validadas ([ADR-002](docs/adr/ADR-002-bounded-contexts-and-hexagonal.md)) |
+| DDD | Bounded contexts, aggregates, invariantes | Projetado |
+| Database per service | Bancos isolados com usuários próprios | Validado ([ADR-003](docs/adr/ADR-003-database-per-service-and-identifiers.md)) |
+| Máquinas de estados | Transições guardadas (`APPLIED` / `NO_OP` / `ANOMALY`) | Projetado ([ADR-008](docs/adr/ADR-008-state-machines-and-compensation.md)) |
+| Retry, DLT e reconciliação | Recuperação de falhas | Projetado ([ADR-014](docs/adr/ADR-014-timeouts-retries-reconciliation.md)) |
 
-## Quick start
+CQRS completo, Event Sourcing e API Gateway foram avaliados e **não são adotados na v1** ([justificativa](docs/references.md#por-que-cqrs-completo-event-sourcing-e-api-gateway-ficam-fora-da-v1)).
 
-Requirements: Docker with Compose v2, Java 21. Maven is optional (`./mvnw` downloads it).
+## 9. Funcionamento da Saga Coreografada
+
+Não existe orquestrador. Cada serviço reage a um **fato** publicado por outro, executa a própria **transação local** e publica um novo fato. A **autorização do pagamento é a transação pivô**:
+
+| Passo | Tipo | Compensação |
+|---|---|---|
+| Criar pedido (`PENDING`) | Compensável | Cancelar pedido |
+| Reservar estoque | Compensável | Liberar reserva |
+| **Autorizar pagamento** | **Pivô** | — |
+| Confirmar pedido e confirmar reserva | Retriáveis | — |
+
+> As seções 10 a 12 descrevem os fluxos **projetados**. A implementação acontece nas Fases 2 a 4.
+
+## 10. Fluxo de sucesso
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant O as Orders
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payments
+    C->>O: POST /api/v1/orders (Idempotency-Key)
+    O-->>C: 201 Created {orderId, PENDING}
+    O->>K: orders.created
+    K->>I: orders.created
+    I->>K: inventory.reserved (snapshot do preço)
+    K->>P: inventory.reserved
+    P->>K: payments.authorized
+    K->>O: payments.authorized → CONFIRMED
+    O->>K: orders.confirmed
+    K->>I: orders.confirmed → reserva CONFIRMED
+```
+
+Estado final esperado: pedido `CONFIRMED`, pagamento `AUTHORIZED` e reserva `CONFIRMED`, sem nenhum efeito duplicado.
+
+## 11. Falha de estoque
+
+`orders.created` → o Inventory registra uma decisão **`REJECTED`**, sem alterar saldos → `inventory.insufficient-stock` → o Orders marca o pedido como `CANCELLED (INSUFFICIENT_STOCK)`. Nenhum pagamento é iniciado.
+
+A decisão `REJECTED` fica gravada com `UNIQUE(order_id)`. Assim, um reprocessamento posterior não consegue reservar estoque para um pedido que já foi cancelado.
+
+## 12. Falha de pagamento e compensação
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant O as Orders
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payments
+    P->>K: payments.denied
+    par consumer group do Inventory
+        K->>I: payments.denied
+        I->>I: RESERVED → RELEASED (estoque devolvido 1×)
+        I->>K: inventory.released
+    and consumer group do Orders
+        K->>O: payments.denied → CANCELLATION_PENDING
+    end
+    K->>O: inventory.released → CANCELLED
+```
+
+- O pedido **só vira `CANCELLED` com evidência da compensação** (`inventory.released`).
+- Se `inventory.released` chegar antes de `payments.denied`, o pedido passa direto de `PENDING` para `CANCELLED`, e o `payments.denied` atrasado é ignorado como no-op.
+- Máquinas de estado completas: [docs/architecture/state-machines.md](docs/architecture/state-machines.md).
+
+## 13. Transactional Outbox
+
+A mudança de negócio e o evento são gravados na **mesma transação local** (`outbox_events`). Um *relay* por polling faz o claim com `FOR UPDATE SKIP LOCKED` e lease, publica **fora** da transação e finaliza com *fencing*. Erros retriáveis (como o Kafka fora do ar) nunca descartam eventos.
+
+| Item | Status |
+|---|---|
+| Tabela `outbox_events` (MySQL e PostgreSQL, com constraints) | **Validado** (Fase 1) |
+| Relay com lease, fencing e backoff | Planejado (Fase 2) |
+
+## 14. Inbox e idempotência
+
+| Camada | Mecanismo | Status |
+|---|---|---|
+| Consumo Kafka | `processed_messages` com PK `(consumer_name, event_id)`, primeira instrução da transação | Tabela **validada**; uso na Fase 2 |
+| HTTP | `Idempotency-Key` durável com fingerprint do payload; mesma chave e payload diferente → **409** | Planejado (Fase 2) |
+| Negócio | `UNIQUE(order_id)` em reservas e pagamentos; transições guardadas | Planejado (Fases 3 e 4) |
+| Provedor de pagamento | Chave idempotente estável (`paymentId`) | Planejado (Fase 4) |
+
+## 15. Consistência eventual
+
+O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, não quando a saga termina. O estado evolui de forma assíncrona (`PENDING` → `CONFIRMED` / `CANCELLATION_PENDING` / `CANCELLED`) e é consultado pelo `GET`. Não existe ordem global entre tópicos; a ordem é garantida por pedido (chave `orderId`) dentro de cada tópico.
+
+## 16. Estratégias de resiliência
+
+| Estratégia | Status |
+|---|---|
+| Serviço continua *ready* com o Kafka fora (o outbox acumula) | **Validado** (`KafkaOutageIT` e teste ao vivo) |
+| Provisionamento de tópicos com retry até o broker voltar | **Validado** |
+| Retry bloqueante com backoff e DLT por assinatura | Planejado (Fase 5) |
+| Pagamento `UNKNOWN` e reconciliação | Planejado (Fases 4 e 5) |
+| Reconciliação local de sagas paradas (sem orquestrador) | Planejado (Fase 5) |
+| Nenhuma liberação de reserva por simples decurso de tempo | Decisão aprovada (D14) |
+
+## 17. Observabilidade distribuída
+
+**Planejado para a Fase 6:** OpenTelemetry (trace por pedido atravessando o outbox), Jaeger, logs estruturados no Loki, métricas no Prometheus e dashboards no Grafana ([ADR-010](docs/adr/ADR-010-distributed-observability.md)).
+
+**Hoje:** apenas health, liveness e readiness via Actuator, com os componentes `db`, `kafkaBroker` e `kafkaTopics`.
+
+## 18. Estrutura do repositório
+
+```text
+.
+├── messaging-support/         infraestrutura de mensageria compartilhada, sem domínio
+├── orders-service/            MySQL orders_db       · porta 8081
+├── inventory-service/         PostgreSQL inventory_db · porta 8082
+├── payments-service/          MySQL payments_db     · porta 8083
+├── infrastructure/docker/     compose.yaml e scripts de inicialização dos bancos
+├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, verificações
+├── docs/                      arquitetura, ADRs, eventos, testes, operação e checklist
+└── .github/                   workflow de CI e Dependabot
+```
+
+READMEs dos módulos: [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
+
+## 19. Pré-requisitos
+
+- **Java 21** (o build exige 21 ou superior).
+- **Docker** com Compose v2. Necessário para a infraestrutura e para os testes de integração (Testcontainers).
+- Maven é opcional: o `./mvnw` baixa o Maven 3.9.11.
+- Memória: o perfil `core` com os três serviços usa **~1,4 GiB** em repouso (medido). Em máquinas com cerca de 4 GB, rode um ou dois serviços por vez.
+
+## 20. Execução com Docker
 
 ```bash
 scripts/init-env.sh
@@ -83,50 +292,164 @@ scripts/smoke-test.sh --with-services
 scripts/stop-services.sh && scripts/infra-down.sh
 ```
 
-`init-env.sh` creates a git-ignored `.env` with random local passwords. See the
-[Phase 1 runbook](docs/operations/phase-1-runbook.md) for every command, the Kafka topology and troubleshooting.
+O `init-env.sh` gera um `.env` ignorado pelo git, com senhas aleatórias. Detalhes, topologia do Kafka e troubleshooting: [runbook da Fase 1](docs/operations/phase-1-runbook.md).
 
-## Quality gates
+## 21. APIs disponíveis
 
-| Gate | Command |
-|---|---|
-| Unit + architecture tests (no Docker) | `./mvnw -DskipITs verify` |
-| Full build with integration tests (Docker) | `./mvnw verify` |
-| Image tags consistent (Compose vs tests) | `scripts/check-image-versions.sh` |
-| Secret scan | `scripts/check-secrets.sh` |
-| Running stack | `scripts/smoke-test.sh --with-services` |
+| Serviço | Endpoint | Status |
+|---|---|---|
+| Os três | `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` | **Validado** |
+| Orders | `POST /api/v1/orders`, `GET /api/v1/orders/{orderId}` | Planejado (Fase 2) |
+| Inventory | `POST/GET /api/v1/products`, `GET /api/v1/products/{id}/stock`, `POST /api/v1/products/{id}/stock/adjustments`, `GET /api/v1/stock-reservations?orderId=` | Planejado (Fase 3) |
+| Payments | `GET /api/v1/payments?orderId=` (somente leitura operacional) | Planejado (Fase 4) |
 
-Evidence of the last real execution: [docs/testing/evidence/phase-1.md](docs/testing/evidence/phase-1.md).
+Contratos detalhados: [blueprint §17](docs/architecture/phase-0-blueprint.md#17-rest-api-contracts).
 
-## Technology
+## 22. Contratos de eventos
 
-Java 21 · Spring Boot 4.2.0 · Spring Kafka 4.2 · Apache Kafka 4.3 (KRaft) · MySQL 8.4 · PostgreSQL 18 ·
-Liquibase 5.0 · JUnit 6 · Mockito · Testcontainers 2.0 · ArchUnit · Docker Compose · GitHub Actions.
-Planned: OpenTelemetry, Jaeger, Loki, Prometheus, Grafana (Phase 6).
+| Tópico | Produtor | Consumidores | Provisionado |
+|---|---|---|---|
+| `orders.created` | Orders | Inventory | **Validado** |
+| `orders.confirmed` | Orders | Inventory | **Validado** |
+| `inventory.reserved` | Inventory | Payments | **Validado** |
+| `inventory.insufficient-stock` | Inventory | Orders | **Validado** |
+| `inventory.released` | Inventory | Orders | **Validado** |
+| `payments.authorized` | Payments | Orders | **Validado** |
+| `payments.denied` | Payments | Inventory e Orders | **Validado** |
 
-## Repository layout
+Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos usam `orderId` como chave. Os produtores e consumidores entram nas Fases 2 a 4. Envelope (`eventId`, `correlationId`, `causationId`, `schemaVersion`...) e payloads: [catálogo de eventos](docs/events/event-catalog.md).
 
-```text
-messaging-support/        shared, domain-free messaging infrastructure
-orders-service/           MySQL orders_db       (port 8081)
-inventory-service/        PostgreSQL inventory_db (port 8082)
-payments-service/         MySQL payments_db     (port 8083)
-infrastructure/docker/    compose.yaml + database init scripts
-scripts/                  init-env, infra-up/down, start/stop-services, smoke-test, checks
-docs/                     architecture, ADRs, events, testing, operations
-.github/                  CI workflow and Dependabot
+## 23. Estratégia de testes
+
+| Nível | Ferramentas | Estado atual |
+|---|---|---|
+| Unitários e arquitetura | JUnit 6, Mockito, ArchUnit | 28 testes |
+| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 42 testes |
+| Contrato de eventos | JSON Schema | Planejado (Fases 2 a 4) |
+| E2E (20 cenários) | Módulo `e2e-tests` | Planejado. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
+| Smoke test | `scripts/smoke-test.sh` | 27 verificações |
+
+Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
+
+## 24. Evidências de execução
+
+| Onde | O quê | Resultado |
+|---|---|---|
+| Nuvem do Claude Code (código de `main`, 2026-12-14) | `./mvnw clean verify` | **70 testes, 0 falhas** (BUILD SUCCESS) |
+| Nuvem do Claude Code (código de `main`, 2026-12-14) | `scripts/smoke-test.sh --with-services` | **27/27** |
+| GitHub Actions | Jobs de build e integração no run de PR sobre o commit de `main` | **Sucesso** nos dois jobs. O run aparece como *failure* por causa do Dependency review ([run 49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576)). |
+| Notebook pessoal | — | Não executado (não é requisito) |
+
+Detalhes, logs e memória medida: [evidências da Fase 1](docs/testing/evidence/phase-1.md).
+
+## 25. CI/CD
+
+Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de arquitetura, testes de integração (Testcontainers), varredura de segredos (gitleaks) e *Dependency review* em PRs. O Dependabot cobre Maven, Actions e imagens Docker.
+
+> **O CI não está totalmente verde.** Há duas pendências em aberto (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#7-quality-gates)):
+> 1. **Dependency review** falha porque o *Dependency graph* está desativado nas configurações do repositório.
+> 2. **O download do Maven pelo wrapper falhou em rajadas** no GitHub Actions em 2026-12-14. A correção (cache da distribuição e tentativas limitadas com registro do código HTTP) está validada em runs reais no [PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) e aguarda revisão.
+
+## 26. Segurança e limitações
+
+- **Sem autenticação**: o projeto é uma demonstração local. Não exponha publicamente ([ADR-015](docs/adr/ADR-015-security-and-isolation.md)).
+- **Nenhum segredo versionado**: o `.env` é gerado localmente e ignorado pelo git; o gitleaks roda no CI. As portas dos containers ficam presas em `127.0.0.1`.
+- **Menor privilégio**: um usuário por banco, e o dono do PostgreSQL não é superusuário.
+- **Kafka com um único broker** (RF 1): **não** há alta disponibilidade.
+- **Pagamento simulado**: nenhum dinheiro real é movimentado.
+- **Licença do repositório**: ainda não definida (ver [decisões pendentes](docs/PROJECT_CHECKLIST.md#10-decisões-pendentes)).
+
+## 27. Status de implementação
+
+| Fase | Escopo | Status | Integração |
+|---|---|---|---|
+| 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
+| 1 | Foundation & Infrastructure | **Parcial**: implementação validada; gates de CI pendentes | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
+| 2 | Orders Service | Não iniciada | — |
+| 3 | Inventory Service | Não iniciada | — |
+| 4 | Payments e Saga completa | Não iniciada | — |
+| 5 | Reliability Engineering | Não iniciada | — |
+| 6 | Observability Engineering | Não iniciada | — |
+| 7 | Revisão final e portfólio | Não iniciada | — |
+
+## 28. Roadmap
+
+```mermaid
+gantt
+    dateFormat  YYYY-MM-DD
+    title Saga Commerce — metas de planejamento
+    section Concluído
+    Fase 0 System Design          :done, f0, 2026-12-14, 1d
+    Fase 1 Foundation             :done, f1, 2026-12-14, 1d
+    section Implementação
+    Fase 2 Orders Service         :f2, 2027-01-04, 10d
+    Fase 3 Inventory Service      :f3, after f2, 10d
+    Fase 4 Payments e Saga        :f4, after f3, 10d
+    section Confiabilidade e entrega
+    Fase 5 Reliability            :f5, 2027-02-01, 8d
+    Fase 6 Observability          :f6, after f5, 8d
+    Fase 7 Revisão e portfólio    :f7, after f6, 10d
 ```
 
-## Known limitations
+As datas são metas de planejamento; qualidade, invariantes e segurança não são sacrificadas para cumprir o calendário. Prazo final: **28/02/2027**.
 
-- No authentication: local demonstration only. Do not expose it publicly (ADR-015).
-- Single Kafka broker with replication factor 1: **not** highly available.
-- Business flows, observability stack and containerized services are not implemented yet (see phase status).
-- Liquibase 5 is licensed under FSL-1.1-ALv2; see [ADR-016](docs/adr/ADR-016-liquibase-license.md).
+## 29. Checklist de acompanhamento
 
-## Credits
+O **[docs/PROJECT_CHECKLIST.md](docs/PROJECT_CHECKLIST.md)** é a fonte de verdade do andamento. Ele traz o estado de cada atividade, com evidência (commit, PR, run do CI, teste), os quality gates, os riscos, as decisões pendentes e a preparação da documentação didática e do vídeo. Os 20 cenários E2E estão em [docs/testing/E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md).
 
-Functional and architectural inspiration: [vsouzx/choreography-saga-pattern](https://github.com/vsouzx/choreography-saga-pattern)
-(Go/Kotlin). Saga Commerce is an independent Java implementation. No code was copied, and the design changes are
-documented in the [reference analysis](docs/architecture/reference-analysis.md). System design concepts from the
-[System Design Workbook](https://fidelissauro.dev/) by Matheus Fidelis.
+## 30. Decisões arquiteturais
+
+| ADR | Decisão |
+|---|---|
+| [001](docs/adr/ADR-001-choreographed-saga.md) | Saga coreografada |
+| [002](docs/adr/ADR-002-bounded-contexts-and-hexagonal.md) | Três bounded contexts e arquitetura hexagonal |
+| [003](docs/adr/ADR-003-database-per-service-and-identifiers.md) | Banco por serviço e UUIDv7 |
+| [004](docs/adr/ADR-004-kafka-delivery-semantics.md) | Kafka e semântica *at-least-once* |
+| [005](docs/adr/ADR-005-transactional-outbox-polling.md) | Transactional Outbox com polling |
+| [006](docs/adr/ADR-006-transactional-inbox-idempotency.md) | Inbox transacional e idempotência |
+| [007](docs/adr/ADR-007-inventory-concurrency-control.md) | Controle de concorrência do estoque |
+| [008](docs/adr/ADR-008-state-machines-and-compensation.md) | Máquinas de estado e compensações |
+| [009](docs/adr/ADR-009-simulated-payment-provider.md) | Provedor de pagamento simulado |
+| [010](docs/adr/ADR-010-distributed-observability.md) | Observabilidade distribuída |
+| [011](docs/adr/ADR-011-docker-for-limited-hardware.md) | Docker para hardware limitado |
+| [012](docs/adr/ADR-012-redis-not-in-v1.md) | Redis fora da v1 |
+| [013](docs/adr/ADR-013-event-contract-versioning.md) | Versionamento de contratos |
+| [014](docs/adr/ADR-014-timeouts-retries-reconciliation.md) | Timeouts, retries, DLT e reconciliação |
+| [015](docs/adr/ADR-015-security-and-isolation.md) | Segurança e isolamento |
+| [016](docs/adr/ADR-016-liquibase-license.md) | Liquibase 5 e a licença FSL |
+
+## 31. Material para demonstração
+
+Depois das fases técnicas, o projeto vai virar material de apresentação. **Nada disso foi produzido ainda**:
+
+- guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais;
+- diagramas C4, de sequência, de compensação, de outbox/inbox, de estados, de observabilidade e de recuperação;
+- roteiro de vídeo em dois formatos: técnico (8–15 min) e LinkedIn (3–5 min);
+- capturas reais de traces, logs e dashboards, obtidas no ambiente de nuvem.
+
+Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparação-da-documentação-e-do-vídeo).
+
+## 32. Documentação do projeto
+
+| Documento | Conteúdo |
+|---|---|
+| [Checklist mestre](docs/PROJECT_CHECKLIST.md) | Estado real de cada fase, pendências, quality gates, PRs e próximos passos |
+| [Diagramas de arquitetura](docs/architecture/diagrams.md) | C4 de contexto e de containers, arquitetura interna e sequências |
+| [Máquinas de estado](docs/architecture/state-machines.md) | Order, StockReservation, Payment, Outbox e Inbox |
+| [Blueprint de System Design](docs/architecture/phase-0-blueprint.md) | Requisitos, domínio, consistência, dados, APIs, riscos e revisões |
+| [Catálogo de eventos](docs/events/event-catalog.md) | Envelope, os sete eventos, consumer groups, DLTs e evolução de contrato |
+| [ADRs](docs/adr/README.md) | Decisões arquiteturais 001 a 016 |
+| [Evidências da Fase 1](docs/testing/evidence/phase-1.md) | Build, testes, Compose, smoke, recuperação e memória medida |
+| [Cenários E2E](docs/testing/E2E_SCENARIOS.md) | Registro dos 20 cenários de ponta a ponta |
+| [Estratégia de testes](docs/testing/test-strategy.md) | Pirâmide de testes, injeção de falhas e evidências |
+| [Runbook da Fase 1](docs/operations/phase-1-runbook.md) | Execução, topologia do Kafka, bancos e troubleshooting |
+| [Infraestrutura e capacidade](docs/operations/infrastructure-and-capacity.md) | Perfis Docker, consumo de memória, CI e scripts |
+| [Fontes consultadas](docs/references.md) | Registro factual das fontes usadas no desenho |
+
+---
+
+## Referência de estudo
+
+Este projeto foi desenvolvido como um estudo de caso prático de arquitetura de sistemas distribuídos, utilizando conceitos abordados no livro **System Design Workbook**, de **Matheus Fidelis**.
+
+O objetivo é explorar os desafios de consistência eventual, transações distribuídas, comunicação orientada a eventos, resiliência e observabilidade, aplicando esses conceitos em uma implementação própria com Java 21, Spring Boot e Apache Kafka.
