@@ -348,7 +348,7 @@ Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de 
 
 > **O CI não está totalmente verde.** Há duas pendências em aberto (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#7-quality-gates)):
 > 1. **Dependency review** falha porque o *Dependency graph* está desativado nas configurações do repositório.
-> 2. **O download do Maven pelo wrapper falha de forma recorrente** no GitHub Actions desde 2026-12-14, em runs de push e de PR. A correção está proposta e aguarda autorização.
+> 2. **O download do Maven pelo wrapper falhou em rajadas** no GitHub Actions em 2026-12-14. A correção (cache da distribuição e tentativas limitadas com registro do código HTTP) está validada em runs reais no [PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) e aguarda revisão.
 
 ## 26. Segurança e limitações
 

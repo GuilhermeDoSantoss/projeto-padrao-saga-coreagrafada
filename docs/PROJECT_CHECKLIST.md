@@ -10,8 +10,8 @@
 | Repositório | [GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada) |
 | Última atualização | 2026-12-14 |
 | Branch de referência | `main` |
-| Commit de referência | [`1b9bd6c`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/1b9bd6c) (merge do PR #2, com as Fases 0 e 1) |
-| Branch padrão no GitHub | `claude/inspiring-tesla-28d0jj` (**divergente de `main`**; ver [D-GOV-01](#10-decisões-pendentes)) |
+| Commit de referência | [`d8cfb70`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/d8cfb70) (merge do PR #12; contém as Fases 0 e 1 e a documentação PT-BR) |
+| Branch padrão no GitHub | `claude/inspiring-tesla-28d0jj`: **divergente de `main`**, com merges do Dependabot que `main` não tem e CI quebrado ([PEND-GOV-05](#a-pendências-críticas)) |
 | Status global | **Fase 0 validada · Fase 1 parcial (gates de CI pendentes) · Fases 2–7 não iniciadas** |
 | Prazo-alvo | **28/02/2027** |
 | Regras de governança | [Seção 16 — obrigatórias para todas as fases](#16-regras-permanentes-de-governança) |
@@ -19,13 +19,17 @@
 
 ## 2. Resumo executivo
 
-- As **Fases 0 e 1 estão integradas em `main`** desde 2026-12-14 (merge `1b9bd6c`). O conteúdo de `main` é idêntico ao do branch padrão atual (`git diff` vazio).
-- A **implementação da Fase 1 está validada**: 70 testes (28 unitários e de arquitetura, 42 de integração), 0 falhas, e 27/27 verificações de smoke. Rodou no Claude Code e, para build e integração, também no GitHub Actions.
-- **O CI não está totalmente verde**, por duas razões:
-  1. O *Dependency review* falha porque o *Dependency graph* está desativado no repositório.
-  2. O download do Maven pelo wrapper (`repo.maven.apache.org`) falha de forma **recorrente desde ~05:13 UTC de 2026-12-14**. Afetou os runs de push em `main` (inclusive na reexecução) e os dois runs do PR #12. O último sucesso desse passo foi o run de PR [49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576).
-- Há **8 PRs do Dependabot abertos**, todos contra o branch padrão antigo. Dois foram barrados corretamente pela guarda de versões de imagem; os demais esbarram na mesma falha de download do Maven. Nenhum foi integrado. A análise está na [seção 9.2](#92-prs-do-dependabot--análise).
-- **Próxima fase técnica: Fase 2 (Orders Service)**, prevista para o início de janeiro de 2027, depende da sua autorização.
+- **`main` (`d8cfb70`)** contém as Fases 0 e 1 e a documentação PT-BR (PR #12, integrado em 2026-12-14T05:50:49Z).
+- A **implementação da Fase 1 está validada**: 70 testes (28 unitários e de arquitetura, 42 de integração), 0 falhas, e smoke 27/27. Rodou no Claude Code e no GitHub Actions.
+- **CI:**
+  - A falha recorrente no download do Maven tem correção no **[PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14)** (aberto), validada em runs reais: push [49222564428](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222564428) com sucesso em todos os jobs; PR [49222991497](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222991497) com build, integração e gitleaks em sucesso.
+  - **Enquanto o #14 não for integrado, `main` continua vermelho** no build (run [49222485897](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222485897)).
+  - O *Dependency review* continua bloqueado, porque o *Dependency graph* segue desativado.
+- **Branch padrão divergente (crítico):**
+  - `claude/inspiring-tesla-28d0jj` recebeu os merges dos PRs do Dependabot #4, #5, #6, #8 e #9 e do #13. **Nada disso está em `main`.**
+  - Os merges #5 (Kafka 4.4.0) e #8 (PostgreSQL 19.0) mudaram só o Compose. A guarda de versões falha nesse branch (run [49222531824](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222531824)).
+  - Recomendação: tornar `main` o branch padrão e **não** levar essas alterações para `main` sem um PR coordenado (ver PEND-GOV-05).
+- **Próxima fase técnica: Fase 2 (Orders Service).** Depende da sua autorização, e de preferência do #14 integrado.
 
 ## Pendências e próximos passos
 
@@ -35,11 +39,12 @@
 
 | ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
 |---|---|---|---|---|---|---|---|---|
-| PEND-CI-01 | Corrigir o download do Maven pelo wrapper no GitHub Actions | Crítica | CI / build | 1 | O build não roda no CI (push e PR) desde 2026-12-14 ~05:13 UTC | 🔵 EM ANDAMENTO | Runs [49217740752](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217740752), [49221002833](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221002833), [49221008321](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221008321) | PR `ci:` separado com a correção validada num run real |
+| PEND-CI-01 | Corrigir o download do Maven pelo wrapper no GitHub Actions | Crítica | CI / build | 1 | Falhas em todos os runs da janela de ~05:13–05:40 e de novo às ~05:50 (run [49222485897](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222485897)) | ✅ VALIDADO no [PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) (**não integrado**) | Push [49222564428](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222564428) com sucesso (cache salvo e depois restaurado); PR [49222991497](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222991497) com build e integração em sucesso | Responsável: revisar e integrar o #14 |
 | PEND-CI-02 | Ativar o *Dependency graph* para o *Dependency review* funcionar | Crítica | Repositório (configuração) | 1 | O check obrigatório falha: "Dependency graph is not enabled"; o endpoint SBOM responde 404 | 🔴 BLOQUEADO (ação do responsável) | Job *Dependency review* em todos os runs de PR | Responsável: Settings → Code security → *Dependency graph* → Enable. Depois, reexecutar o CI. |
-| PEND-CI-03 | Obter um run completo verde (todos os jobs obrigatórios) | Crítica | CI | 1 | Sem um run verde não há garantia contínua de regressão | 🔴 BLOQUEADO por PEND-CI-01 e PEND-CI-02 | — | Reexecutar depois das duas correções e registrar o link |
+| PEND-CI-03 | Obter um run completo verde (todos os jobs obrigatórios) | Crítica | CI | 1 | Sem um run verde não há garantia contínua de regressão | 🔴 BLOQUEADO por PEND-CI-02 (o *Dependency review* ainda falha); PEND-CI-01 está corrigida no #14 | Run de PR do #14: só o *Dependency review* falhou | Ativar o *Dependency graph* e reexecutar |
 | PEND-DOM-01 | Implementar Orders (Fase 2), Inventory (Fase 3) e Payments mais a saga completa (Fase 4) | Crítica | Os três serviços | 2–4 | As regras de negócio, a consistência e as compensações ainda não existem | ⚪ NÃO INICIADO | — | Fase 2 depois da autorização (D-NEXT) |
 | PEND-TEST-01 | Implementar e executar os cenários E2E-01 a E2E-19 | Crítica | Módulo `e2e-tests` e serviços | 2–5 | Critério global de qualidade | ⚪ NÃO INICIADO | [E2E_SCENARIOS.md](testing/E2E_SCENARIOS.md) | Começar pelo E2E-13/14 na Fase 2 |
+| PEND-GOV-05 | Resolver a divergência entre `main` e o branch padrão `claude/inspiring-tesla-28d0jj` | Crítica | Repositório e infraestrutura | Governança | O branch padrão (o que se clona por padrão) tem Compose com `postgres:19.0` e `apache/kafka:4.4.0` contra testes com 18.7 e 4.3.2, o que reprova a guarda de tags. PostgreSQL 19 também exige migrar os dados de volumes existentes. | 🔴 BLOQUEADO (decisão do responsável) | Run [49222531824](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222531824): `[fail] postgres ... 18.7 19.0`, `[fail] apache/kafka ... 4.3.2 4.4.0` | Recomendado: (1) default → `main` (PEND-GOV-01); (2) não integrar o branch antigo em `main`; (3) se quiser adotar Kafka 4.4 ou as ações novas, fazer um PR coordenado (Compose e testes juntos) a partir de `main`; (4) PostgreSQL 19 fica fora da v1 |
 
 ### B. Pendências importantes
 
@@ -47,7 +52,7 @@
 |---|---|---|---|---|---|---|---|---|
 | PEND-GOV-01 | Trocar o branch padrão para `main` | Alta | Repositório | Governança | O branch padrão ainda é `claude/inspiring-tesla-28d0jj`; o Dependabot e novos PRs miram o branch errado | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (2026-12-14) | Settings → General → Default branch → `main` |
 | PEND-GOV-02 | Ajustar o `.github/dependabot.yml` (`target-branch: main`; ignorar *major* das imagens de banco e do Kafka) | Média | CI | Governança | Evitar PRs indevidos como #8 e #10 | ⚪ NÃO INICIADO | — | Incluir num PR `ci:`/`chore:` depois da decisão D-GOV-04 |
-| PEND-GOV-03 | Decidir os PRs do Dependabot #4–#11 | Média | CI e infraestrutura | Governança | Atualizações sem merge pendentes | 🔵 EM ANDAMENTO (análise concluída, decisão pendente) | [Seção 9.2](#92-prs-do-dependabot--análise) | Fechar #8 e #10; reavaliar o restante depois de PEND-CI-01 |
+| PEND-GOV-03 | Decidir os PRs do Dependabot | Média | CI e infraestrutura | Governança | Atualizações pendentes | 🔵 EM ANDAMENTO: #4, #5, #6, #8 e #9 integrados pelo responsável **no branch padrão antigo**; #7, #10 e #11 abertos | [Seção 9.2](#92-prs-do-dependabot--análise) | Decidir #7, #10 e #11; tratar os integrados via PEND-GOV-05 |
 | PEND-GOV-04 | Definir a licença do repositório | Média | Repositório | Governança | Repositório público sem `LICENSE` | 🔴 BLOQUEADO (decisão do responsável) | — | Escolher MIT ou Apache-2.0 |
 | PEND-F0-01 | Criar JSON Schemas versionados dos 7 eventos (`contracts/events/`) e os testes de contrato | Alta | Contratos | 2–4 | ADR-013: contrato verificável sem Schema Registry | ⚪ NÃO INICIADO | [event-catalog.md](events/event-catalog.md) | `orders.created` v1 na Fase 2 |
 | PEND-F1-01 | Spring profiles (`test`, `demo`) | Média | Serviços | 2 e 4 | D11: cenários do simulador só nos perfis `demo` e `test` | ⚪ NÃO INICIADO | Configuração atual só por variáveis de ambiente (validada) | Criar junto com o primeiro uso (Fase 2/4) |
@@ -75,8 +80,8 @@
 
 ### Próximos passos, em ordem de prioridade
 
-1. **PEND-CI-01:** PR `ci:` separado com a correção do download do Maven, validada num run real.
-2. **Ações do responsável:** PEND-CI-02 (*Dependency graph*), PEND-GOV-01 (branch padrão), PEND-GOV-04 (licença) e a decisão sobre os PRs do Dependabot.
+1. **PEND-CI-01:** a correção está no PR #14 (validada num run real). Falta a revisão e o merge pelo responsável.
+2. **Ações do responsável:** PEND-CI-02 (*Dependency graph*), PEND-GOV-01 (branch padrão), **PEND-GOV-05 (divergência do branch padrão)**, PEND-GOV-04 (licença) e a decisão sobre os PRs #7, #10 e #11.
 3. **PEND-CI-03:** registrar o primeiro run completamente verde.
 4. **Fase 2 (com autorização):**
    1. outbox, relay e inbox no `messaging-support`;
@@ -270,9 +275,9 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | Estado | Tarefas |
 |---|---|
 | ✅ Concluídas e validadas | Fase 0 completa (exceto os JSON Schemas); implementação da Fase 1 (38 itens) |
-| 🔵 Em andamento | README em PT-BR e governança documental ([PR #12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12), aguardando revisão) |
+| 🔵 Em andamento | Correção do CI ([PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14), validada, aguardando revisão); sincronização deste checklist; decisão dos PRs do Dependabot |
 | ⚪ Pendentes | JSON Schemas de eventos; Spring profiles; Fases 2–7; documentação didática e vídeo |
-| 🔴 Bloqueadas | Dependency review (D-GOV-02); build no GitHub Actions bloqueado pelo download do Maven, em push e em PR (D-GOV-03) |
+| 🔴 Bloqueadas | Dependency review (PEND-CI-02); CI totalmente verde (PEND-CI-03); divergência do branch padrão (PEND-GOV-05); branch padrão (PEND-GOV-01); licença (PEND-GOV-04) |
 
 ## 7. Quality gates
 
@@ -281,7 +286,9 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | Build e testes unitários e de arquitetura | Claude Code (código de `main`) | 28/28, 2026-12-14T05:27:17Z | ✅ |
 | Testes de integração (Testcontainers) | Claude Code (código de `main`) | 42/42, BUILD SUCCESS em 1min33s | ✅ |
 | Build e integração | GitHub Actions, run de PR sobre `1b9bd6c` | [49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576): jobs de build e integração com *success*. O run como um todo é *failure* por causa do Dependency review. | ✅ (jobs) |
-| Build no GitHub Actions (estado atual) | GitHub Actions | Push em `main`: [49217740752](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217740752) (2 tentativas). PR #12: runs [49221002833](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221002833) e [49221008321](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221008321). Todos com failure no download do Maven. | 🔴 |
+| Build no GitHub Actions — `main` | GitHub Actions | Push em `d8cfb70`: [49222485897](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222485897), failure no download do Maven (workflow antigo) | 🔴 (correção no #14) |
+| Build no GitHub Actions — correção do #14 | GitHub Actions | Push [49222564428](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222564428): success em todos os jobs do push. PR [49222991497](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222991497): build, integração e gitleaks em success; *Dependency review* falhou. | ✅ (no branch do #14) |
+| Branch padrão antigo | GitHub Actions | [49222531824](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222531824): a guarda de tags reprovou (postgres 19.0 e kafka 4.4.0 só no Compose) | 🔴 (PEND-GOV-05) |
 | Smoke test (stack completa) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
 | Consistência de tags de imagem | CI e local | OK (e barrou corretamente os PRs #8 e #10) | ✅ |
 | Varredura de segredos (gitleaks v8.30.1) | CI e local | Sem achados | ✅ |
@@ -307,26 +314,29 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | PR | Origem → destino | Estado | Merge |
 |---|---|---|---|
 | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) Fase 1 | `claude/phase-1-foundation` → `claude/inspiring-tesla-28d0jj` | Integrado (2026-12-14T05:12:55Z) | `8f4593f` |
-| [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) Fase 0 (incluiu a Fase 1, já integrada no branch de origem) | `claude/inspiring-tesla-28d0jj` → `main` | Integrado (2026-12-14T05:13:08Z) | `1b9bd6c` |
-| [#3](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/3) Sincronização | `main` → `claude/inspiring-tesla-28d0jj` | Integrado (2026-12-14T05:13:27Z) | `92dbcf2` |
-| [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12) Documentação PT-BR e checklist mestre | `claude/docs-ptbr-governance` → `main` | Aberto, aguardando revisão | — |
+| [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) Fase 0 (incluiu a Fase 1, já presente no branch de origem) | `claude/inspiring-tesla-28d0jj` → `main` | Integrado (05:13:08Z) | `1b9bd6c` |
+| [#3](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/3) Sincronização | `main` → `claude/inspiring-tesla-28d0jj` | Integrado (05:13:27Z) | `92dbcf2` |
+| [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12) Documentação PT-BR, checklist e governança | `claude/docs-ptbr-governance` → `main` | Integrado (05:50:49Z) | `d8cfb70` |
+| [#13](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/13) Passo de diagnóstico do CI (aberto pelo responsável a partir do branch de CI) | `claude/ci-maven-wrapper-download` → `claude/inspiring-tesla-28d0jj` | Integrado (05:49:37Z), **só no branch antigo** | `df22f2a` |
+| [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) Correção do download do Maven (PEND-CI-01) | `claude/ci-maven-wrapper-download` → `main` | **Aberto**, aguardando revisão | — |
+| PR de sincronização deste checklist | `claude/docs-checklist-sync` → `main` | Aberto (esta atualização) | — |
 
 ### 9.2. PRs do Dependabot — análise
 
-Todos têm como destino o branch padrão antigo (`claude/inspiring-tesla-28d0jj`), não `main`. **Nenhum foi integrado.**
+Todos têm como destino o branch padrão antigo (`claude/inspiring-tesla-28d0jj`). **Nenhum foi integrado em `main`.**
 
-| PR | Atualização | Resultado no CI | Análise | Recomendação |
+| PR | Atualização | Situação | Análise | Recomendação / próximo passo |
 |---|---|---|---|---|
-| [#4](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/4) | `actions/upload-artifact` 4 → 7 | Build falhou no download do Maven; Dependency review falhou | *Major* em ação de CI. Remove o aviso de depreciação do Node 20. Changelog ainda não revisado (a sessão não tem acesso a outros repositórios). | Reavaliar depois da correção do CI (D-GOV-03), com o changelog lido |
-| [#5](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/5) | `apache/kafka` 4.3.2 → 4.4.0 | Download do Maven (a guarda de tags também falharia) | Altera só o Compose; os testes continuam na 4.3.2. A 4.3.2 foi escolhida de propósito (D15: patch maduro). | **Manter a 4.3.2.** Se atualizar, fazer Compose e testes juntos, num PR próprio |
-| [#6](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/6) | `actions/checkout` 5 → 7 | Push: success; PR: Dependency review falhou | *Major* em ação de CI | Reavaliar após D-GOV-02 e D-GOV-03 |
-| [#7](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/7) | `actions/dependency-review-action` 4 → 5 | Download do Maven; Dependency review falhou | Não resolve a causa (o *Dependency graph* desativado) | Reavaliar depois de ativar o *Dependency graph* |
-| [#8](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/8) | `postgres` 18.7 → **19.0** | **Barrado pela guarda de tags** (Compose 19.0 contra testes 18.7) | *Major* do PostgreSQL: exige migrar os dados (`pg_upgrade` ou dump/restore) e é uma versão `.0` recente | **Não integrar; recomendado fechar.** Manter a linha 18.x |
-| [#9](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/9) | `actions/setup-java` 5 → 6 | Push: success; PR: Dependency review falhou | *Major* em ação de CI | Reavaliar após D-GOV-02 e D-GOV-03 |
-| [#10](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/10) | `mysql` 8.4.13 → **26.10.0.1** | **Barrado pela guarda de tags** | Troca de linha de versão do MySQL (sai da LTS 8.4). Compatibilidade de servidor, driver e Liquibase não avaliada. | **Não integrar; recomendado fechar.** Manter a LTS 8.4 |
-| [#11](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/11) | Maven 3.9.11 → 3.10.3 (wrapper) | Push: success; PR: download falhou e Dependency review falhou | *Minor* do Maven. O enforcer aceita (≥3.9). Exige o CI estável. | Reavaliar após D-GOV-03 |
+| [#4](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/4) | `actions/upload-artifact` 4 → 7 | Integrado no branch antigo (`e976e79`) | *Major* em ação de CI; remove o aviso de depreciação do Node 20 | Trazer para `main` num PR `ci:` coordenado, depois do #14 |
+| [#5](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/5) | `apache/kafka` 4.3.2 → 4.4.0 | Integrado no branch antigo (`fced007`); **reprova a guarda de tags ali** | Só o Compose mudou; os testes continuam na 4.3.2. D15 havia fixado a 4.3.2. | Não levar para `main` assim. Se adotar a 4.4.x: PR coordenado (Compose e testes) com os testes de integração verdes |
+| [#6](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/6) | `actions/checkout` 5 → 7 | Integrado no branch antigo (`4ca67da`) | *Major* em ação de CI | Igual ao #4 |
+| [#7](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/7) | `actions/dependency-review-action` 4 → 5 | Aberto | Não resolve a causa (o *Dependency graph* desativado) | Reavaliar depois de PEND-CI-02 |
+| [#8](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/8) | `postgres` 18.7 → **19.0** | Integrado no branch antigo (`b310e15`); **reprova a guarda de tags ali** | *Major* do PostgreSQL: exige migrar os dados (`pg_upgrade` ou dump/restore); versão `.0` recente | Manter a 18.x em `main` na v1 (PEND-GOV-05) |
+| [#9](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/9) | `actions/setup-java` 5 → 6 | Integrado no branch antigo (`a86ba51`) | *Major* em ação de CI | Igual ao #4 |
+| [#10](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/10) | `mysql` 8.4.13 → **26.10.0.1** | Aberto | Troca de linha de versão; sai da LTS 8.4 | Recomendado fechar; manter a LTS 8.4 |
+| [#11](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/11) | Maven 3.9.11 → 3.10.3 (wrapper) | Aberto | *Minor* do Maven; o enforcer aceita | Reavaliar depois do #14 (a chave do cache muda com a versão) |
 
-Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-branch: main` e ignorar atualizações *major* das imagens de banco e do Kafka. Assim, atualizações de infraestrutura passam a ser decisões deliberadas.
+Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-branch: main` e ignorar atualizações *major* das imagens de banco e do Kafka.
 
 ## 10. Decisões pendentes
 
@@ -334,20 +344,21 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 |---|---|---|
 | D-GOV-01 | Branch padrão do repositório | Trocar para `main` (Settings → General → Default branch) e depois apagar os branches já integrados (`claude/inspiring-tesla-28d0jj`, `claude/phase-1-foundation`) |
 | D-GOV-02 | Ativar o *Dependency graph* (e, opcionalmente, os alertas e as atualizações de segurança do Dependabot) | Ativar em Settings → Code security. Sem isso, o *Dependency review* fica vermelho. O workflow **não** será alterado para esconder a falha. |
-| D-GOV-03 | Corrigir a falha recorrente do download do Maven no CI (**prioridade alta**: hoje bloqueia todo build no GitHub Actions) | Autorizar um PR `ci:` próprio: cache de `~/.m2/wrapper` com `actions/cache`, log detalhado do wrapper (`MVNW_VERBOSE`) para registrar o código HTTP, e retentativas com backoff maior |
+| D-GOV-03 | Correção do download do Maven no CI | **Proposta pronta: PR #14** (validado). Decisão = revisar e integrar |
 | D-GOV-04 | Configuração do Dependabot | `target-branch: main` e regras `ignore` para *major* das imagens de banco e do Kafka |
 | D-GOV-05 | Licença do repositório (público, ainda sem `LICENSE`) | Escolher uma licença (por exemplo, MIT ou Apache-2.0). Sem licença, terceiros não têm permissão de reutilização. |
-| D-GOV-06 | PRs do Dependabot #8 e #10 | Fechar, com a justificativa registrada na seção 9.2 |
+| D-GOV-06 | Tratamento dos PRs do Dependabot já integrados no branch antigo (#4, #5, #6, #8, #9) e abertos (#7, #10, #11) | Ver PEND-GOV-05 e a seção 9.2 |
 | D-NEXT | Início da Fase 2 (Orders Service) | Aguarda autorização |
 
 ## 11. Riscos
 
 | ID | Risco | Impacto | Mitigação |
 |---|---|---|---|
-| R-CI-01 | Download do Maven pelo wrapper falhando de forma recorrente no GitHub Actions | O build não roda no CI (push e PR); regressões reais deixam de ser detectadas | D-GOV-03 (prioridade alta) |
+| R-CI-01 | Download do Maven pelo wrapper falhando em rajadas no GitHub Actions | O build não roda no CI | PR #14: cache e tentativas limitadas com código HTTP registrado (validado) |
 | R-CI-02 | Dependency review bloqueado | Não há verificação automática de vulnerabilidades nos PRs | D-GOV-02 |
 | R-GOV-01 | Branch padrão divergente de `main` | Dependabot e novos PRs apontam para o branch errado | D-GOV-01 e D-GOV-04 |
 | R-GOV-02 | Repositório público sem licença | Portfólio sem permissão clara de reutilização | D-GOV-05 |
+| R-GOV-03 | Branch padrão com Compose incompatível (PostgreSQL 19 e Kafka 4.4 só no Compose) | Quem clona o repositório pelo branch padrão recebe uma stack que não bate com os testes; volumes do PostgreSQL 18 não abrem no 19 | PEND-GOV-05 e PEND-GOV-01 |
 | R-CI-03 | Ações em versões *major* antigas (avisos de depreciação do Node 20) | Quebra futura do CI | Reavaliar os PRs #4, #6, #7 e #9 depois de D-GOV-03 |
 | R-01 | Linha de estoque concorrida sob lock pessimista | Throughput no mesmo produto | [Blueprint §24](architecture/phase-0-blueprint.md#24-risks-and-trade-offs) |
 | R-02 | Estoque preso enquanto um pagamento está `UNKNOWN` | Disponibilidade de estoque | Reconciliação (Fase 5) |
@@ -356,9 +367,9 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 
 ## 12. Próxima ação
 
-1. **Responsável:** revisar e integrar o PR de documentação; decidir D-GOV-01 a D-GOV-06.
-2. **Claude:** se D-GOV-03 for autorizada, abrir o PR `ci:` com a correção e evidência de runs verdes.
-3. **Claude:** depois da autorização (D-NEXT), iniciar a **Fase 2 — Orders Service** pelo outbox relay e pela inbox no `messaging-support`, seguido do aggregate `Order` e da API idempotente.
+1. **Responsável:** revisar e integrar o **PR #14** (CI) e o PR desta sincronização; ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
+2. **Claude:** depois do #14 integrado, confirmar um run de push em `main` com o build verde e registrar.
+3. **Claude:** com autorização (D-NEXT), iniciar a **Fase 2 — Orders Service**, na ordem da seção [Próximos passos](#próximos-passos-em-ordem-de-prioridade).
 
 ## 13. Preparação da documentação e do vídeo
 
@@ -487,8 +498,8 @@ Cada fase iniciada ganha uma coluna, preenchida com evidências. As Fases 3 a 7 
 | 13. Testes a executar | — | Run completo verde no CI (PEND-CI-03) | Todos |
 | 14. Evidências | [phase-1.md](testing/evidence/phase-1.md) (Fase 0 validada na mesma sessão) | [phase-1.md](testing/evidence/phase-1.md); runs do CI na [seção 7](#7-quality-gates) | — |
 | 15. Commits | `36770fb`…`25bd006` | `4da1db0`…`592c8f1` | — |
-| 16. Pull Requests | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) (integrado) | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (integrado) | PR próprio a abrir |
-| 17. GitHub Actions | Não se aplica (só documentação) | Jobs de build e integração com sucesso no run [49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576); hoje bloqueado (PEND-CI-01/02) | — |
+| 16. Pull Requests | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) (integrado) | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (integrado); docs [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12) (integrado); CI [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) (aberto) | PR próprio a abrir |
+| 17. GitHub Actions | Não se aplica (só documentação) | `main`: build vermelho (download do Maven). Correção validada no #14 (run [49222564428](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222564428)). *Dependency review* bloqueado. | — |
 | 18. Dependências entre fases | — | Fase 0 | Fase 1 integrada (sim); CI estável (recomendado) |
 | 19. Riscos para a próxima fase | — | CI sem execução confiável; outbox com lease e fencing no caminho crítico | R-PLAN-01 |
 | 20. Próximas tarefas | — | PEND-CI-01, depois PEND-CI-03 | Ver [Próximos passos](#próximos-passos-em-ordem-de-prioridade) |
