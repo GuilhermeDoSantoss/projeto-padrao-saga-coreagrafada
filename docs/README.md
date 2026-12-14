@@ -1,7 +1,8 @@
 # Documentação — Saga Commerce
 
 > Fase 0 — Discovery, Product Thinking & System Design: **aprovada em 2026-12-14**, com ajustes (ver seção 28 do blueprint).
-> Fase 1 — Foundation & Infrastructure: **integrada em `main`**; implementação validada, gates de CI pendentes.
+> Fases 1 (Foundation) e 2 (Orders Service): **validadas e integradas em `main`**.
+> Fase 3 — Inventory Service: **implementada e validada no Claude Code**, em revisão no PR da fase.
 >
 > **Andamento real e evidências: [PROJECT_CHECKLIST.md](PROJECT_CHECKLIST.md).**
 
@@ -19,4 +20,8 @@
 | [operations/infrastructure-and-capacity.md](operations/infrastructure-and-capacity.md) | Perfis Docker, memória (estimada e medida), CI, scripts, plano de desempenho |
 | [operations/phase-1-runbook.md](operations/phase-1-runbook.md) | Guia de execução da fundação, topologia do Kafka, bancos, perfil leve e troubleshooting |
 | [testing/evidence/phase-1.md](testing/evidence/phase-1.md) | Evidências reais da Fase 1: build, testes, Compose, smoke, recuperação, memória e defeitos corrigidos |
+| [testing/evidence/phase-2.md](testing/evidence/phase-2.md) | Evidências reais da Fase 2 (Orders): testes, smoke, exemplos HTTP/MySQL/Kafka, revisão independente |
+| [testing/evidence/phase-3.md](testing/evidence/phase-3.md) | Evidências reais da Fase 3 (Inventory): concorrência, Inbox, Outbox, DLT, smoke, exemplos reais, revisão independente |
+| [architecture/orders-service.md](architecture/orders-service.md) | Orders Service como implementado: camadas, sequência, outbox, mapa de classes |
+| [architecture/inventory-service.md](architecture/inventory-service.md) | Inventory Service como implementado: reserva, confirmação, compensação, locks, Inbox, DLT, mapa de classes |
 | [references.md](references.md) | Fontes consultadas, status de leitura e versões verificadas |

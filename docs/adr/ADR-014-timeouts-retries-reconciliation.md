@@ -11,7 +11,7 @@ Como recuperar falhas sem loops infinitos descontrolados, sem perder mensagens e
 ## Decisão
 1. **Classificação de erros no consumer:**
    - **negócio** (não é erro): evento de resultado, `NO_OP` ou `ANOMALY`;
-   - **técnico recuperável**: retry **bloqueante** (`DefaultErrorHandler`), backoff exponencial de 1s a 30s com jitter, até 8 tentativas (cerca de 3 min), depois DLT;
+   - **técnico recuperável**: retry **bloqueante** (`DefaultErrorHandler`), backoff exponencial de 1s a 30s com jitter, até 8 tentativas (cerca de 1,5 min de espera; a estimativa original de "3 min" estava errada, ver nota da Fase 3), depois DLT;
    - **contrato** ou **semântico impossível**: sem retry, DLT imediata.
 2. **DLT** por assinatura (`<tópico>.<serviço>.dlt`), com headers de origem e `x-error-category`. Se a publicação na DLT falhar, o offset não é confirmado. Replay por script idempotente (Fase 5). DLT **não** significa compensação.
 3. **Relay:** retriável sem limite, com teto de 60s; não retriável vai para `PARKED` (ADR-005).
@@ -45,3 +45,12 @@ O volume de DLT em indisponibilidades se mostrar operacionalmente caro: aí cons
 
 ## Referências
 fidelissauro.dev/mensageria-eventos-streaming (DLQ como post-mortem e monitoramento do volume de DLQ); fidelissauro.dev/saga-pattern ("Mecanismos de Reinicialização de Saga").
+
+## Nota de implementação (Fase 3, 2026-12-14)
+Os itens 1 e 2 (classificação no consumer e DLT) foram implementados na Fase 3, antes do previsto (Fase 5), porque sem eles o `DefaultErrorHandler` padrão do Spring Kafka registraria o erro em log e **descartaria** a mensagem depois de 10 tentativas, ou seja, perda silenciosa (o achado O1 da referência).
+- `DeadLetterErrorHandlers` (`messaging-support`): `ExponentialBackOff` de 1s a 30s com jitter de 500ms e **8 entregas no total** (7 retries), `DeadLetterPublishingRecoverer` para `<tópico>.<serviço>.dlt` com o header `x-error-category` (`TECHNICAL`, `CONTRACT` ou `SEMANTIC`) e `failIfSendResultIsError`, de modo que uma falha ao escrever a DLT não confirma o offset.
+- Cada serviço declara as próprias DLTs (1 partição, 14 dias) e informa quais exceções são de contrato ou semânticas (no Inventory: `KafkaConsumerConfiguration`).
+- **Correção de estimativa:** 8 entregas com backoff de 1s a 30s somam 1+2+4+8+16+30+30 = 91s de espera (cerca de 1,5 min, mais o jitter), não "3 min" como dizia o texto original. A política aprovada (8 entregas, teto de 30s) não mudou. Consequência registrada: uma indisponibilidade do banco maior que ~1,5 min manda para a DLT os registros que estavam em retry; o replay (Fase 5) é seguro por causa da idempotência.
+- **Falha ao escrever a DLT:** o registro volta, mas só depois de uma pausa igual ao `max-interval` (30s). Sem ela, um erro classificado (que não tem backoff) com a DLT recusando a escrita faria o consumer girar sem parar, abrindo uma transação por volta.
+- Continuam na Fase 5: replay da DLT, reconciliações, `dlt_messages_total` e alertas.
+- **Evidência:** `DeadLetterErrorHandlersIT` (Kafka real sem auto-criação de tópicos) e `InventoryEventFlowIT` (DLT de contrato e semântica no serviço).

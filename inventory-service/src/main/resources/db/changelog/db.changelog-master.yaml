@@ -5,3 +5,15 @@ databaseChangeLog:
   - include:
       file: changes/0002-create-processed-messages.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0003-create-products.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0004-create-stock-levels.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0005-create-stock-reservations.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0006-create-stock-adjustments.sql
+      relativeToChangelogFile: true

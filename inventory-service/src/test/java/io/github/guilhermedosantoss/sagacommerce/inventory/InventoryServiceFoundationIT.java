@@ -31,7 +31,7 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.web.client.RestClient;
 
-/** Phase 1 gate for inventory-service: migrations, constraints, health, topics and client settings. */
+/** Foundation gate for inventory-service: migrations, constraints, health, topics and client settings. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
 class InventoryServiceFoundationIT {
@@ -58,12 +58,18 @@ class InventoryServiceFoundationIT {
     private Environment environment;
 
     @Test
-    void liquibaseAppliesOnlyTheTechnicalSchemaInOrder() {
+    void liquibaseAppliesTheSchemaInOrder() {
         List<String> changeSets =
                 jdbc.queryForList("SELECT id FROM databasechangelog ORDER BY orderexecuted", String.class);
 
         assertThat(changeSets)
-                .containsExactly("inventory-0001-create-outbox-events", "inventory-0002-create-processed-messages");
+                .containsExactly(
+                        "inventory-0001-create-outbox-events",
+                        "inventory-0002-create-processed-messages",
+                        "inventory-0003-create-products",
+                        "inventory-0004-create-stock-levels",
+                        "inventory-0005-create-stock-reservations",
+                        "inventory-0006-create-stock-adjustments");
     }
 
     @Test
@@ -126,13 +132,32 @@ class InventoryServiceFoundationIT {
     @Test
     void ownedTopicsAreProvisionedWithTheAgreedConfiguration() throws Exception {
         List<String> owned = List.of("inventory.reserved", "inventory.insufficient-stock", "inventory.released");
+        List<String> deadLetters = List.of(
+                "orders.created.inventory-service.dlt",
+                "orders.confirmed.inventory-service.dlt",
+                "payments.denied.inventory-service.dlt");
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             var topics =
                     sagaKafkaAdminClient.describeTopics(owned).allTopicNames().get(5, TimeUnit.SECONDS);
             assertThat(topics).hasSize(3);
             assertThat(topics.values())
                     .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
+            var dlts = sagaKafkaAdminClient
+                    .describeTopics(deadLetters)
+                    .allTopicNames()
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(dlts.values())
+                    .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(1));
         });
+        Config dltConfig = sagaKafkaAdminClient
+                .describeConfigs(
+                        List.of(new ConfigResource(ConfigResource.Type.TOPIC, "payments.denied.inventory-service.dlt")))
+                .all()
+                .get(5, TimeUnit.SECONDS)
+                .values()
+                .iterator()
+                .next();
+        assertThat(dltConfig.get("retention.ms").value()).isEqualTo("1209600000");
         Config config = sagaKafkaAdminClient
                 .describeConfigs(List.of(new ConfigResource(ConfigResource.Type.TOPIC, "inventory.released")))
                 .all()

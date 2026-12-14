@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:saga-commerce:events:inventory.insufficient-stock:v1",
+  "title": "inventory.insufficient-stock v1",
+  "description": "Envelope and payload of inventory.insufficient-stock, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.3). The reservation was rejected and no balance changed; aggregateId is the id of the REJECTED decision. Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateType",
+    "aggregateId",
+    "correlationId",
+    "causationId",
+    "occurredAt",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "eventType": {
+      "const": "inventory.insufficient-stock"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "producer": {
+      "const": "inventory-service"
+    },
+    "aggregateType": {
+      "const": "StockReservation"
+    },
+    "aggregateId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "correlationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "causationId": {
+      "$ref": "#/$defs/uuid",
+      "description": "eventId of the event that caused this one"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "orderId",
+        "reservationId",
+        "productId",
+        "requestedQuantity",
+        "reason"
+      ],
+      "properties": {
+        "orderId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "reservationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "productId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "requestedQuantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "reason": {
+          "enum": [
+            "INSUFFICIENT_STOCK",
+            "PRODUCT_NOT_FOUND",
+            "PRODUCT_INACTIVE"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

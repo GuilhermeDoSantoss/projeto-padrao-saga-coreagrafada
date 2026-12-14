@@ -1,5 +1,6 @@
 package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ConsumerRetryProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioner;
@@ -26,7 +27,7 @@ import org.springframework.kafka.core.KafkaAdmin;
 @AutoConfiguration(after = KafkaAutoConfiguration.class)
 @ConditionalOnClass(Admin.class)
 @ConditionalOnBean(KafkaAdmin.class)
-@EnableConfigurationProperties({TopicsProperties.class, KafkaClientProperties.class})
+@EnableConfigurationProperties({TopicsProperties.class, KafkaClientProperties.class, ConsumerRetryProperties.class})
 public class MessagingSupportAutoConfiguration {
 
     @Bean(destroyMethod = "close")

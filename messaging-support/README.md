@@ -21,14 +21,16 @@ Pode conter apenas componentes **genéricos** de infraestrutura, iguais para tod
 | `OutboxSqlDialect` | Diferenças MySQL/PostgreSQL (UUID binário ou nativo, JSON ou `jsonb`, timestamps) | Fase 2 |
 | `PublishFailureClassifier` | Retriável (broker fora, timeout, autenticação/autorização, versão incompatível, interrupção), não retriável (registro grande demais, não serializável, nome de tópico inválido) ou não classificado | Fase 2 |
 | `KafkaProducerLoggingAutoConfiguration` | Registra falhas de envio **sem** o conteúdo do registro (os payloads têm identificadores de clientes) | Fase 2 |
+| `JdbcInbox` | Transactional Inbox em `processed_messages` ([ADR-006](../docs/adr/ADR-006-transactional-inbox-idempotency.md)): `register` é a **primeira instrução** da transação do consumer e lança `DuplicateMessageException` na violação da PK, o que desfaz a transação; `recordOutcome` grava `NO_OP`/`ANOMALY`; `purgeProcessedBefore` apaga em lotes. Igual em MySQL e PostgreSQL. Exige transação ativa | Fase 3 |
+| `EnvelopeReader` / `InvalidEventException` | Lê e valida o envelope recebido: campos obrigatórios, `eventType` igual ao tópico, `schemaVersion` suportada, inteiros só como inteiros JSON, campos desconhecidos ignorados. Toda violação vira `InvalidEventException` (erro de contrato) | Fase 3 |
+| `DeadLetterErrorHandlers` / `ConsumerRetryProperties` / `ErrorCategory` | Error handler dos consumers (blueprint §15): erro técnico tem retry bloqueante com backoff exponencial e jitter (`saga.messaging.consumer.retry.*`), depois DLT `<tópico>.<serviço>.dlt`; erros classificados como `CONTRACT` ou `SEMANTIC` vão direto para a DLT, com o header `x-error-category`. Se a DLT não puder ser escrita, o offset não é confirmado | Fase 3 |
 
-O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, apenas o Orders o liga. Configuração em `OutboxProperties` (`saga.messaging.outbox.relay.*`): intervalo de polling, tamanho do lote, lease, timeout de envio, backoff, jitter e limite de falhas não classificadas. A validação na inicialização exige lease maior que o timeout de envio.
+O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, Orders e Inventory o ligam. A Inbox (`JdbcInbox`) é criada para todo serviço que tem `JdbcTemplate`; o error handler é montado por cada serviço, que informa quais exceções são de contrato ou semânticas. Configuração em `OutboxProperties` (`saga.messaging.outbox.relay.*`): intervalo de polling, tamanho do lote, lease, timeout de envio, backoff, jitter e limite de falhas não classificadas. A validação na inicialização exige lease maior que o timeout de envio.
 
 ## Planejado
 
-- **Fase 3:** Transactional Inbox para os consumers ([ADR-006](../docs/adr/ADR-006-transactional-inbox-idempotency.md)).
-- **Fase 5:** retry bloqueante, DLT e reprocessamento de `PARKED` ([ADR-014](../docs/adr/ADR-014-timeouts-retries-reconciliation.md)).
-- **Fase 6:** `traceparent` gravado no outbox e propagado nos headers.
+- **Fase 5:** replay de DLT, reprocessamento de `PARKED` e reconciliações ([ADR-014](../docs/adr/ADR-014-timeouts-retries-reconciliation.md)). O retry bloqueante e a DLT já existem desde a Fase 3.
+- **Fase 6:** `traceparent` gravado no outbox e propagado nos headers; métricas de DLT e da Inbox expostas.
 
 ## Testes
 
@@ -36,4 +38,4 @@ O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, apen
 ./mvnw -pl messaging-support verify
 ```
 
-São 38 testes unitários e de arquitetura e 26 de integração. O contrato do outbox roda contra **MySQL e PostgreSQL** reais com o mesmo Kafka (`AbstractOutboxRelayIT`). Os testes de integração exigem Docker.
+São 60 testes unitários e de arquitetura e 47 de integração. O contrato do outbox (`AbstractOutboxRelayIT`) e o da Inbox (`AbstractJdbcInboxIT`, com entregas concorrentes reais) rodam contra **MySQL e PostgreSQL** reais. O error handler é testado contra um Kafka real com a auto-criação de tópicos desligada (`DeadLetterErrorHandlersIT`: retry, DLT imediata e offset não confirmado enquanto a DLT não existe). Os testes de integração exigem Docker.

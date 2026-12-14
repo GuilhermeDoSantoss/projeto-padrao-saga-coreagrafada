@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE beans PUBLIC "-//SPRING//DTD BEAN 2.0//EN" "https://www.springframework.org/dtd/spring-beans-2.0.dtd">
+<!--
+  PostgreSQL error-code mapping, copied verbatim from spring-jdbc 7.1.0 (org/springframework/jdbc/support/sql-error-codes.xml).
+
+  Why: since Spring Framework 6 the SQLState/subclass translator is the default and the error-code translator is only
+  active when an sql-error-codes.xml is on the classpath. Without it a lock timeout (SQLSTATE 55P03, ADR-007) surfaces as
+  UncategorizedSQLException instead of CannotAcquireLockException: the consumer would still retry it, but the HTTP API
+  would answer 500 instead of 503 (ADR-014 classification). Covered by StockConcurrencyIT.
+-->
+<beans>
+	<bean id="PostgreSQL" name="Postgres" class="org.springframework.jdbc.support.SQLErrorCodes">
+		<property name="useSqlStateForTranslation">
+			<value>true</value>
+		</property>
+		<property name="badSqlGrammarCodes">
+			<value>03000,42000,42601,42602,42622,42804,42P01</value>
+		</property>
+		<property name="duplicateKeyCodes">
+			<value>21000,23505</value>
+		</property>
+		<property name="dataIntegrityViolationCodes">
+			<value>23000,23502,23503,23514</value>
+		</property>
+		<property name="dataAccessResourceFailureCodes">
+			<value>53000,53100,53200,53300</value>
+		</property>
+		<property name="cannotAcquireLockCodes">
+			<value>55P03</value>
+		</property>
+		<property name="cannotSerializeTransactionCodes">
+			<value>40001</value>
+		</property>
+		<property name="deadlockLoserCodes">
+			<value>40P01</value>
+		</property>
+	</bean>
+</beans>

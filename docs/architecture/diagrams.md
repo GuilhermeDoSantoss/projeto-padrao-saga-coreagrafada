@@ -1,6 +1,6 @@
 # Diagramas — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Diagramas em Mermaid; serão revisados contra o código real na Fase 7.
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Diagramas de desenho em Mermaid; serão revisados contra o código real na Fase 7. Os diagramas **do código como implementado** ficam nos documentos de cada serviço: [orders-service.md](orders-service.md) (Fase 2) e [inventory-service.md](inventory-service.md) (Fase 3).
 
 ## 1. C4 — Contexto
 

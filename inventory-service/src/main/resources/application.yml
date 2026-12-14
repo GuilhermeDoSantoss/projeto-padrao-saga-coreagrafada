@@ -17,14 +17,14 @@ spring:
       connection-timeout: 5000
       # Blueprint §16: READ COMMITTED everywhere (PostgreSQL default, made explicit).
       transaction-isolation: TRANSACTION_READ_COMMITTED
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate # schema is owned by Liquibase, never by Hibernate
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
+      data-source-properties:
+        # ADR-007: a stock row lock that is not granted in 2s fails as a retryable lock timeout (SQLSTATE 55P03)
+        # instead of piling up consumers behind a hot product.
+        options: "-c lock_timeout=2s"
+  jackson:
+    deserialization:
+      # A client sending a field the contract does not define gets 400, not silent acceptance.
+      fail-on-unknown-properties: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     analytics-enabled: false # ADR-016: no usage data sent to the vendor
@@ -44,6 +44,8 @@ spring:
         delivery.timeout.ms: 30000
         request.timeout.ms: 10000
         linger.ms: 5
+        # Bounded wait for metadata when the broker is down; must stay below the relay send-timeout.
+        max.block.ms: 10000
     consumer:
       enable-auto-commit: false
       auto-offset-reset: earliest
@@ -52,7 +54,10 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
+      # The offset is committed only after the listener returned, i.e. after the local transaction committed.
       ack-mode: record
+      # Topics are provisioned by their producers; a consumer starting first waits instead of failing.
+      missing-topics-fatal: false
 
 saga:
   messaging:
@@ -61,6 +66,45 @@ saga:
         - name: inventory.reserved
         - name: inventory.insufficient-stock
         - name: inventory.released
+        # The consumer declares the dead-letter topic of each of its subscriptions (event-catalog §3).
+        - name: orders.created.inventory-service.dlt
+          partitions: 1
+          retention: 14d
+        - name: orders.confirmed.inventory-service.dlt
+          partitions: 1
+          retention: 14d
+        - name: payments.denied.inventory-service.dlt
+          partitions: 1
+          retention: 14d
+    consumer:
+      # Blueprint §15.1: technical errors are retried in place (1s to 30s with jitter, 8 deliveries: waits of
+      # 1+2+4+8+16+30+30s, about 91s), then DLT.
+      retry:
+        initial-interval: 1s
+        multiplier: 2.0
+        max-interval: 30s
+        jitter: 500ms
+        max-deliveries: 8
+    outbox:
+      relay:
+        enabled: true
+        # producer delivery.timeout.ms (30s) < send-timeout (40s) < lease-duration (60s):
+        # the producer reports its own failure before the relay gives up, and the relay finalizes before the lease expires.
+        send-timeout: 40s
+        lease-duration: 60s
+  inventory:
+    inbox:
+      # Longer than the DLT retention (14d) plus a replay margin (ADR-006).
+      retention: 30d
+      purge-interval: 1h
+      purge-batch-size: 500
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  paths-to-match: /api/**
 
 management:
   endpoints:
@@ -77,3 +121,7 @@ management:
         # Kafka is deliberately excluded: the service keeps accepting writes while the broker is down.
         readiness:
           include: readinessState,db
+        # A relay stopped by a fatal JVM error reports DOWN here, so the orchestrator restarts the process
+        # instead of leaving events unpublished behind a healthy-looking service.
+        liveness:
+          include: livenessState,outboxRelay

@@ -46,7 +46,8 @@ public enum OutboxSqlDialect {
         return jsonPlaceholder;
     }
 
-    Object bindUuid(UUID uuid) {
+    /** JDBC bind value for a UUID column (also used by the inbox). */
+    public Object bindUuid(UUID uuid) {
         if (uuid == null) {
             return null;
         }
@@ -71,7 +72,8 @@ public enum OutboxSqlDialect {
         return new UUID(buffer.getLong(), buffer.getLong());
     }
 
-    Object bindInstant(Instant instant) {
+    /** JDBC bind value for a timestamp column (also used by the inbox). */
+    public Object bindInstant(Instant instant) {
         if (instant == null) {
             return null;
         }
