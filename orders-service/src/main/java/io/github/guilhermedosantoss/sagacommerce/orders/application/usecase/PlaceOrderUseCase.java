@@ -16,7 +16,7 @@ import java.util.Objects;
  *
  * <p>Not transactional itself: each step runs in its own transaction.
  */
-public class PlaceOrderUseCase {
+public final class PlaceOrderUseCase {
 
     private final OrderPlacementTransactions transactions;
     private final Clock clock;

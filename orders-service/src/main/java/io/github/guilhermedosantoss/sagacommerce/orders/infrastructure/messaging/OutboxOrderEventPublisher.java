@@ -16,7 +16,7 @@ import java.util.UUID;
  * Translates Orders domain events into integration events and appends them to the outbox, inside
  * the caller's transaction. The relay publishes them later (ADR-005).
  */
-public class OutboxOrderEventPublisher implements OrderEventOutbox {
+public final class OutboxOrderEventPublisher implements OrderEventOutbox {
 
     static final String PRODUCER = "orders-service";
     static final String AGGREGATE_TYPE = "Order";
