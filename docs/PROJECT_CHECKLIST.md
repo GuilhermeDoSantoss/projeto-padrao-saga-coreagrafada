@@ -11,7 +11,7 @@
 | Última atualização | 2026-12-14 |
 | Branch de referência | `main` |
 | Commit de referência | [`1aa3e65`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/1aa3e65) (`main`: Fases 0, 1 e 2, incluindo as correções da revisão independente do [#26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) e as atualizações do Dependabot #20 e #25) |
-| Branch de trabalho atual | `claude/phase-2-consolidation-record` (a partir de `main` `1aa3e65`): somente documentação, para registrar a consolidação |
+| Branch de trabalho atual | `claude/phase-2-consolidation-record` (a partir de `main` `1aa3e65`): somente documentação, para registrar a consolidação → [PR #29](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/29) (base `main`) |
 | Branch padrão no GitHub | `claude/inspiring-tesla-28d0jj`: **divergente de `main`**, com os 8 merges do Dependabot que `main` não tem e CI quebrado ([PEND-GOV-05](#a-pendências-críticas)) |
 | Status global | **Fase 0 validada · Fase 1 parcial (só o *Dependency review*) · Fase 2 integrada e consolidada em `main` (#17 + #26); validação completa bloqueada apenas pelo *Dependency review* (configuração do repositório) · Fases 3–7 não iniciadas** |
 | Prazo-alvo | **28/02/2027** |
@@ -56,7 +56,7 @@
 
 | ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
 |---|---|---|---|---|---|---|---|---|
-| PEND-GOV-01 | Trocar o branch padrão para `main` | Alta | Repositório | Governança | O branch padrão ainda é `claude/inspiring-tesla-28d0jj`; o Dependabot e novos PRs miram o branch errado | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (2026-12-14) | Settings → General → Default branch → `main` |
+| PEND-GOV-01 | Trocar o branch padrão para `main` | **Crítica** (era Alta) | Repositório | Governança | **Causa raiz de PRs com destino errado:** a interface do GitHub sugere o branch padrão como base; assim o [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19) e o [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) foram abertos contra o branch antigo. O Dependabot também lê a configuração do branch padrão. | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (2026-12-14 ~08:20Z) | Settings → General → Default branch → `main` |
 | PEND-GOV-02 | Ajustar o `.github/dependabot.yml` (`target-branch: main`; só *patches* das imagens de banco e do Kafka) | Média | CI | Governança | Causa raiz das falhas dos PRs #4–#11: miravam o branch antigo, e bumps de imagem só no Compose reprovam a guarda de tags por desenho | ✅ VALIDADO: a configuração chegou ao branch padrão pelo [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19) (07:54Z), e os PRs seguintes do Dependabot (#20–#25) **miram `main`**, sem propostas de *major/minor* de MySQL, PostgreSQL ou Kafka | `.github/dependabot.yml`; PRs #20–#25 | Em `main` desde o [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) |
 | PEND-GOV-03 | Decidir os PRs do Dependabot | Média | CI e infraestrutura | Governança | Atualizações pendentes | 🔵 EM ANDAMENTO: #20 e #25 **integrados em `main`** pelo responsável; #21–#24 abertos contra `main`; #4–#11 só no branch antigo | Seções 9.2 e 9.3 | #24 precisa cobrir também o passo `upload-artifact@v4` adicionado pelo #26 (o Dependabot rebaseia) |
 | PEND-GOV-04 | Definir a licença do repositório | Média | Repositório | Governança | Repositório público sem `LICENSE` | 🔴 BLOQUEADO (decisão do responsável) | — | Escolher MIT ou Apache-2.0 |
@@ -99,7 +99,7 @@
 ### Próximos passos, em ordem de prioridade
 
 1. **Responsável:** ativar o *Dependency graph* (PEND-CI-02) e reexecutar o *Dependency review*; com isso o CI fica totalmente verde (PEND-CI-03).
-2. **Responsável:** fechar o [PR #27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27), que traz a versão superada (`e9a9fdf`, com `catch (Throwable)` e exclusões amplas do SpotBugs) para o branch antigo; tornar `main` o branch padrão (PEND-GOV-01); proteger `main` (PEND-GOV-06); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
+2. **Responsável:** fechar o [#27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27) (versão superada `e9a9fdf`) e o [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) (base errada); **tornar `main` o branch padrão (PEND-GOV-01, causa raiz dos PRs com destino errado)**; proteger `main` (PEND-GOV-06); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
 3. **PEND-CI-03:** registrar o primeiro run de PR completamente verde, assim que o *Dependency graph* estiver ativo.
 4. **Fase 3 (com autorização):**
    1. Transactional Inbox no `messaging-support` (PEND-F2-01);
@@ -420,6 +420,8 @@ Entrega: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagr
 | [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19) branch de correções no branch antigo (aberto pelo responsável) | `claude/phase-2-review-fixes` → `claude/inspiring-tesla-28d0jj` | Integrado (07:54:46Z), **só no branch antigo**; foi o que ativou o novo `dependabot.yml` (o Dependabot lê o branch padrão) | `ade0b18` |
 | [#18](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/18) `main` no branch antigo (aberto pelo responsável) | `main` → `claude/inspiring-tesla-28d0jj` | Integrado (07:29:46Z), **só no branch antigo**; o run do PR falhou na guarda de tags ([49235638014](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49235638014)) | `f6006fc` |
 | [#26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) Correções da revisão independente e gates de qualidade | `claude/phase-2-review-fixes` → `main` | Integrado (2026-12-14T08:05:36Z, head `a41fdcb`), **antes** de o CI de PR terminar | `18c54e2` |
+| [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) branch de registro → branch antigo (aberto pela interface às 08:19:06Z) | `claude/phase-2-consolidation-record` → `claude/inspiring-tesla-28d0jj` | **Aberto**, base errada (efeito do PEND-GOV-01) | Recomendado **fechar** sem merge |
+| [#29](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/29) Registro da consolidação da Fase 2 (só documentação) | `claude/phase-2-consolidation-record` → `main` | **Aberto**; bloqueado para merge enquanto o *Dependency review* estiver vermelho | — |
 | [#27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27) `claude/phase-2-orders-service` → branch antigo (aberto pelo responsável) | `claude/phase-2-orders-service` (`e9a9fdf`) → `claude/inspiring-tesla-28d0jj` | **Aberto**, em conflito; contém a versão **superada** (`catch (Throwable)`, exclusões amplas) | Recomendado **fechar** sem merge |
 
 ### 9.2. PRs do Dependabot — análise
