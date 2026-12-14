@@ -20,7 +20,7 @@
 
 ## 2. Resumo executivo
 
-- **Diagnóstico de governança do GitHub (2026-12-14):** matriz de todos os PRs abertos, causa raiz dos bloqueios, ações do proprietário e conformidade arquitetural na [seção 18](#18-diagnóstico-de-governança-do-github-2026-12-14-0830z). **Resumo: nenhum bloqueio de código. Os bloqueios restantes são de configuração do repositório** (branch padrão, *Dependency graph*, proteção de `main`) e dois PRs com base errada (#27, #28).
+- **Diagnóstico de governança do GitHub (2026-12-14):** matriz de todos os PRs abertos, causa raiz dos bloqueios, ações do proprietário e conformidade arquitetural na [seção 18](#18-diagnóstico-de-governança-do-github-2026-12-14-0830z). **Resumo: nenhum bloqueio de código. Os bloqueios restantes são de configuração do repositório** (branch padrão, *Dependency graph*, proteção de `main`) e três PRs com base no branch antigo (#27, #28, #30).
 - **`main` (`1aa3e65`)** contém as Fases 0, 1 e 2 e **todas as correções da revisão independente**. Linha do tempo de 2026-12-14:
   - 07:02Z: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) integrado com o head `3654fa9`, antes das correções;
   - 07:54Z: [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19), aberto pelo responsável, integrou o branch de correções no **branch antigo** (destino errado);
@@ -657,6 +657,7 @@ Feito com a API do GitHub e o Git, sem abrir nenhum PR novo. O objetivo é que c
 | # | Título | Base | Head (SHA) | Checks no head | Conflito | Mergeable (GitHub) | Causa do bloqueio | Correção necessária | Responsável | Recomendação |
 |---|---|---|---|---|---|---|---|---|---|---|
 | [#29](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/29) | Registro da consolidação da Fase 2 (+ este diagnóstico) | `main` ✅ | `claude/phase-2-consolidation-record` | push e PR: build, integração e gitleaks ✅; **Dependency review 🔴** ([PR run 49243363640](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49243363640)) | Não | `true` / `unstable` | *Dependency graph* desativado | Ativar o *Dependency graph* e reexecutar o job | **Proprietário** | **Manter.** Integrar quando o *Dependency review* ficar verde. |
+| [#30](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/30) | "Main": sincronização `main` → branch antigo (aberto pela interface às 08:27:55Z) | **branch antigo** ❌ | `main` (`1aa3e65`) | — | **Sim** | `false` / `dirty` | Conflita com a documentação e o `ci.yml` do branch antigo; sincronizar o branch antigo não é mais necessário, porque `main` é a fonte de verdade | Nenhuma | Proprietário | **Fechar sem merge** (nada se perde; `main` não muda) |
 | [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) | Mesmo branch do #29 | **branch antigo** ❌ | idem | idem | **Sim** | `false` / `dirty` | Base errada: aberto pela interface, que sugere o branch padrão; conflita com a documentação do branch antigo | Nenhuma: duplicado do #29 com base errada | Proprietário | **Fechar sem merge** (o conteúdo está no #29) |
 | [#27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27) | Fase 2 (versão `e9a9fdf`) | **branch antigo** ❌ | `claude/phase-2-orders-service` (`e9a9fdf`) | build, integração e gitleaks ✅ | **Sim** | `false` / `dirty` | Base errada e **código superado**: `catch (Throwable)` no agendador e exclusões amplas do SpotBugs, substituídos em `main` (#26) | Nenhuma: tudo o que é útil já está em `main` | Proprietário | **Fechar sem merge** |
 | [#24](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/24) | `actions/upload-artifact` 4→7 | `main` ✅ | `3080c22` | push ✅; PR: build 🔴 por **HTTP 429** do Maven Central ao resolver o POM pai, com Maven 3.9.11, 11 s antes do #25; job reexecutado nesta auditoria; Dependency review 🔴 | Não | `true` / `unstable` | Infraestrutura (limite de taxa) + *Dependency graph* | Reexecução (feita); *Dependency graph* | Claude (reexecução) / Proprietário | **Manter**. Integrar depois do *Dependency graph*; o Dependabot atualiza o 3º `upload-artifact@v4` ao rebasear. |
@@ -680,7 +681,7 @@ Nenhum PR aberto do Dependabot mexe em MySQL, PostgreSQL ou Kafka: a configuraç
 |---|---|---|
 | 1. Trocar o branch padrão para `main` | **Settings → General → Default branch** → ícone de troca → `main` → *Update* | Novos PRs passam a sugerir a base `main`; o Dependabot passa a ler a configuração de `main` |
 | 2. Ativar o *Dependency graph* | https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/settings/security_analysis (link dado pela própria mensagem de erro do job) → **Dependency graph → Enable** | O *Dependency review* passa a funcionar; depois, **Re-run failed jobs** em #29 e nos PRs do Dependabot |
-| 3. Fechar **#27** e **#28** sem merge | Página de cada PR → *Close pull request* | Remove os PRs com base errada e código superado (nada se perde: está em `main` ou no #29) |
+| 3. Fechar **#27**, **#28** e **#30** sem merge | Página de cada PR → *Close pull request* | Remove os PRs com base errada e código superado (nada se perde: está em `main` ou no #29) |
 | 4. Proteger `main` | **Settings → Rules → Rulesets**: editar o `prr` (incluir o branch `main`, *Enforcement: Active*) e adicionar *Require status checks to pass* com os 4 jobs do `ci.yml` | O merge só fica possível com o CI verde, e a política deixa de depender de disciplina |
 | 5. (Opcional) Apagar o branch antigo depois do item 1 | **Branches** → `claude/inspiring-tesla-28d0jj` → excluir | Impede novos destinos errados. Antes, confirmar que nada exclusivo é necessário (ver 18.1). |
 
@@ -709,6 +710,6 @@ Nenhum PR aberto do Dependabot mexe em MySQL, PostgreSQL ou Kafka: a configuraç
 **Ainda não.** Falta:
 1. Ações 1 e 2 da seção 18.4 (branch padrão e *Dependency graph*).
 2. Reexecutar o *Dependency review* do #29 e integrá-lo.
-3. Fechar #27 e #28.
+3. Fechar #27, #28 e #30 (todos com base no branch antigo).
 
 Com isso, `main` fica como fonte de verdade, com CI totalmente verde e nenhum PR bloqueado por causa conhecida. Do lado do código, a Fase 2 está consolidada e verificada em `main` (177 testes, smoke 34/34, CI de push verde).
