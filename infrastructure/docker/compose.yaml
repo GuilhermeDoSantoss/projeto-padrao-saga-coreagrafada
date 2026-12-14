@@ -86,7 +86,7 @@ services:
     logging: *default-logging
 
   postgres:
-    image: postgres:18.7
+    image: postgres:19.0
     profiles: ["core"]
     environment:
       POSTGRES_USER: postgres
