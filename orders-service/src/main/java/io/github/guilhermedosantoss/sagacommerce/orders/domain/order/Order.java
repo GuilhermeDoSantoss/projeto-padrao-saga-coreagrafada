@@ -53,10 +53,28 @@ public final class Order {
 
     /** Accepts a new order in {@link OrderStatus#PENDING} and records {@link OrderPlaced}. */
     public static Order place(
-            OrderId id, CustomerId customerId, ProductId productId, Quantity quantity, PaymentType paymentType,
+            OrderId id,
+            CustomerId customerId,
+            ProductId productId,
+            Quantity quantity,
+            PaymentType paymentType,
             Instant now) {
-        Order order = new Order(new OrderSnapshot(id, customerId, productId, quantity, paymentType,
-                OrderStatus.PENDING, null, null, null, null, null, now, now, null, null));
+        Order order = new Order(new OrderSnapshot(
+                id,
+                customerId,
+                productId,
+                quantity,
+                paymentType,
+                OrderStatus.PENDING,
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                now,
+                null,
+                null));
         order.pendingEvents.add(new OrderPlaced(id, customerId, productId, quantity, paymentType, now));
         return order;
     }
@@ -70,6 +88,9 @@ public final class Order {
     public TransitionResult onPaymentAuthorized(PaymentId payment, Money total, Instant now) {
         Objects.requireNonNull(payment, "payment");
         Objects.requireNonNull(total, "total");
+        if (!total.isPositive()) {
+            throw new DomainValidationException("an authorized payment must have a positive total");
+        }
         return switch (status) {
             case PENDING -> {
                 status = OrderStatus.CONFIRMED;
@@ -155,8 +176,21 @@ public final class Order {
     }
 
     public OrderSnapshot snapshot() {
-        return new OrderSnapshot(id, customerId, productId, quantity, paymentType, status, cancellationReason,
-                paymentOutcome, paymentId, totalAmount, stockReleasedAt, createdAt, updatedAt, confirmedAt,
+        return new OrderSnapshot(
+                id,
+                customerId,
+                productId,
+                quantity,
+                paymentType,
+                status,
+                cancellationReason,
+                paymentOutcome,
+                paymentId,
+                totalAmount,
+                stockReleasedAt,
+                createdAt,
+                updatedAt,
+                confirmedAt,
                 cancelledAt);
     }
 
