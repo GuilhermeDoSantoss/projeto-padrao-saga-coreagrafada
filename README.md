@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e **2 (Orders Service)** estão integradas em `main`: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. As correções da revisão independente da Fase 2 e os gates de qualidade (Spotless, SpotBugs, JaCoCo) foram consolidados em `main` pelo [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26). Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e **2 (Orders Service)** estão integradas em `main`: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. As correções da revisão independente da Fase 2 e os gates de qualidade (Spotless, SpotBugs, JaCoCo) foram consolidados em `main` pelo [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26), e o CI está verde em todos os checks, incluindo o *Dependency review*. Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -116,10 +116,10 @@ Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e
 | Persistência | Spring Data JPA (Hibernate 7.4.15), Spring JDBC, HikariCP 7.1.0 | Validado (Orders, Fase 2) |
 | Migrations | Liquibase 5.0.4 (licença analisada no [ADR-016](docs/adr/ADR-016-liquibase-license.md)) | Validado |
 | Testes | JUnit 6.1.3, Mockito 5.24.0, Testcontainers 2.0.5, ArchUnit 1.5.1, Awaitility | Validado |
-| Build | Maven 3.9.11 (Maven Wrapper), multi-módulo | Validado |
+| Build | Maven 3.10.3 (Maven Wrapper), multi-módulo | Validado |
 | Qualidade de código | Spotless 3.12.0 (palantir-java-format 2.81.0), SpotBugs 4.10.5, JaCoCo 0.8.16, ArchUnit, Maven Enforcer | Validado (gates no `verify` desde a revisão da Fase 2) |
 | Infraestrutura | Docker Compose (perfis `core` e `tools`) | Validado |
-| CI | GitHub Actions, gitleaks, Dependency review, Dependabot | Parcial (ver [seção 25](#25-cicd)) |
+| CI | GitHub Actions, gitleaks, Dependency review, Dependabot | Validado (ver [seção 25](#25-cicd)) |
 | Observabilidade | OpenTelemetry, Jaeger, Loki, Prometheus, Grafana | Planejado (Fase 6) |
 | API | OpenAPI (springdoc 3.3.0), Problem Details (RFC 9457), Bean Validation | Validado (Orders, Fase 2) |
 | Contratos | JSON Schema 2020-12 (networknt json-schema-validator 3.0.9, só em testes) | Validado (`orders.created` v1) |
@@ -271,7 +271,7 @@ READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](me
 
 - **Java 21** (o build exige 21 ou superior).
 - **Docker** com Compose v2. Necessário para a infraestrutura e para os testes de integração (Testcontainers).
-- Maven é opcional: o `./mvnw` baixa o Maven 3.9.11.
+- Maven é opcional: o `./mvnw` baixa o Maven 3.10.3.
 - Memória: o perfil `core` com os três serviços usa **~1,4 GiB** em repouso (medido). Em máquinas com cerca de 4 GB, rode um ou dois serviços por vez.
 
 ## 20. Execução com Docker
@@ -354,6 +354,8 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 |---|---|---|
 | Nuvem do Claude Code (`main` `1aa3e65`, Maven 3.10.3, 2026-12-14T08:11Z) | `./mvnw clean verify` (com Spotless, SpotBugs e JaCoCo) | **177 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
 | Nuvem do Claude Code (mesmo SHA, 2026-12-14T08:12Z) | `scripts/smoke-test.sh --with-services` | **34/34** |
+| GitHub Actions (`main`, push `c4b41e3`, 2026-12-14T11:52Z) | Build (Spotless, SpotBugs, unitários e arquitetura), integração e gitleaks | **Sucesso** ([run 49278766443](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49278766443)) |
+| GitHub Actions (PR #29, head `cb64cd8`, com o código consolidado) | Os 4 jobs, incluindo o *Dependency review* | **Sucesso** ([run 49245885012](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49245885012), reexecutado depois da ativação do *Dependency graph*) |
 | GitHub Actions (`main`, push `1aa3e65`) | Build, integração e gitleaks | **Sucesso** ([run 49241068446](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49241068446)), com artefatos de cobertura |
 | Nuvem do Claude Code (código de `main` da Fase 1, 2026-12-14) | `./mvnw clean verify` e smoke | 70 testes, 0 falhas; 27/27 |
 | GitHub Actions (`main`, push `401aed1`) | Build, integração e gitleaks | **Sucesso** ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); o Dependency review só roda em PRs |
@@ -387,7 +389,7 @@ scripts/infra-up.sh core && ./mvnw -DskipTests package && scripts/start-services
 
 O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar defeitos (exclusões justificadas em [`config/spotbugs/exclude.xml`](config/spotbugs/exclude.xml)) ou se qualquer teste falhar. A cobertura do JaCoCo é informativa, sem meta artificial: o critério são testes que exercitam regras de negócio e falhas distribuídas.
 
-> **O CI não está totalmente verde.** Desde a integração do [PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) (cache da distribuição do Maven e tentativas limitadas), os runs de push em `main` passam em todos os jobs ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)). Nos PRs, o **Dependency review** continua falhando porque o *Dependency graph* está desativado nas configurações do repositório (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#7-quality-gates)).
+> **Estado do CI:** os 4 jobs estão verdes. O *Dependency review* voltou a funcionar depois que o *Dependency graph* foi ativado nas configurações do repositório ([run 49245885012](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49245885012) no PR #29); o push mais recente em `main` também passou ([run 49278766443](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49278766443)). O branch padrão do GitHub ainda é o antigo `claude/inspiring-tesla-28d0jj`, cujo CI falha de propósito na guarda de tags de imagem; a referência de desenvolvimento é `main` (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#187-auditoria-final-depois-das-mudanças-de-configuração-2026-12-14-1152z)).
 
 ## 26. Segurança e limitações
 
@@ -405,8 +407,8 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | Fase | Escopo | Status | Integração |
 |---|---|---|---|
 | 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
-| 1 | Foundation & Infrastructure | **Parcial**: implementação validada; gates de CI pendentes | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
-| 2 | Orders Service | **Integrada e consolidada**; falta só o *Dependency review* (configuração do repositório) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
+| 1 | Foundation & Infrastructure | **Validada** (perfis Spring adiados para a Fase 4) | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
+| 2 | Orders Service | **Validada** (CI com os 4 jobs verdes) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
 | 3 | Inventory Service | Não iniciada | — |
 | 4 | Payments e Saga completa | Não iniciada | — |
 | 5 | Reliability Engineering | Não iniciada | — |
@@ -422,8 +424,8 @@ gantt
     section Concluído
     Fase 0 System Design          :done, f0, 2026-12-14, 1d
     Fase 1 Foundation             :done, f1, 2026-12-14, 1d
+    Fase 2 Orders Service         :done, f2, 2026-12-14, 1d
     section Implementação
-    Fase 2 Orders Service         :active, f2, 2026-12-14, 10d
     Fase 3 Inventory Service      :f3, after f2, 10d
     Fase 4 Payments e Saga        :f4, after f3, 10d
     section Confiabilidade e entrega
