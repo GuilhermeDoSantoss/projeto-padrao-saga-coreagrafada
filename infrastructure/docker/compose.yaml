@@ -1,0 +1,132 @@
+# Saga Commerce — local infrastructure (ADR-011).
+#
+# Profiles:
+#   core   Kafka (KRaft), MySQL (orders_db + payments_db, D3), PostgreSQL (inventory_db)
+#   tools  Kafka UI (optional, debugging only)
+#   (observability arrives in Phase 6; containerised services arrive with the E2E suite in Phase 4)
+#
+# Usage: scripts/infra-up.sh [core|tools ...]   — reads secrets from the repository's .env file.
+# All ports are bound to 127.0.0.1. Image tags are pinned; never use `latest`.
+name: saga-commerce
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  kafka:
+    image: apache/kafka:4.3.2
+    profiles: ["core"]
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:${KAFKA_HOST_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Single local broker: no replication. NOT a high-availability setup (ADR-004).
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are declared by their owner service (D9); a typo must never create a topic silently.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
+    ports:
+      - "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    mem_limit: 768m
+    restart: unless-stopped
+    logging: *default-logging
+
+  mysql:
+    image: mysql:8.4.13
+    profiles: ["core"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      ORDERS_DB_USERNAME: ${ORDERS_DB_USERNAME:?set ORDERS_DB_USERNAME in .env}
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?set ORDERS_DB_PASSWORD in .env}
+      PAYMENTS_DB_USERNAME: ${PAYMENTS_DB_USERNAME:?set PAYMENTS_DB_USERNAME in .env}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?set PAYMENTS_DB_PASSWORD in .env}
+    command:
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=64M
+      - --max-connections=60
+      - --transaction-isolation=READ-COMMITTED
+      - --skip-name-resolve
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP ping only succeeds after the init scripts finished (they run with networking disabled).
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *default-logging
+
+  postgres:
+    image: postgres:18.7
+    profiles: ["core"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      INVENTORY_DB_USERNAME: ${INVENTORY_DB_USERNAME:?set INVENTORY_DB_USERNAME in .env}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?set INVENTORY_DB_PASSWORD in .env}
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40"]
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      # The postgres 18 image keeps its data under /var/lib/postgresql/<major>/.
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d inventory_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *default-logging
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    profiles: ["tools"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: saga-commerce-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      DYNAMIC_CONFIG_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${KAFKA_UI_HOST_PORT:-8090}:8080"
+    mem_limit: 384m
+    logging: *default-logging
+
+networks:
+  default:
+    name: saga-commerce-net
+
+volumes:
+  kafka-data:
+  mysql-data:
+  postgres-data:
