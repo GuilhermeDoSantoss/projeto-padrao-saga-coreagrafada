@@ -8,7 +8,7 @@
 |---|---|---|
 | Java | 21 (OpenJDK 21.0.13) | O build exige Java 21 ou superior (maven-enforcer). |
 | Docker / Compose | Docker 29.9, Compose v5.7 | Compose v2+ |
-| Maven | Opcional | `./mvnw` baixa o Maven 3.9.11. |
+| Maven | Opcional | `./mvnw` baixa o Maven 3.10.3. |
 
 ## 2. Primeira execução
 
