@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusions. Each entry needs a reason; real findings are fixed, not excluded.
+-->
+<FindBugsFilter>
+    <!--
+      CT_CONSTRUCTOR_THROW warns about finalizer attacks on non-final classes whose constructor throws.
+      Spring creates CGLIB subclasses of @Transactional beans, so those classes cannot be final, and no
+      untrusted code can subclass them in this application. Constructor validation (fail fast on a bad
+      dependency or setting) is intentional.
+    -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <!--
+      VA_FORMAT_STRING_USES_NEWLINE targets text meant for humans (%n vs \n). Our formatted strings are
+      SQL statements, where a literal \n is correct on every platform.
+    -->
+    <Match>
+        <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/>
+        <Class name="~.*\.outbox\..*"/>
+    </Match>
+</FindBugsFilter>
