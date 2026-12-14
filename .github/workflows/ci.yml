@@ -40,7 +40,7 @@ jobs:
         run: ./mvnw -B -ntp -DskipITs verify
       - name: Upload unit test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: surefire-reports
           path: "**/target/surefire-reports/"
@@ -69,14 +69,14 @@ jobs:
         run: ./mvnw -B -ntp verify
       - name: Upload integration test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: failsafe-reports
           path: "**/target/failsafe-reports/"
           if-no-files-found: warn
       - name: Upload coverage reports (JaCoCo, unit + integration)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-reports
           path: "**/target/site/jacoco/"
