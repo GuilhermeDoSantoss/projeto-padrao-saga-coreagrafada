@@ -3,11 +3,11 @@
 [![CI](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-blue)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-blue)
-![Fase atual](https://img.shields.io/badge/fase-1%20de%207-lightgrey)
+![Fase atual](https://img.shields.io/badge/fase-2%20de%207%20%28em%20revis%C3%A3o%29-lightgrey)
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 (System Design) e 1 (Foundation & Infrastructure) estão integradas em `main`. As regras de negócio (pedidos, estoque, pagamentos e compensações) **ainda não foram implementadas**; elas chegam nas Fases 2 a 4. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 (System Design) e 1 (Foundation & Infrastructure) estão integradas em `main`. A **Fase 2 (Orders Service)** está implementada e validada, e aguarda revisão em PR próprio: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -101,7 +101,7 @@ flowchart LR
 | `orders-service` | Pedido e estado da saga visto pelo cliente; idempotência HTTP | MySQL `orders_db` | `orders.created`, `orders.confirmed` | `inventory.insufficient-stock`, `inventory.released`, `payments.authorized`, `payments.denied` |
 | `inventory-service` | Catálogo, preço, saldos e reservas | PostgreSQL `inventory_db` | `inventory.reserved`, `inventory.insufficient-stock`, `inventory.released` | `orders.created`, `orders.confirmed`, `payments.denied` |
 | `payments-service` | Pagamento via provedor **simulado** e reconciliação | MySQL `payments_db` | `payments.authorized`, `payments.denied` | `inventory.reserved` |
-| `messaging-support` | Infraestrutura de mensageria **sem domínio** (provisionamento de tópicos e health checks; outbox e inbox a partir da Fase 2) | — | — | — |
+| `messaging-support` | Infraestrutura de mensageria **sem domínio**: provisionamento de tópicos, health checks, envelope de eventos e Transactional Outbox (writer e relay); inbox a partir da Fase 3 | — | — | — |
 
 Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e ports) e `infrastructure` (adapters). As regras de dependência são verificadas por ArchUnit.
 
@@ -113,26 +113,27 @@ Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e
 | Framework | Spring Boot 4.2.0 (Spring Framework 7.1.0) | Validado |
 | Mensageria | Apache Kafka 4.3.2 (KRaft), Spring Kafka 4.2.0, kafka-clients 4.4.0 | Validado (infraestrutura) |
 | Bancos | MySQL 8.4.13, PostgreSQL 18.7 | Validado |
-| Persistência | Spring Data JPA (Hibernate 7.4.15), HikariCP 7.1.0 | Configurado (entidades a partir da Fase 2) |
+| Persistência | Spring Data JPA (Hibernate 7.4.15), Spring JDBC, HikariCP 7.1.0 | Validado (Orders, Fase 2) |
 | Migrations | Liquibase 5.0.4 (licença analisada no [ADR-016](docs/adr/ADR-016-liquibase-license.md)) | Validado |
 | Testes | JUnit 6.1.3, Mockito 5.24.0, Testcontainers 2.0.5, ArchUnit 1.5.1, Awaitility | Validado |
 | Build | Maven 3.9.11 (Maven Wrapper), multi-módulo | Validado |
 | Infraestrutura | Docker Compose (perfis `core` e `tools`) | Validado |
 | CI | GitHub Actions, gitleaks, Dependency review, Dependabot | Parcial (ver [seção 25](#25-cicd)) |
 | Observabilidade | OpenTelemetry, Jaeger, Loki, Prometheus, Grafana | Planejado (Fase 6) |
-| API | OpenAPI (springdoc), Problem Details (RFC 9457) | Planejado (Fase 2) |
+| API | OpenAPI (springdoc 3.3.0), Problem Details (RFC 9457), Bean Validation | Validado (Orders, Fase 2) |
+| Contratos | JSON Schema 2020-12 (networknt json-schema-validator 3.0.9, só em testes) | Validado (`orders.created` v1) |
 
 ## 8. Padrões arquiteturais
 
 | Padrão | Uso no projeto | Status |
 |---|---|---|
 | Saga Coreografada | Coordenação entre os três serviços por eventos | Projetado ([ADR-001](docs/adr/ADR-001-choreographed-saga.md)) |
-| Transactional Outbox | Publicação confiável depois do commit | Tabelas criadas; relay na Fase 2 ([ADR-005](docs/adr/ADR-005-transactional-outbox-polling.md)) |
-| Transactional Inbox / Idempotent Consumer | Deduplicação durável de mensagens | Tabelas criadas; uso a partir da Fase 2 ([ADR-006](docs/adr/ADR-006-transactional-inbox-idempotency.md)) |
+| Transactional Outbox | Publicação confiável depois do commit | **Validado** no Orders: writer transacional, relay com lease e fencing, MySQL e PostgreSQL ([ADR-005](docs/adr/ADR-005-transactional-outbox-polling.md)) |
+| Transactional Inbox / Idempotent Consumer | Deduplicação durável de mensagens | Tabelas validadas; uso a partir da Fase 3, com o primeiro consumer ([ADR-006](docs/adr/ADR-006-transactional-inbox-idempotency.md)) |
 | Hexagonal / Ports & Adapters | Estrutura interna dos serviços | Estrutura e regras ArchUnit validadas ([ADR-002](docs/adr/ADR-002-bounded-contexts-and-hexagonal.md)) |
-| DDD | Bounded contexts, aggregates, invariantes | Projetado |
+| DDD | Bounded contexts, aggregates, invariantes | Aggregate `Order` implementado; Inventory e Payments projetados |
 | Database per service | Bancos isolados com usuários próprios | Validado ([ADR-003](docs/adr/ADR-003-database-per-service-and-identifiers.md)) |
-| Máquinas de estados | Transições guardadas (`APPLIED` / `NO_OP` / `ANOMALY`) | Projetado ([ADR-008](docs/adr/ADR-008-state-machines-and-compensation.md)) |
+| Máquinas de estados | Transições guardadas (`APPLIED` / `NO_OP` / `ANOMALY`) | Pedido: **validado no domínio** (Fase 2); acionado por eventos na Fase 4 ([ADR-008](docs/adr/ADR-008-state-machines-and-compensation.md)) |
 | Retry, DLT e reconciliação | Recuperação de falhas | Projetado ([ADR-014](docs/adr/ADR-014-timeouts-retries-reconciliation.md)) |
 
 CQRS completo, Event Sourcing e API Gateway foram avaliados e **não são adotados na v1** ([justificativa](docs/references.md#por-que-cqrs-completo-event-sourcing-e-api-gateway-ficam-fora-da-v1)).
@@ -211,14 +212,18 @@ A mudança de negócio e o evento são gravados na **mesma transação local** (
 | Item | Status |
 |---|---|
 | Tabela `outbox_events` (MySQL e PostgreSQL, com constraints) | **Validado** (Fase 1) |
-| Relay com lease, fencing e backoff | Planejado (Fase 2) |
+| Relay com lease, fencing, ordem por agregado e backoff (`messaging-support`) | **Validado** (Fase 2): MySQL e PostgreSQL, broker pausado, crash do relay e relays concorrentes |
+| Publicação de `orders.created` pelo Orders | **Validado** (Fase 2): integração e smoke test |
+
+Arquitetura implementada e diagramas: [docs/architecture/orders-service.md](docs/architecture/orders-service.md).
 
 ## 14. Inbox e idempotência
 
 | Camada | Mecanismo | Status |
 |---|---|---|
-| Consumo Kafka | `processed_messages` com PK `(consumer_name, event_id)`, primeira instrução da transação | Tabela **validada**; uso na Fase 2 |
-| HTTP | `Idempotency-Key` durável com fingerprint do payload; mesma chave e payload diferente → **409** | Planejado (Fase 2) |
+| Consumo Kafka | `processed_messages` com PK `(consumer_name, event_id)`, primeira instrução da transação | Tabela **validada**; uso na Fase 3 |
+| HTTP | `Idempotency-Key` durável com fingerprint do payload; mesma chave e payload diferente → **409**; 10 requisições concorrentes → 1 pedido | **Validado** (Fase 2) |
+| Publicação | `eventId` estável em toda republicação do outbox | **Validado** (Fase 2) |
 | Negócio | `UNIQUE(order_id)` em reservas e pagamentos; transições guardadas | Planejado (Fases 3 e 4) |
 | Provedor de pagamento | Chave idempotente estável (`paymentId`) | Planejado (Fase 4) |
 
@@ -230,7 +235,8 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 
 | Estratégia | Status |
 |---|---|
-| Serviço continua *ready* com o Kafka fora (o outbox acumula) | **Validado** (`KafkaOutageIT` e teste ao vivo) |
+| Serviço continua *ready* e aceitando pedidos com o Kafka fora; o outbox publica quando o broker volta | **Validado** (`KafkaOutageIT`, `OrderOutboxResilienceIT`) |
+| Evento gravado antes de um reinício é publicado pela próxima instância | **Validado** (`OrderOutboxResilienceIT`) |
 | Provisionamento de tópicos com retry até o broker voltar | **Validado** |
 | Retry bloqueante com backoff e DLT por assinatura | Planejado (Fase 5) |
 | Pagamento `UNKNOWN` e reconciliação | Planejado (Fases 4 e 5) |
@@ -253,11 +259,12 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 ├── payments-service/          MySQL payments_db     · porta 8083
 ├── infrastructure/docker/     compose.yaml e scripts de inicialização dos bancos
 ├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, verificações
+├── contracts/                 JSON Schemas versionados dos eventos
 ├── docs/                      arquitetura, ADRs, eventos, testes, operação e checklist
 └── .github/                   workflow de CI e Dependabot
 ```
 
-READMEs dos módulos: [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
+READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
 
 ## 19. Pré-requisitos
 
@@ -299,17 +306,25 @@ O `init-env.sh` gera um `.env` ignorado pelo git, com senhas aleatórias. Detalh
 | Serviço | Endpoint | Status |
 |---|---|---|
 | Os três | `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` | **Validado** |
-| Orders | `POST /api/v1/orders`, `GET /api/v1/orders/{orderId}` | Planejado (Fase 2) |
+| Orders | `POST /api/v1/orders` (header `Idempotency-Key`), `GET /api/v1/orders/{orderId}`; OpenAPI em `/swagger-ui.html` | **Validado** (Fase 2) |
 | Inventory | `POST/GET /api/v1/products`, `GET /api/v1/products/{id}/stock`, `POST /api/v1/products/{id}/stock/adjustments`, `GET /api/v1/stock-reservations?orderId=` | Planejado (Fase 3) |
 | Payments | `GET /api/v1/payments?orderId=` (somente leitura operacional) | Planejado (Fase 4) |
 
-Contratos detalhados: [blueprint §17](docs/architecture/phase-0-blueprint.md#17-rest-api-contracts).
+Contratos detalhados: [blueprint §17](docs/architecture/phase-0-blueprint.md#17-rest-api-contracts). Exemplo real de criação, replay e conflito: [evidências da Fase 2](docs/testing/evidence/phase-2.md#3-exemplos-reais-para-documentação-e-vídeo).
+
+```bash
+curl -i -X POST http://localhost:8081/api/v1/orders \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-0001-abcdef' \
+  -d '{"customerId":"demo-customer-001","productId":"0194b9a6-7e3c-7d2a-9b41-5f8a2c1e0d33","quantity":2,"paymentType":"PIX"}'
+```
+
+`201` significa pedido **aceito e persistido**, não saga concluída. Repetir a chamada com a mesma chave devolve a mesma resposta com `Idempotent-Replayed: true`.
 
 ## 22. Contratos de eventos
 
 | Tópico | Produtor | Consumidores | Provisionado |
 |---|---|---|---|
-| `orders.created` | Orders | Inventory | **Validado** |
+| `orders.created` | Orders | Inventory | **Validado**; publicado pelo Orders desde a Fase 2 ([schema v1](contracts/events/orders.created/v1.schema.json)) |
 | `orders.confirmed` | Orders | Inventory | **Validado** |
 | `inventory.reserved` | Inventory | Payments | **Validado** |
 | `inventory.insufficient-stock` | Inventory | Orders | **Validado** |
@@ -317,17 +332,17 @@ Contratos detalhados: [blueprint §17](docs/architecture/phase-0-blueprint.md#17
 | `payments.authorized` | Payments | Orders | **Validado** |
 | `payments.denied` | Payments | Inventory e Orders | **Validado** |
 
-Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos usam `orderId` como chave. Os produtores e consumidores entram nas Fases 2 a 4. Envelope (`eventId`, `correlationId`, `causationId`, `schemaVersion`...) e payloads: [catálogo de eventos](docs/events/event-catalog.md).
+Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos usam `orderId` como chave. O produtor de `orders.created` está validado (Fase 2); os demais produtores e todos os consumidores entram nas Fases 3 e 4. Envelope (`eventId`, `correlationId`, `causationId`, `schemaVersion`...) e payloads: [catálogo de eventos](docs/events/event-catalog.md).
 
 ## 23. Estratégia de testes
 
 | Nível | Ferramentas | Estado atual |
 |---|---|---|
-| Unitários e arquitetura | JUnit 6, Mockito, ArchUnit | 28 testes |
-| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 42 testes |
-| Contrato de eventos | JSON Schema | Planejado (Fases 2 a 4) |
-| E2E (20 cenários) | Módulo `e2e-tests` | Planejado. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Smoke test | `scripts/smoke-test.sh` | 27 verificações |
+| Unitários e arquitetura | JUnit 6, Mockito, ArchUnit | 90 testes |
+| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 69 testes |
+| Contrato de eventos | JSON Schema 2020-12 | `orders.created` v1 validado; demais nas Fases 3 e 4 |
+| E2E (20 cenários) | Serviços reais | E2E-13 e E2E-14 validados; E2E-05, 07 e 15 parciais. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
+| Smoke test | `scripts/smoke-test.sh` | 35 verificações (inclui o fluxo de pedidos) |
 
 Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
 
@@ -335,20 +350,19 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
-| Nuvem do Claude Code (código de `main`, 2026-12-14) | `./mvnw clean verify` | **70 testes, 0 falhas** (BUILD SUCCESS) |
-| Nuvem do Claude Code (código de `main`, 2026-12-14) | `scripts/smoke-test.sh --with-services` | **27/27** |
-| GitHub Actions | Jobs de build e integração no run de PR sobre o commit de `main` | **Sucesso** nos dois jobs. O run aparece como *failure* por causa do Dependency review ([run 49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576)). |
+| Nuvem do Claude Code (branch da Fase 2, 2026-12-14) | `./mvnw clean verify` | **159 testes, 0 falhas** (BUILD SUCCESS) |
+| Nuvem do Claude Code (branch da Fase 2, 2026-12-14) | `scripts/smoke-test.sh --with-services` | **35/35** |
+| Nuvem do Claude Code (código de `main` da Fase 1, 2026-12-14) | `./mvnw clean verify` e smoke | 70 testes, 0 falhas; 27/27 |
+| GitHub Actions (`main`, push `401aed1`) | Build, integração e gitleaks | **Sucesso** ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); o Dependency review só roda em PRs |
 | Notebook pessoal | — | Não executado (não é requisito) |
 
-Detalhes, logs e memória medida: [evidências da Fase 1](docs/testing/evidence/phase-1.md).
+Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui memória medida) e [evidências da Fase 2](docs/testing/evidence/phase-2.md) (testes, smoke, exemplos HTTP, MySQL e Kafka reais, defeitos corrigidos).
 
 ## 25. CI/CD
 
 Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de arquitetura, testes de integração (Testcontainers), varredura de segredos (gitleaks) e *Dependency review* em PRs. O Dependabot cobre Maven, Actions e imagens Docker.
 
-> **O CI não está totalmente verde.** Há duas pendências em aberto (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#7-quality-gates)):
-> 1. **Dependency review** falha porque o *Dependency graph* está desativado nas configurações do repositório.
-> 2. **O download do Maven pelo wrapper falhou em rajadas** no GitHub Actions em 2026-12-14. A correção (cache da distribuição e tentativas limitadas com registro do código HTTP) está validada em runs reais no [PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) e aguarda revisão.
+> **O CI não está totalmente verde.** Desde a integração do [PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) (cache da distribuição do Maven e tentativas limitadas), os runs de push em `main` passam em todos os jobs ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)). Nos PRs, o **Dependency review** continua falhando porque o *Dependency graph* está desativado nas configurações do repositório (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#7-quality-gates)).
 
 ## 26. Segurança e limitações
 
@@ -357,6 +371,8 @@ Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de 
 - **Menor privilégio**: um usuário por banco, e o dono do PostgreSQL não é superusuário.
 - **Kafka com um único broker** (RF 1): **não** há alta disponibilidade.
 - **Pagamento simulado**: nenhum dinheiro real é movimentado.
+- **`Idempotency-Key` com escopo global**: sem identidade autenticada, a chave não é associada a um cliente. Com autenticação, a chave passa a ser `(principal, chave)`.
+- **Swagger UI e `/v3/api-docs` habilitados** em qualquer ambiente até existirem perfis de configuração (pendência PEND-F2-03).
 - **Licença do repositório**: ainda não definida (ver [decisões pendentes](docs/PROJECT_CHECKLIST.md#10-decisões-pendentes)).
 
 ## 27. Status de implementação
@@ -365,7 +381,7 @@ Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de 
 |---|---|---|---|
 | 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
 | 1 | Foundation & Infrastructure | **Parcial**: implementação validada; gates de CI pendentes | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
-| 2 | Orders Service | Não iniciada | — |
+| 2 | Orders Service | **Implementada e validada; em revisão** (CI do PR registrado no checklist) | PR da Fase 2 → `main` (aberto, aguardando revisão) |
 | 3 | Inventory Service | Não iniciada | — |
 | 4 | Payments e Saga completa | Não iniciada | — |
 | 5 | Reliability Engineering | Não iniciada | — |
@@ -382,7 +398,7 @@ gantt
     Fase 0 System Design          :done, f0, 2026-12-14, 1d
     Fase 1 Foundation             :done, f1, 2026-12-14, 1d
     section Implementação
-    Fase 2 Orders Service         :f2, 2027-01-04, 10d
+    Fase 2 Orders Service         :active, f2, 2026-12-14, 10d
     Fase 3 Inventory Service      :f3, after f2, 10d
     Fase 4 Payments e Saga        :f4, after f3, 10d
     section Confiabilidade e entrega
@@ -420,9 +436,9 @@ O **[docs/PROJECT_CHECKLIST.md](docs/PROJECT_CHECKLIST.md)** é a fonte de verda
 
 ## 31. Material para demonstração
 
-Depois das fases técnicas, o projeto vai virar material de apresentação. **Nada disso foi produzido ainda**:
+Depois das fases técnicas, o projeto vai virar material de apresentação. O material final **ainda não foi produzido**; a Fase 2 já deixou evidências reutilizáveis (exemplos HTTP, registro Kafka, captura do OpenAPI e diagramas do Orders):
 
-- guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais;
+- guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais (base para o Orders já pronta em [orders-service.md](docs/architecture/orders-service.md#4-mapa-para-a-explicação-em-vídeo));
 - diagramas C4, de sequência, de compensação, de outbox/inbox, de estados, de observabilidade e de recuperação;
 - roteiro de vídeo em dois formatos: técnico (8–15 min) e LinkedIn (3–5 min);
 - capturas reais de traces, logs e dashboards, obtidas no ambiente de nuvem.
@@ -440,6 +456,9 @@ Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparaç
 | [Catálogo de eventos](docs/events/event-catalog.md) | Envelope, os sete eventos, consumer groups, DLTs e evolução de contrato |
 | [ADRs](docs/adr/README.md) | Decisões arquiteturais 001 a 016 |
 | [Evidências da Fase 1](docs/testing/evidence/phase-1.md) | Build, testes, Compose, smoke, recuperação e memória medida |
+| [Evidências da Fase 2](docs/testing/evidence/phase-2.md) | Testes do Orders e do outbox, smoke, exemplos reais (HTTP, MySQL, Kafka), defeitos corrigidos |
+| [Orders Service — arquitetura implementada](docs/architecture/orders-service.md) | Camadas, sequência HTTP → MySQL → Kafka, estados do outbox, mapa de classes para o vídeo |
+| [Contratos de eventos](contracts/README.md) | JSON Schemas versionados e testes de contrato |
 | [Cenários E2E](docs/testing/E2E_SCENARIOS.md) | Registro dos 20 cenários de ponta a ponta |
 | [Estratégia de testes](docs/testing/test-strategy.md) | Pirâmide de testes, injeção de falhas e evidências |
 | [Runbook da Fase 1](docs/operations/phase-1-runbook.md) | Execução, topologia do Kafka, bancos e troubleshooting |
