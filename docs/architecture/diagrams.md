@@ -1,0 +1,196 @@
+# Diagramas — Saga Commerce
+
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Diagramas em Mermaid; serão revisados contra o código real na Fase 7.
+
+## 1. C4 — Contexto
+
+```mermaid
+flowchart LR
+    client["Cliente da API<br/>(integrador / script de demo)"]
+    admin["Administrador de catálogo"]
+    ops["Operador / SRE"]
+    sc["Saga Commerce<br/>Processamento distribuído de pedidos"]
+    psp["Payment Provider<br/>(simulado, sem dinheiro real)"]
+
+    client -- "cria e consulta pedidos (HTTP/JSON)" --> sc
+    admin -- "cadastra produtos e ajusta estoque" --> sc
+    ops -- "investiga traces, logs, métricas e DLTs" --> sc
+    sc -- "autoriza / consulta pagamento" --> psp
+```
+
+## 2. C4 — Containers
+
+```mermaid
+flowchart TB
+    client["Cliente HTTP"]
+
+    subgraph saga["Saga Commerce"]
+        orders["orders-service<br/>Java 21 / Spring Boot<br/>:8081"]
+        inventory["inventory-service<br/>Java 21 / Spring Boot<br/>:8082"]
+        payments["payments-service<br/>Java 21 / Spring Boot<br/>:8083 (health/ops)"]
+        kafka[("Apache Kafka (KRaft)<br/>7 tópicos + 8 DLTs")]
+        mysqlO[("MySQL<br/>orders_db")]
+        pg[("PostgreSQL<br/>inventory_db")]
+        mysqlP[("MySQL<br/>payments_db")]
+        sim["Payment Provider Simulator<br/>(adapter in-process, estado próprio)"]
+    end
+
+    subgraph obs["Observabilidade (perfil opcional)"]
+        otel["OTel Collector"]
+        jaeger["Jaeger"]
+        loki["Loki"]
+        prom["Prometheus"]
+        grafana["Grafana"]
+    end
+
+    client -- "REST /api/v1/orders" --> orders
+    client -- "REST /api/v1/products" --> inventory
+    orders -- "outbox relay → publish" --> kafka
+    inventory -- "outbox relay → publish" --> kafka
+    payments -- "outbox relay → publish" --> kafka
+    kafka -- "consume" --> orders
+    kafka -- "consume" --> inventory
+    kafka -- "consume" --> payments
+    orders --- mysqlO
+    inventory --- pg
+    payments --- mysqlP
+    payments -- "porta PaymentProvider" --> sim
+    orders & inventory & payments -- "OTLP traces/logs" --> otel
+    otel --> jaeger
+    otel --> loki
+    prom -- "scrape /actuator/prometheus" --> orders & inventory & payments
+    grafana --> jaeger & loki & prom
+```
+
+> `orders_db` e `payments_db` podem morar na mesma **instância** MySQL no perfil local de baixa memória, com databases e usuários separados (decisão pendente D3, ADR-003). Nunca há acesso cruzado.
+
+## 3. Arquitetura interna (igual nos três serviços)
+
+```mermaid
+flowchart LR
+    subgraph infra_in["infrastructure (driving adapters)"]
+        rest["REST Controller"]
+        listener["Kafka Listener"]
+        sched["Schedulers<br/>(relay, worker, reconciliação)"]
+    end
+    subgraph app["application"]
+        uc["Use cases<br/>(transação local)"]
+        ports["Ports de saída<br/>(interfaces)"]
+    end
+    subgraph domain["domain (sem frameworks)"]
+        agg["Aggregates / VOs<br/>máquina de estados<br/>invariantes"]
+    end
+    subgraph infra_out["infrastructure (driven adapters)"]
+        jpa["Persistência JPA/JDBC"]
+        outbox["Outbox writer"]
+        inbox["Inbox"]
+        prov["Provider adapter (payments)"]
+    end
+    rest --> uc
+    listener --> uc
+    sched --> uc
+    uc --> agg
+    uc --> ports
+    jpa -. implementa .-> ports
+    outbox -. implementa .-> ports
+    inbox -. implementa .-> ports
+    prov -. implementa .-> ports
+```
+
+## 4. Sequência — Fluxo A (happy path)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant O as Orders
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payments
+    participant S as Provider (sim)
+
+    C->>O: POST /api/v1/orders (Idempotency-Key)
+    O->>O: TX: idempotency + Order(PENDING) + outbox(orders.created)
+    O-->>C: 201 {orderId, PENDING} + Location
+    O->>K: relay publica orders.created (key=orderId)
+    K->>I: orders.created
+    I->>I: TX: inbox + lock stock + Reservation(RESERVED) + outbox(inventory.reserved)
+    I->>K: relay publica inventory.reserved
+    K->>P: inventory.reserved
+    P->>P: TX: inbox + Payment(PENDING)
+    P->>P: worker: TX curta claim → PROCESSING
+    P->>S: authorize(idempotencyKey=paymentId) [sem TX aberta]
+    S-->>P: AUTHORIZED
+    P->>P: TX: AUTHORIZED + outbox(payments.authorized)
+    P->>K: relay publica payments.authorized
+    K->>O: payments.authorized
+    O->>O: TX: inbox + lock order + CONFIRMED + outbox(orders.confirmed)
+    O->>K: relay publica orders.confirmed
+    K->>I: orders.confirmed
+    I->>I: TX: inbox + RESERVED→CONFIRMED (reserved-=q, sold+=q)
+```
+
+## 5. Sequência — Fluxo B (estoque insuficiente)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant O as Orders
+    participant K as Kafka
+    participant I as Inventory
+    C->>O: POST /api/v1/orders
+    O-->>C: 201 PENDING
+    O->>K: orders.created
+    K->>I: orders.created
+    I->>I: TX: inbox + lock stock + Reservation(REJECTED, INSUFFICIENT_STOCK) + outbox
+    Note over I: saldos inalterados
+    I->>K: inventory.insufficient-stock
+    K->>O: inventory.insufficient-stock
+    O->>O: TX: inbox + PENDING→CANCELLED (INSUFFICIENT_STOCK)
+```
+
+## 6. Sequência — Fluxo C (pagamento negado, com chegada fora de ordem)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant O as Orders
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payments
+    Note over O,P: pedido PENDING, reserva RESERVED
+    P->>P: provider recusa → TX: DENIED + outbox(payments.denied)
+    P->>K: payments.denied
+    par grupo inventory-service.payments.denied
+        K->>I: payments.denied
+        I->>I: TX: inbox + RESERVED→RELEASED (available+=q) + outbox(inventory.released)
+        I->>K: inventory.released
+    and grupo orders-service.payments.denied
+        K->>O: payments.denied
+        O->>O: TX: PENDING→CANCELLATION_PENDING
+    end
+    K->>O: inventory.released
+    O->>O: TX: CANCELLATION_PENDING→CANCELLED (PAYMENT_DENIED)
+    Note over O: Se released chegar antes de denied:<br/>PENDING→CANCELLED e o denied posterior vira no-op
+```
+
+## 7. Sequência — Recuperação de pagamento com resposta perdida (E2E-10)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Payments worker
+    participant DB as payments_db
+    participant S as Provider (sim)
+    W->>DB: claim PENDING→PROCESSING (attempt=1)
+    W->>S: authorize(key=paymentId)
+    S->>S: registra AUTHORIZED
+    S--xW: timeout (resposta perdida)
+    W->>DB: PROCESSING→UNKNOWN (next_attempt_at=+5s)
+    Note over W: payments.denied NÃO é emitido
+    W->>DB: claim UNKNOWN→PROCESSING (attempt=2)
+    W->>S: getStatus(key=paymentId)
+    S-->>W: AUTHORIZED (mesma transação lógica)
+    W->>DB: TX: AUTHORIZED + outbox(payments.authorized)
+```
