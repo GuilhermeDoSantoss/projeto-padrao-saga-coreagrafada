@@ -95,7 +95,7 @@ stateDiagram-v2
     PENDING --> IN_FLIGHT: claim (FOR UPDATE SKIP LOCKED + lease)
     IN_FLIGHT --> SENT: broker confirmou (acks=all)
     IN_FLIGHT --> PENDING: erro retriável (backoff, sem limite de tentativas, teto 60s)
-    IN_FLIGHT --> PARKED: erro não retriável / tentativas esgotadas p/ erro não classificado
+    IN_FLIGHT --> PARKED: erro do próprio registro / tentativas esgotadas p/ erro não classificado
     IN_FLIGHT --> IN_FLIGHT: lease expirado → novo claim (attempts+1)
     PARKED --> PENDING: re-enfileiramento manual (runbook)
     SENT --> [*]: purga após retenção
