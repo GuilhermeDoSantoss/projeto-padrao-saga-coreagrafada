@@ -1,0 +1,115 @@
+# Máquinas de Estado — Saga Commerce
+
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Decisão base: ADR-008.
+> Regra geral: toda transição é validada **no domínio** e protegida por **lock de linha** na transação local. Repetir uma transição que já chegou ao estado de destino é **no-op idempotente**. Uma transição que cruza para um estado terminal diferente é **anomalia**: rejeitada, registrada e sem efeito.
+
+## 1. Order (orders-service)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: POST /api/v1/orders
+    PENDING --> CONFIRMED: payments.authorized
+    PENDING --> CANCELLED: inventory.insufficient-stock
+    PENDING --> CANCELLATION_PENDING: payments.denied
+    PENDING --> CANCELLED: inventory.released (chegou antes de payments.denied)
+    CANCELLATION_PENDING --> CANCELLED: inventory.released
+    CONFIRMED --> [*]
+    CANCELLED --> [*]
+```
+
+| Estado atual | Evento | Resultado | Observação |
+|---|---|---|---|
+| `PENDING` | `payments.authorized` | `CONFIRMED` + outbox `orders.confirmed` | Registra `paymentId`, `totalAmountCents` e `paymentOutcome = AUTHORIZED`. |
+| `PENDING` | `inventory.insufficient-stock` | `CANCELLED` | Motivo `INSUFFICIENT_STOCK` ou `PRODUCT_UNAVAILABLE`. Não há compensação porque nenhuma reserva foi criada. |
+| `PENDING` | `payments.denied` | `CANCELLATION_PENDING` | `paymentOutcome = DENIED`. Fica aguardando a evidência da compensação. |
+| `PENDING` | `inventory.released` | `CANCELLED` | O `released` traz `paymentId` e `releaseReason`. Registra `stockReleasedAt` e `paymentOutcome = DENIED`. |
+| `CANCELLATION_PENDING` | `inventory.released` | `CANCELLED` | |
+| `CANCELLATION_PENDING` | `payments.denied` | no-op | |
+| `CANCELLED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | no-op | Chegadas tardias ou repetidas. |
+| `CONFIRMED` | `payments.authorized` | no-op | |
+| `CANCELLED` / `CANCELLATION_PENDING` | `payments.authorized` | **ANOMALIA** | O estado não muda. Gera `saga_anomalies_total` e log ERROR (E2E-17). |
+| `CONFIRMED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | **ANOMALIA** | O estado não muda. |
+
+**Invariantes protegidas também por CHECK no MySQL** (defesa em profundidade):
+- `status = 'CONFIRMED'` ⇒ `payment_outcome = 'AUTHORIZED'` (invariante 6).
+- `status = 'CANCELLED'` ⇒ `cancellation_reason IS NOT NULL`.
+- `status = 'CANCELLED' AND cancellation_reason = 'PAYMENT_DENIED'` ⇒ `stock_released_at IS NOT NULL` (invariante 7).
+
+**Falhas operacionais**: não existe um estado `FAILED`. Um pedido parado além do prazo continua no estado de negócio atual (`PENDING` ou `CANCELLATION_PENDING`) e recebe a marcação `stalled_since`, mais uma métrica, por obra da reconciliação local. Assim, um pagamento desconhecido não é tratado como recusa, e a saga pode concluir normalmente quando o evento atrasado chegar.
+
+## 2. StockReservation (inventory-service)
+
+```mermaid
+stateDiagram-v2
+    [*] --> RESERVED: orders.created (estoque suficiente)
+    [*] --> REJECTED: orders.created (insuficiente / produto inexistente / inativo)
+    RESERVED --> CONFIRMED: orders.confirmed
+    RESERVED --> RELEASED: payments.denied
+    CONFIRMED --> [*]
+    RELEASED --> [*]
+    REJECTED --> [*]
+```
+
+| Transição | Efeito nos saldos (`stock_levels`) | Evento |
+|---|---|---|
+| criar `RESERVED(q)` | `available -= q`, `reserved += q` | `inventory.reserved` |
+| criar `REJECTED` | nenhum | `inventory.insufficient-stock` |
+| `RESERVED → CONFIRMED` | `reserved -= q`, `sold += q` | — |
+| `RESERVED → RELEASED` | `reserved -= q`, `available += q` | `inventory.released` |
+| `CONFIRMED → RELEASED` | **proibido (ANOMALIA)** | — |
+| `RELEASED → CONFIRMED` | **proibido (ANOMALIA)** | — |
+| qualquer transição a partir de `REJECTED` | proibido: `payments.denied` ou `orders.confirmed` para uma reserva rejeitada é erro semântico e vai para a DLT | — |
+| criar uma segunda decisão para o mesmo `orderId` | barrado por `UNIQUE(order_id)` e tratado como no-op | — |
+
+**Por que existe o estado `REJECTED`?** A decisão de rejeição fica registrada como fato durável. Se um `orders.created` for reprocessado depois que a Inbox já purgou o registro, o `UNIQUE(order_id)` impede que um pedido já cancelado ganhe uma reserva. Sem isso, um estoque reabastecido poderia reservar, e depois cobrar, um pedido cancelado.
+
+## 3. Payment (payments-service)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: inventory.reserved
+    PENDING --> PROCESSING: worker faz claim (lease)
+    PROCESSING --> AUTHORIZED: provedor aprova (definitivo)
+    PROCESSING --> DENIED: provedor recusa (definitivo)
+    PROCESSING --> UNKNOWN: timeout / erro técnico / lease expirado
+    UNKNOWN --> PROCESSING: reconciliação (consulta status ou reenvio com mesma chave)
+    AUTHORIZED --> [*]
+    DENIED --> [*]
+```
+
+| Situação | Ação |
+|---|---|
+| Resposta definitiva de aprovação | `AUTHORIZED` + outbox `payments.authorized`, na mesma transação |
+| Resposta definitiva de recusa | `DENIED` + outbox `payments.denied`, na mesma transação |
+| Timeout, 5xx, conexão recusada ou crash com lease expirado | `UNKNOWN` com `next_attempt_at` em backoff. **Nunca** gera `payments.denied`. |
+| Reconciliação de `UNKNOWN` | 1) consulta o status no provedor com a mesma `provider_idempotency_key`; 2) se encontrado, aplica o resultado; 3) se o provedor responder `NOT_FOUND`, reenvia a autorização com **a mesma chave** (o provedor deduplica); 4) se o provedor estiver indisponível, aplica novo backoff. |
+| `UNKNOWN` acima do limite (30 min, padrão local) | `requires_manual_review = true`, métrica e log WARN. Continua `UNKNOWN`, porque não decidimos sem evidência. |
+
+**Regra transacional**: nenhuma chamada ao provedor acontece com transação de banco aberta. O claim e a finalização são transações curtas e condicionais (`WHERE id = ? AND attempt_count = ?`), o que funciona como *fencing* contra workers com lease expirado.
+
+## 4. OutboxEvent (os três serviços)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: gravado junto com a mudança de negócio
+    PENDING --> IN_FLIGHT: claim (FOR UPDATE SKIP LOCKED + lease)
+    IN_FLIGHT --> SENT: broker confirmou (acks=all)
+    IN_FLIGHT --> PENDING: erro retriável (backoff, sem limite de tentativas, teto 60s)
+    IN_FLIGHT --> PARKED: erro não retriável / tentativas esgotadas p/ erro não classificado
+    IN_FLIGHT --> IN_FLIGHT: lease expirado → novo claim (attempts+1)
+    PARKED --> PENDING: re-enfileiramento manual (runbook)
+    SENT --> [*]: purga após retenção
+```
+
+- `PARKED` **não descarta** o evento: ele fica visível em métrica e log e pode ser reenfileirado (invariante 11).
+- Uma indisponibilidade do Kafka **não** leva a `PARKED`. O evento continua `PENDING` com backoff até o broker voltar.
+
+## 5. Inbox (resultado do processamento)
+
+| `outcome` | Significado |
+|---|---|
+| `APPLIED` | O evento causou uma transição. |
+| `NO_OP` | O evento era válido, mas o estado já refletia o fato (repetição de negócio ou chegada tardia). |
+| `ANOMALY` | O evento contradiz um estado terminal. Foi rejeitado sem efeito e gerou alerta. |
+
+Duplicatas de `eventId` **não** geram uma linha nova: o insert falha na PK, a transação é desfeita e o offset é confirmado.
