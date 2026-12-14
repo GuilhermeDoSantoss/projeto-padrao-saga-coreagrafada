@@ -14,6 +14,8 @@
 | Branch padrão no GitHub | `claude/inspiring-tesla-28d0jj` (**divergente de `main`**; ver [D-GOV-01](#10-decisões-pendentes)) |
 | Status global | **Fase 0 validada · Fase 1 parcial (gates de CI pendentes) · Fases 2–7 não iniciadas** |
 | Prazo-alvo | **28/02/2027** |
+| Regras de governança | [Seção 16 — obrigatórias para todas as fases](#16-regras-permanentes-de-governança) |
+| O que falta | [Pendências e próximos passos](#pendências-e-próximos-passos) |
 
 ## 2. Resumo executivo
 
@@ -25,18 +27,78 @@
 - Há **8 PRs do Dependabot abertos**, todos contra o branch padrão antigo. Dois foram barrados corretamente pela guarda de versões de imagem; os demais esbarram na mesma falha de download do Maven. Nenhum foi integrado. A análise está na [seção 9.2](#92-prs-do-dependabot--análise).
 - **Próxima fase técnica: Fase 2 (Orders Service)**, prevista para o início de janeiro de 2027, depende da sua autorização.
 
+## Pendências e próximos passos
+
+> Nenhuma pendência é excluída: quando for resolvida, muda de estado e ganha a evidência. Quando for descartada, vira **NÃO APLICÁVEL** com a justificativa. IDs são estáveis.
+
+### A. Pendências críticas
+
+| ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
+|---|---|---|---|---|---|---|---|---|
+| PEND-CI-01 | Corrigir o download do Maven pelo wrapper no GitHub Actions | Crítica | CI / build | 1 | O build não roda no CI (push e PR) desde 2026-12-14 ~05:13 UTC | 🔵 EM ANDAMENTO | Runs [49217740752](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217740752), [49221002833](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221002833), [49221008321](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221008321) | PR `ci:` separado com a correção validada num run real |
+| PEND-CI-02 | Ativar o *Dependency graph* para o *Dependency review* funcionar | Crítica | Repositório (configuração) | 1 | O check obrigatório falha: "Dependency graph is not enabled"; o endpoint SBOM responde 404 | 🔴 BLOQUEADO (ação do responsável) | Job *Dependency review* em todos os runs de PR | Responsável: Settings → Code security → *Dependency graph* → Enable. Depois, reexecutar o CI. |
+| PEND-CI-03 | Obter um run completo verde (todos os jobs obrigatórios) | Crítica | CI | 1 | Sem um run verde não há garantia contínua de regressão | 🔴 BLOQUEADO por PEND-CI-01 e PEND-CI-02 | — | Reexecutar depois das duas correções e registrar o link |
+| PEND-DOM-01 | Implementar Orders (Fase 2), Inventory (Fase 3) e Payments mais a saga completa (Fase 4) | Crítica | Os três serviços | 2–4 | As regras de negócio, a consistência e as compensações ainda não existem | ⚪ NÃO INICIADO | — | Fase 2 depois da autorização (D-NEXT) |
+| PEND-TEST-01 | Implementar e executar os cenários E2E-01 a E2E-19 | Crítica | Módulo `e2e-tests` e serviços | 2–5 | Critério global de qualidade | ⚪ NÃO INICIADO | [E2E_SCENARIOS.md](testing/E2E_SCENARIOS.md) | Começar pelo E2E-13/14 na Fase 2 |
+
+### B. Pendências importantes
+
+| ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
+|---|---|---|---|---|---|---|---|---|
+| PEND-GOV-01 | Trocar o branch padrão para `main` | Alta | Repositório | Governança | O branch padrão ainda é `claude/inspiring-tesla-28d0jj`; o Dependabot e novos PRs miram o branch errado | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (2026-12-14) | Settings → General → Default branch → `main` |
+| PEND-GOV-02 | Ajustar o `.github/dependabot.yml` (`target-branch: main`; ignorar *major* das imagens de banco e do Kafka) | Média | CI | Governança | Evitar PRs indevidos como #8 e #10 | ⚪ NÃO INICIADO | — | Incluir num PR `ci:`/`chore:` depois da decisão D-GOV-04 |
+| PEND-GOV-03 | Decidir os PRs do Dependabot #4–#11 | Média | CI e infraestrutura | Governança | Atualizações sem merge pendentes | 🔵 EM ANDAMENTO (análise concluída, decisão pendente) | [Seção 9.2](#92-prs-do-dependabot--análise) | Fechar #8 e #10; reavaliar o restante depois de PEND-CI-01 |
+| PEND-GOV-04 | Definir a licença do repositório | Média | Repositório | Governança | Repositório público sem `LICENSE` | 🔴 BLOQUEADO (decisão do responsável) | — | Escolher MIT ou Apache-2.0 |
+| PEND-F0-01 | Criar JSON Schemas versionados dos 7 eventos (`contracts/events/`) e os testes de contrato | Alta | Contratos | 2–4 | ADR-013: contrato verificável sem Schema Registry | ⚪ NÃO INICIADO | [event-catalog.md](events/event-catalog.md) | `orders.created` v1 na Fase 2 |
+| PEND-F1-01 | Spring profiles (`test`, `demo`) | Média | Serviços | 2 e 4 | D11: cenários do simulador só nos perfis `demo` e `test` | ⚪ NÃO INICIADO | Configuração atual só por variáveis de ambiente (validada) | Criar junto com o primeiro uso (Fase 2/4) |
+| PEND-F1-02 | Remover `allowEmptyShould(true)` das regras ArchUnit | Média | Os três serviços | 2 | As camadas estavam vazias na Fase 1 | ⚪ NÃO INICIADO | `HexagonalArchitectureTest` | Remover assim que a Fase 2 criar classes de domínio e aplicação |
+| PEND-F1-03 | Falha rápida e clara quando a senha do banco não estiver definida | Média | Serviços | 2 | Hoje o erro aparece como "Access denied" | ⚪ NÃO INICIADO | Revisão do PR #1 | Validação de configuração no startup |
+| PEND-F1-04 | Reduzir a duplicação dos helpers dos `*FoundationIT` | Baixa | Testes | 2 | ~150 linhas repetidas nos três serviços | ⚪ NÃO INICIADO | Revisão do PR #1 | Reavaliar um módulo de suporte a testes |
+| PEND-CI-04 | Atualizar ações com o aviso de depreciação do Node 20 (`upload-artifact@v4`, `dependency-review-action@v4`) | Média | CI | Governança | Risco de quebra futura | ⚪ NÃO INICIADO | Avisos nos logs do Actions; PRs #4 e #7 | Depois de PEND-CI-01, com o changelog lido |
+| PEND-OBS-01 | Stack de observabilidade (OTel, Jaeger, Loki, Prometheus, Grafana) | Alta | Plataforma | 6 | NFR-05 e demonstração | ⚪ NÃO INICIADO | [ADR-010](adr/ADR-010-distributed-observability.md) | Fase 6 |
+| PEND-DOC-01 | Documentação didática e material de vídeo | Alta | Documentação | Final | Entrega final do projeto | ⚪ NÃO INICIADO | [Seção 13](#13-preparação-da-documentação-e-do-vídeo) | Depois das Fases 4–6 |
+
+### C. Melhorias futuras (fora do escopo obrigatório)
+
+| ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
+|---|---|---|---|---|---|---|---|---|
+| FUT-01 | Cache de catálogo com Redis | Baixa | Inventory | Pós-v1 | Só com benefício medido | ⚪ NÃO INICIADO | [ADR-012](adr/ADR-012-redis-not-in-v1.md) | Reavaliar com métricas |
+| FUT-02 | CDC com Debezium no lugar do polling | Baixa | Mensageria | Pós-v1 | Latência menor | ⚪ NÃO INICIADO | [ADR-005](adr/ADR-005-transactional-outbox-polling.md) | — |
+| FUT-03 | Schema Registry (Avro/Protobuf) | Baixa | Contratos | Pós-v1 | Compatibilidade automática | ⚪ NÃO INICIADO | [ADR-013](adr/ADR-013-event-contract-versioning.md) | — |
+| FUT-04 | TTL de reserva com anulação da autorização | Média | Inventory e Payments | Pós-v1 | Risco R-02 (estoque preso com pagamento `UNKNOWN`) | ⚪ NÃO INICIADO | D14 | — |
+| FUT-05 | Expor `processingDelayed` e `Retry-After` no `GET` de pedidos | Baixa | Orders | Pós-v1 | Experiência do cliente (R-16) | ⚪ NÃO INICIADO | Blueprint §26 | — |
+| FUT-06 | Migração para Java 25 LTS | Baixa | Build | Pós-v1 | Threads virtuais sem *pinning* | ⚪ NÃO INICIADO | Blueprint §6.3 | — |
+| FUT-07 | Projeto comparativo com Saga Orquestrada | Média | Novo projeto | Pós-v1 | Material comparativo | ⚪ NÃO INICIADO | [ADR-001](adr/ADR-001-choreographed-saga.md) | — |
+| FUT-08 | Renomear `inventory.insufficient-stock` para `inventory.reservation-rejected` | Baixa | Contratos | Pós-v1 | Semântica (catálogo §7.2) | ⚪ NÃO INICIADO | [event-catalog.md](events/event-catalog.md) | — |
+| FUT-09 | Instâncias MySQL separadas no ambiente local | Baixa | Infraestrutura | Pós-v1 | Isolamento físico (D3) | ⚪ NÃO INICIADO | [ADR-003](adr/ADR-003-database-per-service-and-identifiers.md) | — |
+| FUT-10 | Kafka 4.4.x (Compose e testes juntos) | Baixa | Infraestrutura | Pós-v1 | PR #5 (D15 manteve 4.3.2) | ⚪ NÃO INICIADO | [Seção 9.2](#92-prs-do-dependabot--análise) | Avaliar o próximo patch da 4.4 |
+
+### Próximos passos, em ordem de prioridade
+
+1. **PEND-CI-01:** PR `ci:` separado com a correção do download do Maven, validada num run real.
+2. **Ações do responsável:** PEND-CI-02 (*Dependency graph*), PEND-GOV-01 (branch padrão), PEND-GOV-04 (licença) e a decisão sobre os PRs do Dependabot.
+3. **PEND-CI-03:** registrar o primeiro run completamente verde.
+4. **Fase 2 (com autorização):**
+   1. outbox, relay e inbox no `messaging-support`;
+   2. aggregate `Order` com máquina de estados e invariantes;
+   3. persistência e Liquibase;
+   4. API com `Idempotency-Key`, RFC 9457 e OpenAPI;
+   5. publicação de `orders.created`;
+   6. testes de concorrência, de falha do Kafka e smoke;
+   7. checklist e PR próprio.
+
 ## 3. Legenda de estados
 
-| Estado | Significado |
-|---|---|
-| ✅ Validado | Implementado e com quality gates aprovados, com evidência |
-| 🟢 Implementado, não validado | Código ou artefato presente, sem evidência de funcionamento |
-| 🔵 Em andamento | Iniciado, sem conclusão |
-| ⚪ Não iniciado | Nenhuma implementação |
-| 🔴 Bloqueado | Uma dependência ou um problema impede a conclusão |
-| ⚫ Não aplicável | Removido por decisão formal (justificativa registrada) |
+| Estado | Símbolo nas tabelas | Significado |
+|---|---|---|
+| **VALIDADO** | ✅ | Implementado e com quality gates aprovados, com evidência |
+| **IMPLEMENTADO / NÃO VALIDADO** | 🟢 | Código ou artefato presente, sem evidência de funcionamento |
+| **EM ANDAMENTO** | 🔵 | Iniciado, sem conclusão |
+| **NÃO INICIADO** | ⚪ | Nenhuma implementação |
+| **BLOQUEADO** | 🔴 | Uma dependência ou um problema impede a conclusão |
+| **NÃO APLICÁVEL** | ⚫ | Removido por decisão formal (justificativa registrada) |
 
-Código escrito não é código validado, e um PR aberto não é um PR integrado.
+Código escrito não é código funcional. Teste existente não é teste executado. PR aberto não é PR integrado.
 
 ## 4. Progresso por fase
 
@@ -300,23 +362,34 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 
 ## 13. Preparação da documentação e do vídeo
 
-Etapa executada **depois** das fases técnicas, a partir de evidências obtidas no ambiente de nuvem. Nada aqui foi produzido ainda.
+Etapa executada **depois** das fases técnicas, com evidências obtidas no ambiente de nuvem. A demonstração não depende de rodar a stack completa no notebook. Cada explicação precisa corresponder ao código realmente implementado. Nada aqui foi produzido ainda.
 
-| Entregável | Estado |
-|---|---|
-| Guia didático em PT-BR (30 tópicos, cada um ligado a classes, eventos e testes reais) | ⚪ |
-| Diagramas C4 de contexto e de containers, bounded contexts e componentes internos | 🔵 (versões de design em [diagrams.md](architecture/diagrams.md), a atualizar com o código real) |
-| Sequências: sucesso, falha de estoque, falha de pagamento e compensação | 🔵 (versões de design) |
-| Diagramas de outbox, inbox, estados, observabilidade e recuperação | ⚪ |
-| Exportação legível dos diagramas para a apresentação | ⚪ |
-| Roteiro técnico (8–15 min): narração, tempos, telas, classes, eventos e evidências | ⚪ |
-| Roteiro para o LinkedIn (3–5 min) | ⚪ |
-| Capturas reais (traces, logs, dashboards, testes) | ⚪ |
-| Cenários de demonstração reproduzíveis (`scripts/demo-*.sh`) | ⚪ |
-| Verificação das ferramentas de captura e renderização de vídeo | ⚪ |
-| Arquivo MP4 real, **só se o ambiente permitir gerar com demonstrações verificadas** | ⚪ |
-| Plano de gravação reproduzível (alternativa caso não seja possível gerar vídeo) | ⚪ |
-| Comparação com a Saga Orquestrada (material de base) | ⚪ |
+| Entregável | Estado | Observação |
+|---|---|---|
+| Diagrama C4 (contexto e containers) | 🔵 EM ANDAMENTO | Versões de design em [diagrams.md](architecture/diagrams.md); atualizar com o código real |
+| Arquitetura dos microsserviços (componentes internos) | 🔵 EM ANDAMENTO | Versão de design; atualizar com classes reais |
+| Diagramas de sequência dos três fluxos (sucesso, falha de estoque, falha de pagamento) | 🔵 EM ANDAMENTO | Versões de design |
+| Kafka e contratos de eventos | 🔵 EM ANDAMENTO | [event-catalog.md](events/event-catalog.md); faltam exemplos reais capturados |
+| Transactional Outbox (diagrama e explicação) | ⚪ NÃO INICIADO | Depende da Fase 2 |
+| Transactional Inbox (diagrama e explicação) | ⚪ NÃO INICIADO | Depende das Fases 2–3 |
+| Controle de concorrência | ⚪ NÃO INICIADO | Depende da Fase 3 |
+| Idempotência (HTTP, consumo, provedor) | ⚪ NÃO INICIADO | Depende das Fases 2–4 |
+| Compensações | ⚪ NÃO INICIADO | Depende da Fase 4 |
+| Reconciliação | ⚪ NÃO INICIADO | Depende da Fase 5 |
+| Observabilidade (traces, logs, métricas) | ⚪ NÃO INICIADO | Depende da Fase 6 |
+| Testes de falha demonstráveis | ⚪ NÃO INICIADO | Depende da Fase 5 |
+| Evidências reais (capturas, logs e traces sem segredos) | ⚪ NÃO INICIADO | — |
+| Explicação das principais classes (com caminho e método) | ⚪ NÃO INICIADO | — |
+| Justificativas arquiteturais (ligadas aos ADRs) | 🔵 EM ANDAMENTO | ADRs 001–016 existem; ligar ao código real |
+| Trade-offs da coreografia | 🔵 EM ANDAMENTO | [ADR-001](adr/ADR-001-choreographed-saga.md) |
+| Comparação com orquestração | ⚪ NÃO INICIADO | Base para o projeto futuro |
+| Guia didático em PT-BR (30 tópicos) | ⚪ NÃO INICIADO | — |
+| Roteiro técnico detalhado (8–15 min): narração, tempos, telas, classes, eventos, evidências e transições | ⚪ NÃO INICIADO | — |
+| Roteiro resumido para o LinkedIn (3–5 min) | ⚪ NÃO INICIADO | — |
+| Material visual reutilizável (diagramas exportados) | ⚪ NÃO INICIADO | — |
+| Cenários de demonstração reproduzíveis (`scripts/demo-*.sh`) | ⚪ NÃO INICIADO | — |
+| Verificação das ferramentas de captura e renderização disponíveis | ⚪ NÃO INICIADO | — |
+| Vídeo demonstrativo (MP4), **somente se o ambiente permitir gerar um arquivo real** com demonstrações verificadas | ⚪ NÃO INICIADO | Caso contrário: roteiro, diagramas, capturas reais e plano de gravação |
 
 ## 14. Cronograma até 28/02/2027
 
@@ -353,3 +426,70 @@ Ao fim de cada fase:
 13. Listar as decisões que dependem do responsável.
 
 Nunca atualizar o checklist com base apenas numa resposta textual: sempre consultar o repositório e as evidências.
+
+## 16. Regras permanentes de governança
+
+Estas regras valem para **todas as fases**, da Fase 2 até a entrega final e o material de vídeo.
+
+1. **Checklist contínuo.** Este arquivo é atualizado **durante e ao final de cada fase**, como parte do workflow, sem depender de solicitação. Antes de abrir cada PR, ele precisa refletir exatamente o que foi implementado e o que ficou pendente. Depois de cada merge feito pelo responsável, o estado real do GitHub é registrado na próxima alteração documental.
+2. **Workflow obrigatório:** implementar → reler os arquivos reais → buscar referências → revisar como Tech Lead → corrigir → testar → validar → documentar → atualizar o checklist → commit → PR → relatório.
+3. **Critérios de revisão:** responsabilidade, coesão, acoplamento, testabilidade, extensibilidade, resiliência, observabilidade, segurança e manutenibilidade.
+4. **Um PR por fase.** PRs menores são permitidos quando houver entregas independentes, mantendo um registro claro de que a fase foi concluída. O PR inclui evidências, links e o checklist da seção 16.1.
+5. **Nunca fazer merge automaticamente.** O merge é sempre do responsável. Nada de push direto em `main`, e nenhum `git push --force` sem autorização específica.
+6. **Branch-base confirmada** antes de abrir cada PR. Se a fase anterior ainda não estiver integrada, a dependência entre PRs fica explícita.
+7. **Evidência antes de marcar.** Código escrito não é código funcional; teste existente não é teste executado; PR aberto não é PR integrado. Os seis estados da [seção 3](#3-legenda-de-estados) são os únicos válidos.
+8. **Pendências nunca desaparecem.** Toda pendência termina como VALIDADO (com evidência) ou NÃO APLICÁVEL (com justificativa).
+9. **CI honesto.** O workflow nunca é alterado para esconder falhas. Verificações de segurança não são desativadas para obter verde, e o CI só é chamado de verde quando **todos** os jobs obrigatórios passam.
+10. **Idioma.** Todos os READMEs e a documentação de apresentação ficam em PT-BR. Código, identificadores, pacotes, APIs, eventos e mensagens de commit ficam em inglês (Conventional Commits).
+11. **Execução na nuvem.** A validação é feita no Claude Code e no GitHub Actions, sempre indicando onde cada teste rodou. O notebook pessoal não é bloqueio.
+12. **README fiel.** Nenhuma funcionalidade planejada aparece como implementada. O README é atualizado a cada fase concluída.
+
+### 16.1. Checklist obrigatório na descrição de cada PR de fase
+
+Marcar somente o que estiver comprovado. Um PR com bloqueio crítico não resolvido não é declarado pronto para merge.
+
+```markdown
+- [ ] Objetivo da fase atendido
+- [ ] Código revisado após persistência
+- [ ] Referências impactadas verificadas
+- [ ] Testes unitários executados
+- [ ] Testes de integração executados
+- [ ] Testes E2E aplicáveis executados
+- [ ] Tratamento de erros revisado
+- [ ] Segurança revisada
+- [ ] Arquitetura revisada
+- [ ] Documentação atualizada
+- [ ] Checklist mestre atualizado
+- [ ] Pendências registradas
+- [ ] Tech Lead Review concluído
+- [ ] Product Manager Review concluído
+- [ ] CI validado ou falha registrada
+```
+
+## 17. Registro por fase (20 pontos)
+
+Cada fase iniciada ganha uma coluna, preenchida com evidências. As Fases 3 a 7 recebem a coluna quando forem iniciadas.
+
+| Ponto | Fase 0 | Fase 1 | Fase 2 (preparação) |
+|---|---|---|---|
+| 1. Planejado | Discovery, produto, arquitetura, contratos, ADRs | Fundação: build, 3 serviços, bancos, Kafka, Compose, testes, CI | Lista da [seção 5 — Fase 2](#fase-2--orders-service--não-iniciada) |
+| 2. Iniciado | Sim | Sim | Não (aguarda D-NEXT) |
+| 3. Implementado | 26 documentos | Ver [Fase 1](#fase-1--foundation--infrastructure) | — |
+| 4. Efetivamente testado | Links, Mermaid e consistência | 70 testes, smoke 27/27, recuperação ao vivo | — |
+| 5. Validado | 33/34 itens | 38/41 itens | — |
+| 6. Falta implementar | JSON Schemas (PEND-F0-01) | Spring profiles (PEND-F1-01) | Todos os itens |
+| 7. Implementado, não validado | — | — | — |
+| 8. Problemas identificados | — | Download do Maven no CI; *Dependency graph* desativado | — |
+| 9. Correções necessárias | — | PEND-CI-01, PEND-CI-02 | — |
+| 10. Débitos técnicos | — | PEND-F1-02, PEND-F1-03, PEND-F1-04, PEND-CI-04 | — |
+| 11. Decisões pendentes | — | D-GOV-01 a D-GOV-06 | D-NEXT |
+| 12. Testes a criar | — | — | Unitários, integração, concorrência, falha do Kafka, idempotência, E2E-13/14/05/15 |
+| 13. Testes a executar | — | Run completo verde no CI (PEND-CI-03) | Todos |
+| 14. Evidências | [phase-1.md](testing/evidence/phase-1.md) (Fase 0 validada na mesma sessão) | [phase-1.md](testing/evidence/phase-1.md); runs do CI na [seção 7](#7-quality-gates) | — |
+| 15. Commits | `36770fb`…`25bd006` | `4da1db0`…`592c8f1` | — |
+| 16. Pull Requests | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) (integrado) | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (integrado) | PR próprio a abrir |
+| 17. GitHub Actions | Não se aplica (só documentação) | Jobs de build e integração com sucesso no run [49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576); hoje bloqueado (PEND-CI-01/02) | — |
+| 18. Dependências entre fases | — | Fase 0 | Fase 1 integrada (sim); CI estável (recomendado) |
+| 19. Riscos para a próxima fase | — | CI sem execução confiável; outbox com lease e fencing no caminho crítico | R-PLAN-01 |
+| 20. Próximas tarefas | — | PEND-CI-01, depois PEND-CI-03 | Ver [Próximos passos](#próximos-passos-em-ordem-de-prioridade) |
+
