@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -30,6 +31,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 /** HTTP contract of the Orders API: status codes, headers and RFC 9457 bodies. */
 @WebMvcTest(OrderController.class)
+@Import(JsonInputConfiguration.class)
 class OrderControllerTest {
 
     private static final UUID ORDER = UUID.fromString("0194b9a6-0000-7000-8000-000000000001");
@@ -116,6 +118,15 @@ class OrderControllerTest {
         // the client may not set a price: unknown fields are rejected, not silently ignored
         assertProblem(post("key-00000001", BODY.replace("}", ",\"unitPriceCents\":1}")), 400, "MALFORMED_REQUEST");
         assertProblem(post("key-00000001", "{not json"), 400, "MALFORMED_REQUEST");
+        verifyNoInteractions(placeOrder);
+    }
+
+    @Test
+    void quantityMustBeAJsonIntegerNotADecimalOrAString() {
+        assertProblem(
+                post("key-00000001", BODY.replace("\"quantity\":2", "\"quantity\":2.7")), 400, "MALFORMED_REQUEST");
+        assertProblem(
+                post("key-00000001", BODY.replace("\"quantity\":2", "\"quantity\":\"2\"")), 400, "MALFORMED_REQUEST");
         verifyNoInteractions(placeOrder);
     }
 

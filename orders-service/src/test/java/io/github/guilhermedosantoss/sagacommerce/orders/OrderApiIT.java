@@ -232,6 +232,18 @@ class OrderApiIT {
     }
 
     @Test
+    void theRunningServiceRejectsNonIntegerQuantities() {
+        String customer = uniqueCustomer();
+        String decimal = body(customer, 2, "PIX").replace("\"quantity\":2", "\"quantity\":2.7");
+
+        ResponseEntity<JsonNode> response = post(uniqueKey(), decimal);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().get("code").asString()).isEqualTo("MALFORMED_REQUEST");
+        assertThat(ordersOf(customer)).isZero();
+    }
+
+    @Test
     void unknownOrderIs404ProblemDetail() {
         ResponseEntity<JsonNode> response = get("/api/v1/orders/" + UUID.randomUUID());
 
