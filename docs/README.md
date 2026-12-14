@@ -1,10 +1,14 @@
 # Documentação — Saga Commerce
 
 > Fase 0 — Discovery, Product Thinking & System Design: **aprovada em 2026-12-14**, com ajustes (ver seção 28 do blueprint).
-> Fase 1 — Foundation & Infrastructure: **implementada e em revisão** (ver evidências).
+> Fase 1 — Foundation & Infrastructure: **integrada em `main`**; implementação validada, gates de CI pendentes.
+>
+> **Andamento real e evidências: [PROJECT_CHECKLIST.md](PROJECT_CHECKLIST.md).**
 
 | Documento | Conteúdo |
 |---|---|
+| [PROJECT_CHECKLIST.md](PROJECT_CHECKLIST.md) | **Checklist mestre**: estado de cada fase e atividade, quality gates, PRs, riscos, decisões pendentes e preparação do vídeo |
+| [testing/E2E_SCENARIOS.md](testing/E2E_SCENARIOS.md) | Registro dos 20 cenários E2E (estado, classe de teste, evidência) |
 | [architecture/phase-0-blueprint.md](architecture/phase-0-blueprint.md) | Blueprint completo: produto, requisitos, arquitetura, domínio, consistência, dados, APIs, observabilidade, segurança, roadmap, riscos, revisões e decisões aprovadas |
 | [architecture/reference-analysis.md](architecture/reference-analysis.md) | O que a referência faz, o que preservamos, o que adaptamos e os problemas encontrados no código dela |
 | [architecture/state-machines.md](architecture/state-machines.md) | Máquinas de estado de Order, StockReservation, Payment, Outbox e Inbox |
