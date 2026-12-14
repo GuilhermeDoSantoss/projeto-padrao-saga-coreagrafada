@@ -45,7 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
  * publication of a schema-valid orders.created, HTTP idempotency (replay, conflict, concurrency,
  * retention), migrations and OpenAPI.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "saga.orders.scheduling.enabled=false")
 @Import(TestcontainersConfiguration.class)
 class OrderApiIT {
@@ -88,14 +89,18 @@ class OrderApiIT {
                 .isEqualTo(Duration.ofDays(7));
         Map<String, Object> outbox = jdbc.queryForMap(
                 "SELECT id, event_type, topic, message_key FROM outbox_events WHERE aggregate_id = ?", bytes(orderId));
-        assertThat(outbox).containsEntry("event_type", "orders.created").containsEntry("message_key", orderId.toString());
+        assertThat(outbox)
+                .containsEntry("event_type", "orders.created")
+                .containsEntry("message_key", orderId.toString());
         UUID eventId = uuid((byte[]) outbox.get("id"));
 
         // the relay publishes after commit and marks SENT only after the broker acknowledgement
-        await().atMost(Duration.ofSeconds(30)).until(() -> "SENT".equals(
-                jdbc.queryForObject("SELECT status FROM outbox_events WHERE id = ?", String.class, bytes(eventId))));
-        assertThat(jdbc.queryForObject("SELECT published_at FROM outbox_events WHERE id = ?", LocalDateTime.class,
-                bytes(eventId))).isNotNull();
+        await().atMost(Duration.ofSeconds(30)).until(() -> "SENT"
+                .equals(jdbc.queryForObject(
+                        "SELECT status FROM outbox_events WHERE id = ?", String.class, bytes(eventId))));
+        assertThat(jdbc.queryForObject(
+                        "SELECT published_at FROM outbox_events WHERE id = ?", LocalDateTime.class, bytes(eventId)))
+                .isNotNull();
 
         List<ConsumerRecord<String, String>> records = consumeOrdersCreated(orderId.toString(), 1);
         assertThat(records).hasSize(1);
@@ -113,7 +118,8 @@ class OrderApiIT {
         assertThat(fetched.getBody().get("status").asString()).isEqualTo("PENDING");
         assertThat(fetched.getBody().get("productId").asString()).isEqualTo(PRODUCT);
         assertThat(fetched.getBody().has("totalAmountCents")).isFalse();
-        assertThat(fetched.getBody().get("createdAt")).as("stored instant = returned instant")
+        assertThat(fetched.getBody().get("createdAt"))
+                .as("stored instant = returned instant")
                 .isEqualTo(created.getBody().get("createdAt"));
     }
 
@@ -130,7 +136,8 @@ class OrderApiIT {
         assertThat(second.getStatusCode().value()).isEqualTo(201);
         assertThat(second.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
         assertThat(second.getBody()).isEqualTo(first.getBody());
-        assertThat(second.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(second.getHeaders().getLocation())
+                .isEqualTo(first.getHeaders().getLocation());
         assertThat(ordersOf(customer)).isEqualTo(1);
         assertThat(outboxRowsOf(customer)).isEqualTo(1);
     }
@@ -144,7 +151,8 @@ class OrderApiIT {
         ResponseEntity<JsonNode> conflict = post(key, body(customer, 5, "PIX"));
 
         assertThat(conflict.getStatusCode().value()).isEqualTo(409);
-        assertThat(conflict.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
+        assertThat(conflict.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .isTrue();
         assertThat(conflict.getBody().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
         assertThat(ordersOf(customer)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT quantity FROM orders WHERE customer_id = ?", Integer.class, customer))
@@ -185,11 +193,14 @@ class OrderApiIT {
                 responses.add(call.get(60, TimeUnit.SECONDS));
             }
 
-            assertThat(responses).allSatisfy(r -> assertThat(r.getStatusCode().value()).isEqualTo(201));
-            Set<String> orderIds = responses.stream().map(r -> r.getBody().get("orderId").asString())
+            assertThat(responses)
+                    .allSatisfy(r -> assertThat(r.getStatusCode().value()).isEqualTo(201));
+            Set<String> orderIds = responses.stream()
+                    .map(r -> r.getBody().get("orderId").asString())
                     .collect(Collectors.toSet());
             assertThat(orderIds).hasSize(1);
-            assertThat(responses.stream().filter(r -> "false".equals(r.getHeaders().getFirst("Idempotent-Replayed"))))
+            assertThat(responses.stream()
+                            .filter(r -> "false".equals(r.getHeaders().getFirst("Idempotent-Replayed"))))
                     .hasSize(1);
         } finally {
             pool.shutdownNow();
@@ -202,7 +213,8 @@ class OrderApiIT {
     void expiredKeysArePurgedAndThenCreateANewOrder() {
         String key = uniqueKey();
         String customer = uniqueCustomer();
-        String firstId = post(key, body(customer, 1, "PIX")).getBody().get("orderId").asString();
+        String firstId =
+                post(key, body(customer, 1, "PIX")).getBody().get("orderId").asString();
         expire(key);
 
         // expired but not yet purged: the key no longer protects, and the stale row is replaced
@@ -213,9 +225,31 @@ class OrderApiIT {
 
         expire(key);
         assertThat(purgeJob.purgeNow()).isPositive();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_idempotency_keys WHERE idempotency_key = ?",
-                Integer.class, key)).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM order_idempotency_keys WHERE idempotency_key = ?", Integer.class, key))
+                .isZero();
         assertThat(ordersOf(customer)).as("orders are never purged").isEqualTo(2);
+    }
+
+    @Test
+    void theRunningServiceRejectsNonIntegerQuantities() {
+        String customer = uniqueCustomer();
+        String decimal = body(customer, 2, "PIX").replace("\"quantity\":2", "\"quantity\":2.7");
+
+        ResponseEntity<JsonNode> response = post(uniqueKey(), decimal);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().get("code").asString()).isEqualTo("MALFORMED_REQUEST");
+        assertThat(ordersOf(customer)).isZero();
+    }
+
+    @Test
+    void livenessIncludesTheOutboxRelay() {
+        ResponseEntity<JsonNode> liveness = get("/actuator/health/liveness");
+
+        assertThat(liveness.getStatusCode().value()).isEqualTo(200);
+        assertThat(liveness.getBody().at("/components/outboxRelay/status").asString())
+                .isEqualTo("UP");
     }
 
     @Test
@@ -231,21 +265,27 @@ class OrderApiIT {
     void checkConstraintsGuardTheInvariantsBelowTheDomain() {
         UUID id = UUID.randomUUID();
         assertThatThrownBy(() -> insertOrder(id, 0, "PENDING", null, null, null))
-                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_orders_quantity");
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_quantity");
         assertThatThrownBy(() -> insertOrder(id, 1, "CONFIRMED", null, null, null))
-                .as("INV-06").isInstanceOf(DataIntegrityViolationException.class)
+                .as("INV-06")
+                .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_confirmed_authorized");
         assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLED", null, null, null))
-                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_orders_cancelled_has_reason");
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_cancelled_has_reason");
         assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLED", "PAYMENT_DENIED", "DENIED", null))
-                .as("INV-07").isInstanceOf(DataIntegrityViolationException.class)
+                .as("INV-07")
+                .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_denied_released");
         assertThatThrownBy(() -> insertOrder(id, 1, "SHIPPED", null, null, null))
-                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("ck_orders_status");
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_status");
         assertThatThrownBy(() -> jdbc.update("""
                 INSERT INTO order_idempotency_keys (idempotency_key, request_fingerprint, order_id, created_at, expires_at)
                 VALUES ('orphan-key-0001', REPEAT('a', 64), ?, NOW(6), NOW(6) + INTERVAL 1 DAY)""", bytes(UUID.randomUUID())))
-                .as("no key without its order").isInstanceOf(DataIntegrityViolationException.class);
+                .as("no key without its order")
+                .isInstanceOf(DataIntegrityViolationException.class);
 
         insertOrder(id, 1, "CANCELLED", "PAYMENT_DENIED", "DENIED", Timestamp.from(Instant.now()));
         assertThat(jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, bytes(id)))
@@ -261,7 +301,9 @@ class OrderApiIT {
         assertThat(paths.has("/api/v1/orders")).isTrue();
         assertThat(paths.has("/api/v1/orders/{orderId}")).isTrue();
         JsonNode post = paths.get("/api/v1/orders").get("post");
-        assertThat(post.get("description").asString()).contains("not \"confirmed\"").doesNotContain("  ");
+        assertThat(post.get("description").asString())
+                .contains("not \"confirmed\"")
+                .doesNotContain("  ");
         assertThat(post.get("responses").has("201")).isTrue();
         assertThat(post.get("responses").has("409")).isTrue();
         assertThat(post.toString()).contains("Idempotency-Key");
@@ -270,13 +312,21 @@ class OrderApiIT {
     // ---------------------------------------------------------------- helpers
 
     private ResponseEntity<JsonNode> post(String key, String body) {
-        return client().post().uri("/api/v1/orders").header("Idempotency-Key", key)
-                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve()
-                .onStatus(HttpStatusCode::isError, (request, response) -> { }).toEntity(JsonNode.class);
+        return client().post()
+                .uri("/api/v1/orders")
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
+                .toEntity(JsonNode.class);
     }
 
     private ResponseEntity<JsonNode> get(String path) {
-        return client().get().uri(path).retrieve().onStatus(HttpStatusCode::isError, (request, response) -> { })
+        return client().get()
+                .uri(path)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
                 .toEntity(JsonNode.class);
     }
 
@@ -286,8 +336,7 @@ class OrderApiIT {
 
     private static String body(String customer, int quantity, String paymentType) {
         return """
-                {"customerId":"%s","productId":"%s","quantity":%d,"paymentType":"%s"}"""
-                .formatted(customer, PRODUCT, quantity, paymentType);
+                {"customerId":"%s","productId":"%s","quantity":%d,"paymentType":"%s"}""".formatted(customer, PRODUCT, quantity, paymentType);
     }
 
     private static String uniqueKey() {
@@ -304,8 +353,7 @@ class OrderApiIT {
 
     private int outboxRowsOf(String customer) {
         return jdbc.queryForObject("""
-                SELECT COUNT(*) FROM outbox_events e JOIN orders o ON o.id = e.aggregate_id WHERE o.customer_id = ?""",
-                Integer.class, customer);
+                SELECT COUNT(*) FROM outbox_events e JOIN orders o ON o.id = e.aggregate_id WHERE o.customer_id = ?""", Integer.class, customer);
     }
 
     private void expire(String key) {
@@ -320,8 +368,7 @@ class OrderApiIT {
         jdbc.update("""
                 INSERT INTO orders (id, customer_id, product_id, quantity, payment_type, status, cancellation_reason,
                                     payment_outcome, stock_released_at, created_at, updated_at)
-                VALUES (?, 'check-customer', ?, ?, 'PIX', ?, ?, ?, ?, ?, ?)""",
-                bytes(id), bytes(UUID.randomUUID()), quantity, status, reason, outcome, released, now, now);
+                VALUES (?, 'check-customer', ?, ?, 'PIX', ?, ?, ?, ?, ?, ?)""", bytes(id), bytes(UUID.randomUUID()), quantity, status, reason, outcome, released, now, now);
     }
 
     private List<ConsumerRecord<String, String>> consumeOrdersCreated(String key, int expected) {
@@ -351,7 +398,9 @@ class OrderApiIT {
     }
 
     private static byte[] bytes(UUID uuid) {
-        return ByteBuffer.allocate(16).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits())
+        return ByteBuffer.allocate(16)
+                .putLong(uuid.getMostSignificantBits())
+                .putLong(uuid.getLeastSignificantBits())
                 .array();
     }
 

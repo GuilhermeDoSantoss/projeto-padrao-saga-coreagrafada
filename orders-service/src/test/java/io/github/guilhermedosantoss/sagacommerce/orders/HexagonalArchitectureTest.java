@@ -21,8 +21,11 @@ class HexagonalArchitectureTest {
     @Test
     void domainDependsOnlyOnTheJdk() {
         classes()
-                .that().resideInAPackage(BASE + ".domain..")
-                .should().onlyDependOnClassesThat().resideInAnyPackage("java..", BASE + ".domain..")
+                .that()
+                .resideInAPackage(BASE + ".domain..")
+                .should()
+                .onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", BASE + ".domain..")
                 .because("the domain is plain Java: no Spring, JPA, Jackson or Kafka")
                 .check(classes);
     }
@@ -30,9 +33,14 @@ class HexagonalArchitectureTest {
     @Test
     void applicationUsesOnlyDomainJdkAndTransactionalAnnotation() {
         classes()
-                .that().resideInAPackage(BASE + ".application..")
-                .should().onlyDependOnClassesThat().resideInAnyPackage(
-                        "java..", BASE + ".domain..", BASE + ".application..",
+                .that()
+                .resideInAPackage(BASE + ".application..")
+                .should()
+                .onlyDependOnClassesThat()
+                .resideInAnyPackage(
+                        "java..",
+                        BASE + ".domain..",
+                        BASE + ".application..",
                         "org.springframework.transaction.annotation..")
                 .because("@Transactional is the only framework concession in the application layer")
                 .check(classes);
@@ -41,18 +49,26 @@ class HexagonalArchitectureTest {
     @Test
     void innerLayersDoNotDependOnInfrastructureOrSharedMessaging() {
         noClasses()
-                .that().resideInAnyPackage(BASE + ".domain..", BASE + ".application..")
-                .should().dependOnClassesThat().resideInAnyPackage(BASE + ".infrastructure..", MESSAGING)
+                .that()
+                .resideInAnyPackage(BASE + ".domain..", BASE + ".application..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(BASE + ".infrastructure..", MESSAGING)
                 .check(classes);
     }
 
     @Test
     void webAdaptersReachPersistenceOnlyThroughUseCases() {
         noClasses()
-                .that().resideInAPackage(BASE + ".infrastructure.web..")
-                .should().dependOnClassesThat().resideInAnyPackage(
-                        BASE + ".infrastructure.persistence..", BASE + ".infrastructure.messaging..",
-                        "jakarta.persistence..", "org.springframework.jdbc..")
+                .that()
+                .resideInAPackage(BASE + ".infrastructure.web..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(
+                        BASE + ".infrastructure.persistence..",
+                        BASE + ".infrastructure.messaging..",
+                        "jakarta.persistence..",
+                        "org.springframework.jdbc..")
                 .check(classes);
     }
 }

@@ -1,7 +1,9 @@
 version: 2
+# Every update targets `main` (the default branch may differ; see docs/PROJECT_CHECKLIST.md, PEND-GOV-01).
 updates:
   - package-ecosystem: maven
     directory: "/"
+    target-branch: main
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
@@ -11,9 +13,22 @@ updates:
           - "org.springframework.boot:*"
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: main
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose
     directory: "/infrastructure/docker"
+    target-branch: main
     schedule:
       interval: weekly
+    # Database and broker lines are pinned by ADR-003/ADR-004 (MySQL 8.4 LTS, PostgreSQL 18, Kafka 4.3).
+    # Moving to another major/minor line needs data migration or a coordinated change of Compose and the
+    # Testcontainers tags in the same PR, so only patch releases are proposed automatically. A patch PR
+    # still has to update the Testcontainers tags before it can pass scripts/check-image-versions.sh.
+    ignore:
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "apache/kafka"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

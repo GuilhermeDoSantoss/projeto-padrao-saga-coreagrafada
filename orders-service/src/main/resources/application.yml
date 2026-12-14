@@ -104,3 +104,7 @@ management:
         # Kafka is deliberately excluded: the service keeps accepting writes while the broker is down.
         readiness:
           include: readinessState,db
+        # A relay stopped by a fatal JVM error reports DOWN here, so the orchestrator restarts the process
+        # instead of leaving events unpublished behind a healthy-looking service.
+        liveness:
+          include: livenessState,outboxRelay

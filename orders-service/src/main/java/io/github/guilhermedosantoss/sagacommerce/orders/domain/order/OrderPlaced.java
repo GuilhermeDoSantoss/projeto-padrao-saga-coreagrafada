@@ -10,7 +10,8 @@ public record OrderPlaced(
         ProductId productId,
         Quantity quantity,
         PaymentType paymentType,
-        Instant occurredAt) implements OrderDomainEvent {
+        Instant occurredAt)
+        implements OrderDomainEvent {
 
     public OrderPlaced {
         Objects.requireNonNull(orderId, "orderId");

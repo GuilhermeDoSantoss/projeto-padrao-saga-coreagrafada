@@ -36,7 +36,8 @@ class JpaOrderRepository implements OrderRepository {
 
     @Override
     public Optional<Order> findById(OrderId id) {
-        return Optional.ofNullable(entityManager.find(OrderEntity.class, id.value())).map(JpaOrderRepository::toDomain);
+        return Optional.ofNullable(entityManager.find(OrderEntity.class, id.value()))
+                .map(JpaOrderRepository::toDomain);
     }
 
     private static OrderEntity toEntity(OrderSnapshot s) {
@@ -47,8 +48,10 @@ class JpaOrderRepository implements OrderRepository {
         e.quantity = s.quantity().value();
         e.paymentType = s.paymentType().name();
         e.status = s.status().name();
-        e.cancellationReason = s.cancellationReason() == null ? null : s.cancellationReason().name();
-        e.paymentOutcome = s.paymentOutcome() == null ? null : s.paymentOutcome().name();
+        e.cancellationReason =
+                s.cancellationReason() == null ? null : s.cancellationReason().name();
+        e.paymentOutcome =
+                s.paymentOutcome() == null ? null : s.paymentOutcome().name();
         e.paymentId = s.paymentId() == null ? null : s.paymentId().value();
         e.totalAmountCents = s.totalAmount() == null ? null : s.totalAmount().amountCents();
         e.currency = s.totalAmount() == null ? null : s.totalAmount().currency().getCurrencyCode();

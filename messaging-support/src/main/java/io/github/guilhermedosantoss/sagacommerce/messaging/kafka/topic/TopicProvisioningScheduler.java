@@ -66,13 +66,17 @@ public final class TopicProvisioningScheduler implements ApplicationListener<App
         try {
             ProvisioningReport report = provisioner.provision(specs);
             state.set(State.provisioned(attempt, report));
-            log.info("Kafka topics provisioned after {} attempt(s): created={}, alreadyPresent={}",
-                    attempt, report.created(), report.alreadyPresent());
+            log.info(
+                    "Kafka topics provisioned after {} attempt(s): created={}, alreadyPresent={}",
+                    attempt,
+                    report.created(),
+                    report.alreadyPresent());
             report.drift().forEach(drift -> log.warn("Kafka topic drift (not modified automatically): {}", drift));
         } catch (RuntimeException ex) {
             Duration delay = backoff.delayAfter(attempt);
             state.set(State.retrying(attempt, ex.getMessage()));
-            log.warn("Kafka topic provisioning attempt {} failed ({}); retrying in {}", attempt, ex.getMessage(), delay);
+            log.warn(
+                    "Kafka topic provisioning attempt {} failed ({}); retrying in {}", attempt, ex.getMessage(), delay);
             if (!executor.isShutdown()) {
                 executor.schedule(() -> attempt(attempt + 1), delay.toMillis(), TimeUnit.MILLISECONDS);
             }

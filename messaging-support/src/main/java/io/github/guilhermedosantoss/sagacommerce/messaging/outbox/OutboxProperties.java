@@ -51,7 +51,8 @@ public record OutboxProperties(@DefaultValue Relay relay) {
                 throw new IllegalArgumentException("saga.messaging.outbox.relay.jitter-ratio must be in [0, 1]");
             }
             if (maxUnclassifiedAttempts < 1) {
-                throw new IllegalArgumentException("saga.messaging.outbox.relay.max-unclassified-attempts must be >= 1");
+                throw new IllegalArgumentException(
+                        "saga.messaging.outbox.relay.max-unclassified-attempts must be >= 1");
             }
         }
     }

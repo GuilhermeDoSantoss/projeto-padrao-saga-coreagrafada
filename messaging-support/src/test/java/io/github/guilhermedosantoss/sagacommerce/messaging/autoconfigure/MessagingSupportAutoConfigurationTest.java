@@ -48,9 +48,9 @@ class MessagingSupportAutoConfigurationTest {
                 .withPropertyValues("spring.kafka.bootstrap-servers=localhost:1")
                 .run(context -> {
                     assertThat(context).hasSingleBean(ProducerListener.class);
-                    assertThat(context.getBean(ProducerListener.class)).isInstanceOfSatisfying(
-                            LoggingProducerListener.class,
-                            listener -> assertThat(listener).hasFieldOrPropertyWithValue("includeContents", false));
+                    assertThat(context.getBean(ProducerListener.class))
+                            .isInstanceOfSatisfying(LoggingProducerListener.class, listener -> assertThat(listener)
+                                    .hasFieldOrPropertyWithValue("includeContents", false));
                 });
     }
 

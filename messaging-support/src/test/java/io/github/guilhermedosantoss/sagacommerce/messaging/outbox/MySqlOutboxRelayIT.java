@@ -13,8 +13,8 @@ class MySqlOutboxRelayIT extends AbstractOutboxRelayIT {
         MYSQL.start();
     }
 
-    private final DataSource dataSource = new DriverManagerDataSource(
-            MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+    private final DataSource dataSource =
+            new DriverManagerDataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
 
     @Override
     protected DataSource dataSource() {

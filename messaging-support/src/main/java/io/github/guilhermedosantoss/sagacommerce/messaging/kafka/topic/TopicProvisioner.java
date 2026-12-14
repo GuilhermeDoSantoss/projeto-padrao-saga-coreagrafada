@@ -53,8 +53,8 @@ public final class TopicProvisioner {
             }
         }
         if (!missing.isEmpty()) {
-            CreateTopicsResult result =
-                    admin.createTopics(missing.stream().map(TopicSpec::toNewTopic).toList());
+            CreateTopicsResult result = admin.createTopics(
+                    missing.stream().map(TopicSpec::toNewTopic).toList());
             for (TopicSpec spec : missing) {
                 if (createOrDetectRace(result.values().get(spec.name()), spec.name())) {
                     created.add(spec.name());
@@ -63,7 +63,7 @@ public final class TopicProvisioner {
                 }
             }
         }
-        return new ProvisioningReport(List.copyOf(created), List.copyOf(alreadyPresent), detectDrift(specs));
+        return new ProvisioningReport(created, alreadyPresent, detectDrift(specs));
     }
 
     private boolean createOrDetectRace(KafkaFuture<Void> creation, String topic) {
@@ -85,7 +85,8 @@ public final class TopicProvisioner {
 
     private List<String> detectDrift(List<TopicSpec> specs) {
         Map<String, TopicDescription> descriptions = await(
-                admin.describeTopics(specs.stream().map(TopicSpec::name).toList()).allTopicNames(),
+                admin.describeTopics(specs.stream().map(TopicSpec::name).toList())
+                        .allTopicNames(),
                 "describe topics");
         List<String> drift = new ArrayList<>();
         for (TopicSpec spec : specs) {
@@ -120,7 +121,14 @@ public final class TopicProvisioner {
      * @param alreadyPresent topics that already existed
      * @param drift human-readable differences between desired and actual configuration
      */
-    public record ProvisioningReport(List<String> created, List<String> alreadyPresent, List<String> drift) {}
+    public record ProvisioningReport(List<String> created, List<String> alreadyPresent, List<String> drift) {
+
+        public ProvisioningReport {
+            created = List.copyOf(created);
+            alreadyPresent = List.copyOf(alreadyPresent);
+            drift = List.copyOf(drift);
+        }
+    }
 
     /** The broker could not be reached or rejected the request; provisioning should be retried. */
     public static final class TopicProvisioningException extends RuntimeException {

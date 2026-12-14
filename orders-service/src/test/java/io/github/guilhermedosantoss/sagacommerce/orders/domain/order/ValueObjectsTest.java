@@ -48,6 +48,7 @@ class ValueObjectsTest {
         assertThat(Money.of(2_990, "BRL").times(2)).isEqualTo(Money.of(5_980, "BRL"));
         assertThatThrownBy(() -> Money.of(-1, "BRL")).isInstanceOf(DomainValidationException.class);
         assertThatThrownBy(() -> Money.of(1, "XYZ1")).isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> Money.of(1, null)).isInstanceOf(DomainValidationException.class);
         assertThatThrownBy(() -> Money.of(Long.MAX_VALUE, "BRL").times(2)).isInstanceOf(ArithmeticException.class);
     }
 }

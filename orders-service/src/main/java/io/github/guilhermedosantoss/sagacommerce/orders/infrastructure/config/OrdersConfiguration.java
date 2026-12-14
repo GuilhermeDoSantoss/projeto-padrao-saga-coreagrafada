@@ -1,5 +1,8 @@
 package io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.config;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeSerializer;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
+import io.github.guilhermedosantoss.sagacommerce.messaging.support.UuidV7Generator;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.IdempotencyKeyStore;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderEventOutbox;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderIdGenerator;
@@ -9,9 +12,6 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.Orde
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.PlaceOrderUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderId;
 import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.messaging.OutboxOrderEventPublisher;
-import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeSerializer;
-import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
-import io.github.guilhermedosantoss.sagacommerce.messaging.support.UuidV7Generator;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -48,14 +48,19 @@ class OrdersConfiguration {
     /** Dedicated mapper: the event wire format must not change when the web JSON settings change. */
     @Bean
     OrderEventOutbox orderEventOutbox(OutboxWriter writer, UuidV7Generator uuids) {
-        return new OutboxOrderEventPublisher(writer, new EnvelopeSerializer(JsonMapper.builder().build()), uuids);
+        return new OutboxOrderEventPublisher(
+                writer, new EnvelopeSerializer(JsonMapper.builder().build()), uuids);
     }
 
     @Bean
     OrderPlacementTransactions orderPlacementTransactions(
-            OrderRepository orders, IdempotencyKeyStore keys, OrderEventOutbox outbox, OrderIdGenerator ids,
+            OrderRepository orders,
+            IdempotencyKeyStore keys,
+            OrderEventOutbox outbox,
+            OrderIdGenerator ids,
             OrdersProperties properties) {
-        return new OrderPlacementTransactions(orders, keys, outbox, ids, properties.idempotency().retention());
+        return new OrderPlacementTransactions(
+                orders, keys, outbox, ids, properties.idempotency().retention());
     }
 
     @Bean

@@ -43,7 +43,7 @@ Documentação interativa: `http://localhost:8081/swagger-ui.html` (contrato em 
 | `saga.orders.idempotency.retention` | Padrão `7d` (depois disso, a mesma chave cria um pedido novo) |
 | `saga.messaging.outbox.relay.*` | Relay ligado; `send-timeout` 40 s e `lease-duration` 60 s |
 
-A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de propósito: o serviço continua aceitando pedidos com o broker indisponível, e o outbox publica quando ele volta (validado por `KafkaOutageIT` e `OrderOutboxResilienceIT`).
+A liveness considera `livenessState` e `outboxRelay` (um relay parado por erro fatal da JVM derruba a liveness, e o orquestrador reinicia o processo). A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de propósito: o serviço continua aceitando pedidos com o broker indisponível, e o outbox publica quando ele volta (validado por `KafkaOutageIT` e `OrderOutboxResilienceIT`).
 
 ## Estrutura
 
@@ -55,4 +55,4 @@ A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de pr
 ./mvnw -pl orders-service -am verify
 ```
 
-São 55 testes unitários e de arquitetura e 25 de integração (MySQL e Kafka reais via Testcontainers). Destaques: `OrderApiIT`, `OrderOutboxResilienceIT`, `OrderControllerTest` e `OrdersCreatedContractTest`.
+São 58 testes unitários e de arquitetura e 27 de integração (MySQL e Kafka reais via Testcontainers). Destaques: `OrderApiIT`, `OrderOutboxResilienceIT`, `OrderControllerTest` e `OrdersCreatedContractTest`.

@@ -66,14 +66,14 @@ class PostgresLeastPrivilegeIT {
             statement.execute("CREATE ROLE intruder LOGIN PASSWORD 'intruder-pass'");
         }
 
-        assertThatThrownBy(() -> connect("inventory_db", "intruder", "intruder-pass").close())
+        assertThatThrownBy(() ->
+                        connect("inventory_db", "intruder", "intruder-pass").close())
                 .isInstanceOf(SQLException.class)
                 .hasMessageContaining("permission denied");
     }
 
     private static Connection connect(String database, String user, String password) throws SQLException {
-        String url = "jdbc:postgresql://%s:%d/%s"
-                .formatted(POSTGRES.getHost(), POSTGRES.getMappedPort(5432), database);
+        String url = "jdbc:postgresql://%s:%d/%s".formatted(POSTGRES.getHost(), POSTGRES.getMappedPort(5432), database);
         return DriverManager.getConnection(url, user, password);
     }
 }

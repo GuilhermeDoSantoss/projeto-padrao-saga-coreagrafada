@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.IsolationLevelDataSourceAdapter;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -73,15 +74,21 @@ abstract class AbstractOutboxRelayIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        jdbc = new JdbcTemplate(dataSource());
-        transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource()));
+        // the services run with READ COMMITTED (blueprint §16); MySQL's default would be REPEATABLE READ
+        IsolationLevelDataSourceAdapter readCommitted = new IsolationLevelDataSourceAdapter();
+        readCommitted.setTargetDataSource(dataSource());
+        readCommitted.setIsolationLevelName("ISOLATION_READ_COMMITTED");
+        readCommitted.afterPropertiesSet();
+        jdbc = new JdbcTemplate(readCommitted);
+        transactions = new TransactionTemplate(new DataSourceTransactionManager(readCommitted));
         jdbc.execute("DROP TABLE IF EXISTS outbox_events");
         try (var connection = dataSource().getConnection()) {
             ScriptUtils.executeSqlScript(connection, new ClassPathResource(schemaScript()));
         }
         writer = new OutboxWriter(jdbc, dialect(), Clock.systemUTC());
         topic = "it.outbox." + UUID.randomUUID();
-        try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+        try (Admin admin =
+                Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
             admin.createTopics(List.of(new NewTopic(topic, 1, (short) 1))).all().get(10, TimeUnit.SECONDS);
         }
         producerFactory = producerFactory(Map.of());
@@ -95,7 +102,8 @@ abstract class AbstractOutboxRelayIT {
 
     @Test
     void writerRefusesToRunOutsideATransaction() {
-        assertThatIllegalStateException().isThrownBy(() -> writer.append(message(UUID.randomUUID(), "{}")))
+        assertThatIllegalStateException()
+                .isThrownBy(() -> writer.append(message(UUID.randomUUID(), "{}")))
                 .withMessageContaining("inside the business transaction");
     }
 
@@ -136,7 +144,8 @@ abstract class AbstractOutboxRelayIT {
 
             assertThat(duringOutage.retried()).isEqualTo(1);
             assertThat(statuses()).containsExactly("PENDING"); // never SENT without an acknowledgement
-            assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_events", Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_events", Integer.class))
+                    .isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT last_error FROM outbox_events", String.class))
                     .contains("TimeoutException");
         } finally {
@@ -154,11 +163,14 @@ abstract class AbstractOutboxRelayIT {
         UUID aggregate = UUID.randomUUID();
         UUID first = append(aggregate, "{\"seq\":1}");
         UUID second = append(aggregate, "{\"seq\":2}");
-        jdbc.update("UPDATE outbox_events SET next_attempt_at = ? WHERE id = ?",
-                dialect().bindInstant(Instant.now().plus(Duration.ofHours(1))), dialect().bindUuid(first));
+        jdbc.update(
+                "UPDATE outbox_events SET next_attempt_at = ? WHERE id = ?",
+                dialect().bindInstant(Instant.now().plus(Duration.ofHours(1))),
+                dialect().bindUuid(first));
 
         assertThat(relay("relay-a").runOnce().claimed())
-                .as("the newer event must wait while an older one of the same aggregate is unsent").isZero();
+                .as("the newer event must wait while an older one of the same aggregate is unsent")
+                .isZero();
 
         makeAllDue();
         assertThat(relay("relay-a").runOnce().sent()).isEqualTo(1);
@@ -172,19 +184,29 @@ abstract class AbstractOutboxRelayIT {
         UUID eventId = append(UUID.randomUUID(), "{}");
         OutboxRelay crashed = relay("relay-crashed");
         ClaimedEvent claimed = crashed.claim().getFirst();
-        kafka.send(new ProducerRecord<>(topic, claimed.messageKey(), claimed.payload())).get(10, TimeUnit.SECONDS);
+        ProducerRecord<String, String> published = new ProducerRecord<>(topic, claimed.messageKey(), claimed.payload());
+        published.headers().add("event-id", claimed.id().toString().getBytes(StandardCharsets.UTF_8));
+        kafka.send(published).get(10, TimeUnit.SECONDS);
         // ... crash before marking SENT; the lease expires
-        jdbc.update("UPDATE outbox_events SET lease_until = ?",
+        jdbc.update(
+                "UPDATE outbox_events SET lease_until = ?",
                 dialect().bindInstant(Instant.now().minus(Duration.ofMinutes(1))));
 
         CycleResult recovery = relay("relay-b").runOnce();
 
         assertThat(recovery.sent()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_events", Integer.class)).isEqualTo(2);
-        assertThat(crashed.markSent(claimed)).as("stale relay must be fenced off").isEqualTo(Outcome.LEASE_LOST);
+        assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_events", Integer.class))
+                .isEqualTo(2);
+        assertThat(crashed.markSent(claimed))
+                .as("stale relay must be fenced off")
+                .isEqualTo(Outcome.LEASE_LOST);
         assertThat(statuses()).containsExactly("SENT");
-        assertThat(consume(2)).hasSize(2); // duplicate publication, identifiable by eventId
-        assertThat(eventId).isNotNull();
+        List<ConsumerRecord<String, String>> records = consume(2);
+        assertThat(records).as("at-least-once: the record was published twice").hasSize(2);
+        assertThat(records)
+                .as("both copies carry the same eventId, so consumers can deduplicate")
+                .extracting(r -> header(r, "event-id"))
+                .containsOnly(eventId.toString());
     }
 
     @Test
@@ -215,11 +237,73 @@ abstract class AbstractOutboxRelayIT {
             pool.shutdownNow();
         }
 
-        assertThat(jdbc.queryForList("SELECT attempts FROM outbox_events", Integer.class)).containsOnly(1);
+        assertThat(jdbc.queryForList("SELECT attempts FROM outbox_events", Integer.class))
+                .containsOnly(1);
         List<ConsumerRecord<String, String>> records = consume(events);
         Set<String> uniqueIds = records.stream().map(r -> header(r, "event-id")).collect(Collectors.toSet());
         assertThat(records).hasSize(events);
         assertThat(uniqueIds).hasSize(events);
+    }
+
+    @Test
+    void aClaimLocksOnlyTheRowsItReturns() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            append(UUID.randomUUID(), "{}");
+        }
+        OutboxRelay first = relay("relay-a", 1);
+        OutboxRelay second = relay("relay-b", 1);
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            transactions.executeWithoutResult(status -> {
+                // relay-a's claim joins this transaction, so its row locks stay held while relay-b claims
+                List<ClaimedEvent> mine = first.claim();
+                List<ClaimedEvent> theirs = await(other.submit(second::claim));
+                assertThat(mine).hasSize(1);
+                assertThat(theirs)
+                        .as("a concurrent relay must still find work: only the returned row may be locked")
+                        .hasSize(1);
+                assertThat(theirs.getFirst().id()).isNotEqualTo(mine.getFirst().id());
+            });
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
+    @Test
+    void aSynchronousSendFailureEndsTheCycleWithoutBlockingOnEveryRecord() {
+        for (int i = 0; i < 4; i++) {
+            append(UUID.randomUUID(), "{}");
+        }
+        // a cold producer (no metadata yet) blocks for max.block.ms on every send while the broker is down
+        DefaultKafkaProducerFactory<String, String> cold =
+                producerFactory(Map.of(ProducerConfig.MAX_BLOCK_MS_CONFIG, 2_000));
+        var docker = KAFKA.getDockerClient();
+        docker.pauseContainerCmd(KAFKA.getContainerId()).exec();
+        try {
+            OutboxRelay relay = new OutboxRelay(
+                    jdbc,
+                    transactions,
+                    dialect(),
+                    new KafkaTemplate<>(cold),
+                    Clock.systemUTC(),
+                    settings(50),
+                    "relay-cold",
+                    new PublishFailureClassifier());
+            long start = System.nanoTime();
+
+            CycleResult result = relay.runOnce();
+
+            Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+            assertThat(result.retried()).isEqualTo(4);
+            assertThat(elapsed)
+                    .as(
+                            "4 records x max.block.ms would exceed the lease budget; the cycle must stop at the first failure")
+                    .isLessThan(Duration.ofMillis(5_000));
+        } finally {
+            docker.unpauseContainerCmd(KAFKA.getContainerId()).exec();
+            cold.destroy();
+        }
+        assertThat(statuses()).containsOnly("PENDING");
     }
 
     @Test
@@ -228,8 +312,15 @@ abstract class AbstractOutboxRelayIT {
         DefaultKafkaProducerFactory<String, String> tiny =
                 producerFactory(Map.of(ProducerConfig.MAX_REQUEST_SIZE_CONFIG, 1_024));
         try {
-            OutboxRelay relay = new OutboxRelay(jdbc, transactions, dialect(), new KafkaTemplate<>(tiny),
-                    Clock.systemUTC(), settings(50), "relay-tiny", new PublishFailureClassifier());
+            OutboxRelay relay = new OutboxRelay(
+                    jdbc,
+                    transactions,
+                    dialect(),
+                    new KafkaTemplate<>(tiny),
+                    Clock.systemUTC(),
+                    settings(50),
+                    "relay-tiny",
+                    new PublishFailureClassifier());
 
             assertThat(relay.runOnce().parked()).isEqualTo(1);
         } finally {
@@ -238,7 +329,9 @@ abstract class AbstractOutboxRelayIT {
         assertThat(statuses()).containsExactly("PARKED");
         assertThat(jdbc.queryForObject("SELECT last_error FROM outbox_events", String.class))
                 .contains("RecordTooLargeException");
-        assertThat(relay("relay-a").runOnce().claimed()).as("parked events are never claimed again").isZero();
+        assertThat(relay("relay-a").runOnce().claimed())
+                .as("parked events are never claimed again")
+                .isZero();
     }
 
     // ---------------------------------------------------------------- helpers
@@ -250,8 +343,19 @@ abstract class AbstractOutboxRelayIT {
     }
 
     private OutboxMessage message(UUID aggregateId, String payload) {
-        return new OutboxMessage(ids.next(), "ItAggregate", aggregateId, "it.event", topic,
-                aggregateId.toString(), 1, payload, aggregateId, null, null, null);
+        return new OutboxMessage(
+                ids.next(),
+                "ItAggregate",
+                aggregateId,
+                "it.event",
+                topic,
+                aggregateId.toString(),
+                1,
+                payload,
+                aggregateId,
+                null,
+                null,
+                null);
     }
 
     private OutboxRelay relay(String instanceId) {
@@ -259,13 +363,29 @@ abstract class AbstractOutboxRelayIT {
     }
 
     private OutboxRelay relay(String instanceId, int batchSize) {
-        return new OutboxRelay(jdbc, transactions, dialect(), kafka, Clock.systemUTC(), settings(batchSize),
-                instanceId, new PublishFailureClassifier());
+        return new OutboxRelay(
+                jdbc,
+                transactions,
+                dialect(),
+                kafka,
+                Clock.systemUTC(),
+                settings(batchSize),
+                instanceId,
+                new PublishFailureClassifier());
     }
 
     private static OutboxProperties.Relay settings(int batchSize) {
-        return new OutboxProperties.Relay(true, Duration.ofMillis(200), batchSize, Duration.ofSeconds(30),
-                Duration.ofSeconds(15), Duration.ofMillis(100), Duration.ofSeconds(1), 0.0, 3, null);
+        return new OutboxProperties.Relay(
+                true,
+                Duration.ofMillis(200),
+                batchSize,
+                Duration.ofSeconds(30),
+                Duration.ofSeconds(15),
+                Duration.ofMillis(100),
+                Duration.ofSeconds(1),
+                0.0,
+                3,
+                null);
     }
 
     private List<String> statuses() {
@@ -273,32 +393,47 @@ abstract class AbstractOutboxRelayIT {
     }
 
     private void makeAllDue() {
-        jdbc.update("UPDATE outbox_events SET next_attempt_at = ? WHERE status = 'PENDING'",
+        jdbc.update(
+                "UPDATE outbox_events SET next_attempt_at = ? WHERE status = 'PENDING'",
                 dialect().bindInstant(Instant.now().minusSeconds(1)));
     }
 
     private DefaultKafkaProducerFactory<String, String> producerFactory(Map<String, Object> overrides) {
         Map<String, Object> config = new HashMap<>(Map.of(
-                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                ProducerConfig.ACKS_CONFIG, "all",
-                ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true,
-                ProducerConfig.MAX_BLOCK_MS_CONFIG, 3_000,
-                ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 2_000,
-                ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 5_000,
-                ProducerConfig.LINGER_MS_CONFIG, 0));
+                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                KAFKA.getBootstrapServers(),
+                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
+                StringSerializer.class,
+                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
+                StringSerializer.class,
+                ProducerConfig.ACKS_CONFIG,
+                "all",
+                ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG,
+                true,
+                ProducerConfig.MAX_BLOCK_MS_CONFIG,
+                3_000,
+                ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG,
+                2_000,
+                ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG,
+                5_000,
+                ProducerConfig.LINGER_MS_CONFIG,
+                0));
         config.putAll(overrides);
         return new DefaultKafkaProducerFactory<>(config);
     }
 
     private List<ConsumerRecord<String, String>> consume(int expected) {
         Map<String, Object> config = Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                ConsumerConfig.GROUP_ID_CONFIG, "it-" + UUID.randomUUID(),
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG,
+                "it-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
+                "earliest",
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG,
+                StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,
+                StringDeserializer.class);
         List<ConsumerRecord<String, String>> records = new ArrayList<>();
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(config)) {
             consumer.subscribe(List.of(topic));
@@ -310,6 +445,14 @@ abstract class AbstractOutboxRelayIT {
             consumer.poll(Duration.ofSeconds(1)).forEach(records::add);
         }
         return records;
+    }
+
+    private static <T> T await(Future<T> future) {
+        try {
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private static String header(ConsumerRecord<String, String> record, String name) {

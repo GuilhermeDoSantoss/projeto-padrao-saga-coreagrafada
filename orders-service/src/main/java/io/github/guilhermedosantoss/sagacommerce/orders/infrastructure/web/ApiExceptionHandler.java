@@ -54,38 +54,55 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IdempotencyKeyReusedException.class)
     ResponseEntity<Object> handleKeyReused(IdempotencyKeyReusedException ex, HttpServletRequest request) {
-        return problem(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key reused", ex.getMessage(),
-                request);
+        return problem(
+                HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key reused", ex.getMessage(), request);
     }
 
-    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class,
-            TransientDataAccessException.class})
+    @ExceptionHandler({
+        CannotCreateTransactionException.class,
+        DataAccessResourceFailureException.class,
+        TransientDataAccessException.class
+    })
     ResponseEntity<Object> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) {
-        log.warn("Database unavailable while handling {} {}: {}", request.getMethod(), request.getRequestURI(),
+        log.warn(
+                "Database unavailable while handling {} {}: {}",
+                request.getMethod(),
+                request.getRequestURI(),
                 ex.toString());
-        ResponseEntity<Object> response = problem(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE",
+        ResponseEntity<Object> response = problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
                 "Service temporarily unavailable",
-                "The order could not be processed now; retry later with the same Idempotency-Key", request);
-        return ResponseEntity.status(response.getStatusCode()).header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+                "The order could not be processed now; retry later with the same Idempotency-Key",
+                request);
+        return ResponseEntity.status(response.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
                 .body(response.getBody());
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
-        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error",
-                "An unexpected error occurred", request);
+        return problem(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "Internal error",
+                "An unexpected error occurred",
+                request);
     }
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         List<Map<String, String>> errors = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> Map.of("field", error.getField(),
-                        "message", String.valueOf(error.getDefaultMessage())))
+                .map(error -> Map.of("field", error.getField(), "message", String.valueOf(error.getDefaultMessage())))
                 .toList();
-        ProblemDetail body = build(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid request",
-                "One or more fields are invalid", path(request));
+        ProblemDetail body = build(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED",
+                "Invalid request",
+                "One or more fields are invalid",
+                path(request));
         body.setProperty("validationErrors", errors);
         return ResponseEntity.badRequest().body(body);
     }
@@ -95,9 +112,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         // the parser message may name internal classes: keep it in the log only
         log.debug("Unreadable request body: {}", ex.getMessage());
-        return ResponseEntity.badRequest().body(build(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST",
-                "Malformed request", "The request body is missing, is not valid JSON or has unknown fields",
-                path(request)));
+        return ResponseEntity.badRequest()
+                .body(build(
+                        HttpStatus.BAD_REQUEST,
+                        "MALFORMED_REQUEST",
+                        "Malformed request",
+                        "The request body is missing, is not valid JSON or has unknown fields",
+                        path(request)));
     }
 
     @Override
@@ -106,16 +127,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String detail = ex instanceof MissingRequestHeaderException missing
                 ? "Required header '" + missing.getHeaderName() + "' is missing"
                 : "The request is missing required parameters";
-        return ResponseEntity.badRequest().body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER",
-                "Missing parameter", detail, path(request)));
+        return ResponseEntity.badRequest()
+                .body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", "Missing parameter", detail, path(request)));
     }
 
     @Override
     protected ResponseEntity<Object> handleTypeMismatch(
             TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        return ResponseEntity.badRequest().body(build(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER",
-                "Invalid parameter", "Parameter '" + ex.getPropertyName() + "' has an invalid format",
-                path(request)));
+        return ResponseEntity.badRequest()
+                .body(build(
+                        HttpStatus.BAD_REQUEST,
+                        "INVALID_PARAMETER",
+                        "Invalid parameter",
+                        "Parameter '" + ex.getPropertyName() + "' has an invalid format",
+                        path(request)));
     }
 
     /** Remaining framework errors (405, 406, 415, no handler...): add our extensions to Spring's problem. */
@@ -124,15 +149,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
         // Spring passes body == null for its own exceptions and builds the ProblemDetail in super
         ResponseEntity<Object> response = super.handleExceptionInternal(ex, body, headers, statusCode, request);
-        if (response != null && response.getBody() instanceof ProblemDetail problem
-                && (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
-            String code = HttpStatus.valueOf(problem.getStatus()).name();
+        if (response != null && response.getBody() instanceof ProblemDetail problem && lacksExtensions(problem)) {
+            HttpStatus known = HttpStatus.resolve(problem.getStatus());
+            String code = known != null ? known.name() : "HTTP_" + problem.getStatus();
             problem.setType(type(code));
             problem.setProperty("code", code);
             problem.setProperty("timestamp", Instant.now());
             problem.setInstance(URI.create(path(request)));
         }
         return response;
+    }
+
+    private static boolean lacksExtensions(ProblemDetail problem) {
+        Map<String, Object> properties = problem.getProperties();
+        return properties == null || !properties.containsKey("code");
     }
 
     private static ResponseEntity<Object> problem(
@@ -151,10 +181,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static URI type(String code) {
-        return URI.create("urn:saga-commerce:problem:" + code.toLowerCase(Locale.ROOT).replace('_', '-'));
+        return URI.create(
+                "urn:saga-commerce:problem:" + code.toLowerCase(Locale.ROOT).replace('_', '-'));
     }
 
     private static String path(WebRequest request) {
-        return request instanceof ServletWebRequest servlet ? servlet.getRequest().getRequestURI() : "/";
+        return request instanceof ServletWebRequest servlet
+                ? servlet.getRequest().getRequestURI()
+                : "/";
     }
 }
