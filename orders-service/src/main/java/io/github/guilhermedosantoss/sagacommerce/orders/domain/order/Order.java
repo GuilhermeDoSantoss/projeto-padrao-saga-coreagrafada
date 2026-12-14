@@ -88,6 +88,9 @@ public final class Order {
     public TransitionResult onPaymentAuthorized(PaymentId payment, Money total, Instant now) {
         Objects.requireNonNull(payment, "payment");
         Objects.requireNonNull(total, "total");
+        if (!total.isPositive()) {
+            throw new DomainValidationException("an authorized payment must have a positive total");
+        }
         return switch (status) {
             case PENDING -> {
                 status = OrderStatus.CONFIRMED;

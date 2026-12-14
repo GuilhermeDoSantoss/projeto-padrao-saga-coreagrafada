@@ -95,6 +95,16 @@ class OrderTest {
                 .isInstanceOf(DomainValidationException.class);
     }
 
+    @Test
+    void anAuthorizationMustCarryAPositiveTotal() {
+        Order order = pending();
+
+        // the CHECK ck_orders_amount_positive would reject it at commit; the domain rejects it first
+        assertThatThrownBy(() -> order.onPaymentAuthorized(PAYMENT, Money.of(0, "BRL"), T1))
+                .isInstanceOf(DomainValidationException.class);
+        assertThat(order.status()).isEqualTo(OrderStatus.PENDING);
+    }
+
     /** state-machines.md §1: every (state, event) pair outside the happy transitions. */
     static Stream<Arguments> guardedTransitions() {
         Function<Order, TransitionResult> authorized = o -> o.onPaymentAuthorized(PAYMENT, TOTAL, T1);
