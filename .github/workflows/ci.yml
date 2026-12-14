@@ -25,6 +25,13 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Diagnose Maven distribution endpoint (informational)
+        run: |
+          url="$(grep '^distributionUrl=' .mvn/wrapper/maven-wrapper.properties | cut -d= -f2-)"
+          echo "distributionUrl=$url"
+          wget --version | head -1
+          curl -sS -o /dev/null -w 'curl: http=%{http_code} ip=%{remote_ip} time=%{time_total}s\n' "$url" || echo "curl exit=$?"
+          wget -S --spider "$url" 2>&1 | grep -E 'HTTP/|ERROR|failed|Resolving|Connecting' | head -12 || true
       - name: Download Maven via the wrapper (retried; the download is the only network step outside Maven)
         run: |
           for attempt in 1 2 3; do
