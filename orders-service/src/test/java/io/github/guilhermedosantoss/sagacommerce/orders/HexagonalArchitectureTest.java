@@ -8,10 +8,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
-/**
- * Dependency rules of ADR-002. The layers are still empty in Phase 1, so the rules allow an empty
- * subject; they start biting as soon as Phase 2 adds classes.
- */
+/** Dependency rules of ADR-002 (the layers are populated since Phase 2, so empty subjects fail). */
 class HexagonalArchitectureTest {
 
     private static final String BASE = "io.github.guilhermedosantoss.sagacommerce.orders";
@@ -27,7 +24,6 @@ class HexagonalArchitectureTest {
                 .that().resideInAPackage(BASE + ".domain..")
                 .should().onlyDependOnClassesThat().resideInAnyPackage("java..", BASE + ".domain..")
                 .because("the domain is plain Java: no Spring, JPA, Jackson or Kafka")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -39,7 +35,6 @@ class HexagonalArchitectureTest {
                         "java..", BASE + ".domain..", BASE + ".application..",
                         "org.springframework.transaction.annotation..")
                 .because("@Transactional is the only framework concession in the application layer")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -48,7 +43,16 @@ class HexagonalArchitectureTest {
         noClasses()
                 .that().resideInAnyPackage(BASE + ".domain..", BASE + ".application..")
                 .should().dependOnClassesThat().resideInAnyPackage(BASE + ".infrastructure..", MESSAGING)
-                .allowEmptyShould(true)
+                .check(classes);
+    }
+
+    @Test
+    void webAdaptersReachPersistenceOnlyThroughUseCases() {
+        noClasses()
+                .that().resideInAPackage(BASE + ".infrastructure.web..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        BASE + ".infrastructure.persistence..", BASE + ".infrastructure.messaging..",
+                        "jakarta.persistence..", "org.springframework.jdbc..")
                 .check(classes);
     }
 }

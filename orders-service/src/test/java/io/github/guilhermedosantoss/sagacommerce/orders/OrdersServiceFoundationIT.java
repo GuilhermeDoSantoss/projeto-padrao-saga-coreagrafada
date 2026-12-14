@@ -32,8 +32,13 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.web.client.RestClient;
 
-/** Phase 1 gate for orders-service: migrations, constraints, health, topics and client settings. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+/**
+ * Phase 1 gate for orders-service: migrations, constraints, health, topics and client settings. The
+ * outbox relay is off so the hand-written outbox rows below stay untouched (relay behaviour is
+ * covered by OrderApiIT and OrderOutboxResilienceIT).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "saga.messaging.outbox.relay.enabled=false")
 @Import(TestcontainersConfiguration.class)
 class OrdersServiceFoundationIT {
 
@@ -59,12 +64,13 @@ class OrdersServiceFoundationIT {
     private Environment environment;
 
     @Test
-    void liquibaseAppliesOnlyTheTechnicalSchemaInOrder() {
+    void liquibaseAppliesTheChangeSetsInOrder() {
         List<String> changeSets =
                 jdbc.queryForList("SELECT id FROM DATABASECHANGELOG ORDER BY orderexecuted", String.class);
 
         assertThat(changeSets)
-                .containsExactly("orders-0001-create-outbox-events", "orders-0002-create-processed-messages");
+                .containsExactly("orders-0001-create-outbox-events", "orders-0002-create-processed-messages",
+                        "orders-0003-create-orders", "orders-0004-create-order-idempotency-keys");
     }
 
     @Test
