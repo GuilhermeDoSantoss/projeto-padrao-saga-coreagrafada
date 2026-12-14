@@ -44,18 +44,26 @@ public final class OutboxRelayScheduler implements SmartLifecycle {
             return thread;
         });
         running = true;
-        executor.scheduleWithFixedDelay(this::drain, pollInterval.toMillis(), pollInterval.toMillis(), TimeUnit.MILLISECONDS);
+        executor.scheduleWithFixedDelay(
+                this::drain, pollInterval.toMillis(), pollInterval.toMillis(), TimeUnit.MILLISECONDS);
         log.info("Outbox relay started (instance {}, poll {}, batch {})", relay.instanceId(), pollInterval, batchSize);
     }
 
+    /**
+     * Keeps draining while full batches make progress. A full batch that only rescheduled its rows (broker down)
+     * waits for the next poll instead of spinning. Any Throwable is caught: an exception escaping a periodic task
+     * would cancel it silently and stop publication for good while the service still looks healthy.
+     */
     private void drain() {
         try {
             OutboxRelay.CycleResult result;
             do {
                 result = relay.runOnce();
-            } while (running && result.claimed() >= batchSize);
+            } while (running && result.claimed() >= batchSize && result.sent() + result.parked() > 0);
         } catch (RuntimeException ex) {
             log.warn("Outbox relay cycle failed; retrying on the next cycle: {}", ex.toString());
+        } catch (Throwable error) {
+            log.error("Outbox relay cycle failed with an error; retrying on the next cycle", error);
         }
     }
 
