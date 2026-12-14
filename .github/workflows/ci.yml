@@ -25,6 +25,14 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Download Maven via the wrapper (retried; the download is the only network step outside Maven)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw -v && exit 0
+            echo "Maven wrapper download failed (attempt $attempt); retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - name: Image tags are consistent between Compose and Testcontainers
         run: scripts/check-image-versions.sh
       - name: Build and run unit/architecture tests (no Docker)
@@ -49,6 +57,14 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Download Maven via the wrapper (retried; the download is the only network step outside Maven)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw -v && exit 0
+            echo "Maven wrapper download failed (attempt $attempt); retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - name: Run all tests against real MySQL, PostgreSQL and Kafka
         run: ./mvnw -B -ntp verify
       - name: Upload integration test reports
