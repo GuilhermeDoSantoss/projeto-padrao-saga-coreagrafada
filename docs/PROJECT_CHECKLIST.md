@@ -20,6 +20,7 @@
 
 ## 2. Resumo executivo
 
+- **Diagnóstico de governança do GitHub (2026-12-14):** matriz de todos os PRs abertos, causa raiz dos bloqueios, ações do proprietário e conformidade arquitetural na [seção 18](#18-diagnóstico-de-governança-do-github-2026-12-14-0830z). **Resumo: nenhum bloqueio de código. Os bloqueios restantes são de configuração do repositório** (branch padrão, *Dependency graph*, proteção de `main`) e dois PRs com base errada (#27, #28).
 - **`main` (`1aa3e65`)** contém as Fases 0, 1 e 2 e **todas as correções da revisão independente**. Linha do tempo de 2026-12-14:
   - 07:02Z: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) integrado com o head `3654fa9`, antes das correções;
   - 07:54Z: [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19), aberto pelo responsável, integrou o branch de correções no **branch antigo** (destino errado);
@@ -56,7 +57,7 @@
 
 | ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
 |---|---|---|---|---|---|---|---|---|
-| PEND-GOV-01 | Trocar o branch padrão para `main` | **Crítica** (era Alta) | Repositório | Governança | **Causa raiz de PRs com destino errado:** a interface do GitHub sugere o branch padrão como base; assim o [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19) e o [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) foram abertos contra o branch antigo. O Dependabot também lê a configuração do branch padrão. | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (2026-12-14 ~08:20Z) | Settings → General → Default branch → `main` |
+| PEND-GOV-01 | Trocar o branch padrão para `main` | **Crítica** (era Alta) | Repositório | Governança | **Causa raiz de PRs com destino errado:** a interface do GitHub sugere o branch padrão como base; assim o [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19) e o [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) foram abertos contra o branch antigo. O Dependabot também lê a configuração do branch padrão. | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (~08:30Z). Tentativa pela sessão bloqueada pelo proxy (HTTP 403, "Repository settings writes are not permitted through this proxy") | Settings → General → Default branch → `main` |
 | PEND-GOV-02 | Ajustar o `.github/dependabot.yml` (`target-branch: main`; só *patches* das imagens de banco e do Kafka) | Média | CI | Governança | Causa raiz das falhas dos PRs #4–#11: miravam o branch antigo, e bumps de imagem só no Compose reprovam a guarda de tags por desenho | ✅ VALIDADO: a configuração chegou ao branch padrão pelo [#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19) (07:54Z), e os PRs seguintes do Dependabot (#20–#25) **miram `main`**, sem propostas de *major/minor* de MySQL, PostgreSQL ou Kafka | `.github/dependabot.yml`; PRs #20–#25 | Em `main` desde o [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) |
 | PEND-GOV-03 | Decidir os PRs do Dependabot | Média | CI e infraestrutura | Governança | Atualizações pendentes | 🔵 EM ANDAMENTO: #20 e #25 **integrados em `main`** pelo responsável; #21–#24 abertos contra `main`; #4–#11 só no branch antigo | Seções 9.2 e 9.3 | #24 precisa cobrir também o passo `upload-artifact@v4` adicionado pelo #26 (o Dependabot rebaseia) |
 | PEND-GOV-04 | Definir a licença do repositório | Média | Repositório | Governança | Repositório público sem `LICENSE` | 🔴 BLOQUEADO (decisão do responsável) | — | Escolher MIT ou Apache-2.0 |
@@ -578,6 +579,8 @@ Estas regras valem para **todas as fases**, da Fase 2 até a entrega final e o m
 14. **Checks de PR.** Depois de abrir o PR, conferir os jobs exclusivos de PR (ex.: *Dependency review*) **no último commit**. Com qualquer check obrigatório vermelho, o PR fica marcado como não pronto e o merge não é solicitado; se a causa for configuração do GitHub, o procedimento é registrado aqui.
 15. **Padrões de engenharia.** Clean Code, SOLID, DDD e arquitetura hexagonal revisados em toda entrega (responsabilidade, coesão, acoplamento, testabilidade, extensibilidade, resiliência, observabilidade, segurança, manutenibilidade), com ArchUnit onde for possível e revisão independente em mudanças críticas (idempotência, concorrência, transações, compensações).
 
+16. **Sem PRs desnecessários (regra de 2026-12-14).** Antes de abrir um PR, auditar os abertos. Registro de resultados e documentação acompanham o PR existente da mudança, nunca um PR só para isso. Um PR novo só com escopo distinto, base `main` explícita e justificativa. Bloqueios são corrigidos no próprio PR.
+
 ### 16.1. Checklist obrigatório na descrição de cada PR de fase
 
 Marcar somente o que estiver comprovado. Um PR com bloqueio crítico não resolvido não é declarado pronto para merge.
@@ -632,3 +635,80 @@ Cada fase iniciada ganha uma coluna, preenchida com evidências. As Fases 3 a 7 
 | 18. Dependências entre fases | — | Fase 0 | Fase 1 integrada; CI corrigido (#14) |
 | 19. Riscos para a próxima fase | — | — | Inbox e lock pessimista no caminho crítico da Fase 3; R-F2-01 e R-F2-02 |
 | 20. Próximas tarefas | — | PEND-CI-02/03 | Ver [Próximos passos](#próximos-passos-em-ordem-de-prioridade) |
+
+## 18. Diagnóstico de governança do GitHub (2026-12-14, ~08:30Z)
+
+Feito com a API do GitHub e o Git, sem abrir nenhum PR novo. O objetivo é que cada PR aberto tenha uma ação concreta e um responsável.
+
+### 18.1. Estado do repositório
+
+| Item | Estado real | Evidência |
+|---|---|---|
+| `main` | `1aa3e65`: Fases 0–2, correções da revisão (#26), `actions/checkout` 5→7 (#20) e Maven 3.10.3 (#25) | `git rev-parse origin/main` |
+| Branch padrão | **`claude/inspiring-tesla-28d0jj`** (antigo) | API `default_branch` |
+| Branch antigo | `ade0b18`. A mais do que `main`, só tem bumps de ações (também nos PRs #22–#24 contra `main`) e imagens incompatíveis (MySQL 26.10, PostgreSQL 19, Kafka 4.4); falta nele a correção do 429. **Nenhum trabalho válido exclusivo.** | `git diff origin/main origin/claude/inspiring-tesla-28d0jj` |
+| Proteção de `main` | **Nenhuma**. O ruleset `prr` (29453624) está `disabled`, não inclui nenhum branch e só tem as regras `deletion` e `non_fast_forward`. | API `branches/main/protection` 404; `rulesets/29453624` |
+| *Dependency graph* | **Desativado**: o SBOM responde 404 e `security_and_analysis` não o lista | API |
+| Permissões da sessão | O token tem `admin` no GitHub, mas o **proxy da sessão bloqueia escritas de configuração** ("Repository settings writes are not permitted through this proxy", HTTP 403 ao tentar `default_branch=main`). Reexecutar jobs é permitido. | Resposta da API |
+| Imagens em `main` | `mysql:8.4.13`, `postgres:18.7`, `apache/kafka:4.3.2`; guarda de tags OK | `scripts/check-image-versions.sh` |
+
+### 18.2. Matriz dos PRs abertos
+
+| # | Título | Base | Head (SHA) | Checks no head | Conflito | Mergeable (GitHub) | Causa do bloqueio | Correção necessária | Responsável | Recomendação |
+|---|---|---|---|---|---|---|---|---|---|---|
+| [#29](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/29) | Registro da consolidação da Fase 2 (+ este diagnóstico) | `main` ✅ | `claude/phase-2-consolidation-record` | push e PR: build, integração e gitleaks ✅; **Dependency review 🔴** ([PR run 49243363640](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49243363640)) | Não | `true` / `unstable` | *Dependency graph* desativado | Ativar o *Dependency graph* e reexecutar o job | **Proprietário** | **Manter.** Integrar quando o *Dependency review* ficar verde. |
+| [#28](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/28) | Mesmo branch do #29 | **branch antigo** ❌ | idem | idem | **Sim** | `false` / `dirty` | Base errada: aberto pela interface, que sugere o branch padrão; conflita com a documentação do branch antigo | Nenhuma: duplicado do #29 com base errada | Proprietário | **Fechar sem merge** (o conteúdo está no #29) |
+| [#27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27) | Fase 2 (versão `e9a9fdf`) | **branch antigo** ❌ | `claude/phase-2-orders-service` (`e9a9fdf`) | build, integração e gitleaks ✅ | **Sim** | `false` / `dirty` | Base errada e **código superado**: `catch (Throwable)` no agendador e exclusões amplas do SpotBugs, substituídos em `main` (#26) | Nenhuma: tudo o que é útil já está em `main` | Proprietário | **Fechar sem merge** |
+| [#24](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/24) | `actions/upload-artifact` 4→7 | `main` ✅ | `3080c22` | push ✅; PR: build 🔴 por **HTTP 429** do Maven Central ao resolver o POM pai, com Maven 3.9.11, 11 s antes do #25; job reexecutado nesta auditoria; Dependency review 🔴 | Não | `true` / `unstable` | Infraestrutura (limite de taxa) + *Dependency graph* | Reexecução (feita); *Dependency graph* | Claude (reexecução) / Proprietário | **Manter**. Integrar depois do *Dependency graph*; o Dependabot atualiza o 3º `upload-artifact@v4` ao rebasear. |
+| [#23](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/23) | `actions/dependency-review-action` 4→5 | `main` ✅ | `c92bff3` | build e integração ✅; Dependency review 🔴 | Não | `true` / `unstable` | *Dependency graph* | *Dependency graph* | Proprietário | **Manter** |
+| [#22](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/22) | `actions/setup-java` 5→6 | `main` ✅ | `f1e7a96` | build e integração ✅; Dependency review 🔴 | Não | `true` / `unstable` | *Dependency graph* | *Dependency graph* | Proprietário | **Manter** |
+| [#21](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/21) | `actions/cache` 4→6 | `main` ✅ | `2bc9bfa` (18 commits atrás de `main`) | push ✅; PR: build 🔴 por HTTP 429 no download do wrapper; **reexecutado nesta auditoria: build ✅ na 2ª tentativa** (run 49239391713, *attempt* 2); Dependency review 🔴 | Não | `true` / `unstable` | Infraestrutura + *Dependency graph* | Reexecução (feita); *Dependency graph* | Claude / Proprietário | **Manter** |
+
+Nenhum PR aberto do Dependabot mexe em MySQL, PostgreSQL ou Kafka: a configuração que só permite *patches* está em `main` e no branch padrão. Os saltos incompatíveis existem **só** no branch antigo, que não é integrado em `main`.
+
+### 18.3. Por que tantos PRs ficaram bloqueados (causa raiz)
+
+1. **Branch padrão errado.** A interface do GitHub sugere o branch padrão como base, e por isso #19, #27 e #28 foram abertos contra o branch antigo. O Dependabot também lê a configuração do branch padrão, o que gerou #4–#11 contra o branch antigo.
+2. ***Dependency graph* desativado.** O *Dependency review* falha em **todo** PR, então nenhum PR fica totalmente verde. Como `main` não tem proteção, o GitHub permite o merge mesmo assim, e o critério "verde" ficou ambíguo.
+3. **Merges antes de o CI terminar.** O #17 foi integrado antes das correções da revisão, e o #26 antes de o próprio CI de PR terminar. Isso exigiu um PR de correções, verificações posteriores e PRs de registro.
+4. **Prática de Claude que ampliou o problema:** abrir PRs separados para registrar resultados de CI e reconstruir branches quando a base mudou. A regra 16 abaixo corrige isso.
+5. **Rajadas de runs** (merges e rebases do Dependabot ao mesmo tempo) provocaram HTTP 429 no Maven Central. O wrapper já respeita o `Retry-After`; na resolução de dependências, o Maven 3.10.3 de `main` já retenta 429 por padrão (`aether.transport.http.retryHandler.*`, conferido no `maven-resolver-api-2.0.27.jar`). A falha do #24 ocorreu com o 3.9.11.
+
+### 18.4. Ações do proprietário (configuração, não código)
+
+| Ação | Onde no GitHub | Efeito |
+|---|---|---|
+| 1. Trocar o branch padrão para `main` | **Settings → General → Default branch** → ícone de troca → `main` → *Update* | Novos PRs passam a sugerir a base `main`; o Dependabot passa a ler a configuração de `main` |
+| 2. Ativar o *Dependency graph* | https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/settings/security_analysis (link dado pela própria mensagem de erro do job) → **Dependency graph → Enable** | O *Dependency review* passa a funcionar; depois, **Re-run failed jobs** em #29 e nos PRs do Dependabot |
+| 3. Fechar **#27** e **#28** sem merge | Página de cada PR → *Close pull request* | Remove os PRs com base errada e código superado (nada se perde: está em `main` ou no #29) |
+| 4. Proteger `main` | **Settings → Rules → Rulesets**: editar o `prr` (incluir o branch `main`, *Enforcement: Active*) e adicionar *Require status checks to pass* com os 4 jobs do `ci.yml` | O merge só fica possível com o CI verde, e a política deixa de depender de disciplina |
+| 5. (Opcional) Apagar o branch antigo depois do item 1 | **Branches** → `claude/inspiring-tesla-28d0jj` → excluir | Impede novos destinos errados. Antes, confirmar que nada exclusivo é necessário (ver 18.1). |
+
+### 18.5. Conformidade arquitetural de `main` (`1aa3e65`)
+
+| Requisito do blueprint e dos ADRs | Estado em `main` | Evidência | Desvio e justificativa |
+|---|---|---|---|
+| Saga **coreografada**, sem orquestrador (ADR-001) | ✅ | Nenhum coordenador no código | — |
+| 3 bancos exclusivos (ADR-003) | ✅ | `orders_db` MySQL, `inventory_db` PostgreSQL, `payments_db` MySQL, com usuários isolados (`SharedMySqlIsolationIT`) | — |
+| Sem HTTP síncrono entre serviços | ✅ | Nenhum `RestClient`, `WebClient` ou `RestTemplate` no código de produção | — |
+| Hexagonal; domínio sem frameworks (ADR-002) | ✅ | `HexagonalArchitectureTest` sem camadas vazias no Orders | — |
+| Sem entidades de domínio compartilhadas (D4) | ✅ | `messaging-support` só tem infraestrutura (`MessagingSupportArchitectureTest`) | — |
+| Regras fora de controllers e listeners | ✅ | Controller fino; sem listeners até a Fase 3 | — |
+| Os 7 tópicos | ✅ | Declarados pelos donos; smoke 34/34 | — |
+| Transactional Outbox, lease, fencing, retry (ADR-005) | ✅ | Testes nos dois bancos | Refinamentos documentados no ADR-005: claim ordenado pelo índice; autorização retriável (o blueprint §12.1 a listava como não retriável) |
+| Idempotência durável, `Idempotency-Key` (§13) | ✅ | `OrderApiIT` (10 requisições concorrentes geram 1 pedido) | — |
+| Inbox, DLQ, timeout, reconciliação | ⚪ Fases 3–5 | — | Planejado |
+| Observabilidade (OTel, Jaeger, Loki, Grafana) | ⚪ Fase 6 | — | Planejado |
+| Gates (JUnit, Mockito, Testcontainers, ArchUnit, Spotless, SpotBugs, JaCoCo) | ✅ | `clean verify` e CI de `main` | Ferramentas novas aprovadas na regra de 2026-12-14 |
+| Versões | Java 21, Spring Boot 4.2.0, Maven 3.10.3, Kafka 4.3.2, MySQL 8.4.13, PostgreSQL 18.7 | `pom.xml`, wrapper, `compose.yaml` | Maven 3.9.11 → 3.10.3 (#25, *minor*, validado: gate local e CI de `main` verdes) |
+
+**Nenhuma alteração material de arquitetura** foi feita nesta auditoria.
+
+### 18.6. A Fase 3 pode começar?
+
+**Ainda não.** Falta:
+1. Ações 1 e 2 da seção 18.4 (branch padrão e *Dependency graph*).
+2. Reexecutar o *Dependency review* do #29 e integrá-lo.
+3. Fechar #27 e #28.
+
+Com isso, `main` fica como fonte de verdade, com CI totalmente verde e nenhum PR bloqueado por causa conhecida. Do lado do código, a Fase 2 está consolidada e verificada em `main` (177 testes, smoke 34/34, CI de push verde).

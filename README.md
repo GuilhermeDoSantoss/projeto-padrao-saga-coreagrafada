@@ -365,6 +365,8 @@ Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui mem�
 
 Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de arquitetura, **formatação (Spotless) e análise estática (SpotBugs)**, testes de integração (Testcontainers) com relatório de cobertura (JaCoCo, publicado como artefato), varredura de segredos (gitleaks) e *Dependency review* em PRs. O download do Maven pelo wrapper tem tentativas limitadas, registra o código HTTP e respeita o `Retry-After` quando o repositório limita a taxa (429), com jitter para runs simultâneos. O Dependabot cobre Maven, Actions e imagens Docker, sempre contra `main`; para MySQL, PostgreSQL e Kafka, só propõe *patches* (as linhas de versão são fixadas pelos ADR-003/004).
 
+**Todo PR tem base `main`.** O branch `claude/inspiring-tesla-28d0jj` é histórico e não recebe mudanças.
+
 **Gate local antes de abrir um PR** (o mesmo que o CI executa):
 
 ```bash
