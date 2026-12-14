@@ -348,7 +348,7 @@ Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de 
 
 > **O CI não está totalmente verde.** Há duas pendências em aberto (detalhes no [checklist](docs/PROJECT_CHECKLIST.md#7-quality-gates)):
 > 1. **Dependency review** falha porque o *Dependency graph* está desativado nas configurações do repositório.
-> 2. **Runs de push em `main`** falham de forma intermitente ao baixar o Maven pelo wrapper. O mesmo commit passa nos runs de PR. A correção está proposta e aguarda autorização.
+> 2. **O download do Maven pelo wrapper falha de forma recorrente** no GitHub Actions desde 2026-12-14, em runs de push e de PR. A correção está proposta e aguarda autorização.
 
 ## 26. Segurança e limitações
 

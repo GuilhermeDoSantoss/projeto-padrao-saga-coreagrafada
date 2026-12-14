@@ -21,7 +21,7 @@
 - A **implementação da Fase 1 está validada**: 70 testes (28 unitários e de arquitetura, 42 de integração), 0 falhas, e 27/27 verificações de smoke. Rodou no Claude Code e, para build e integração, também no GitHub Actions.
 - **O CI não está totalmente verde**, por duas razões:
   1. O *Dependency review* falha porque o *Dependency graph* está desativado no repositório.
-  2. Os runs de push em `main` falham de forma intermitente ao baixar o Maven pelo wrapper, inclusive na reexecução. Os runs de PR do mesmo commit passam.
+  2. O download do Maven pelo wrapper (`repo.maven.apache.org`) falha de forma **recorrente desde ~05:13 UTC de 2026-12-14**. Afetou os runs de push em `main` (inclusive na reexecução) e os dois runs do PR #12. O último sucesso desse passo foi o run de PR [49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576).
 - Há **8 PRs do Dependabot abertos**, todos contra o branch padrão antigo. Dois foram barrados corretamente pela guarda de versões de imagem; os demais esbarram na mesma falha de download do Maven. Nenhum foi integrado. A análise está na [seção 9.2](#92-prs-do-dependabot--análise).
 - **Próxima fase técnica: Fase 2 (Orders Service)**, prevista para o início de janeiro de 2027, depende da sua autorização.
 
@@ -210,7 +210,7 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | ✅ Concluídas e validadas | Fase 0 completa (exceto os JSON Schemas); implementação da Fase 1 (38 itens) |
 | 🔵 Em andamento | README em PT-BR e governança documental ([PR #12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12), aguardando revisão) |
 | ⚪ Pendentes | JSON Schemas de eventos; Spring profiles; Fases 2–7; documentação didática e vídeo |
-| 🔴 Bloqueadas | Dependency review (D-GOV-02); CI verde nos runs de push em `main` (D-GOV-03) |
+| 🔴 Bloqueadas | Dependency review (D-GOV-02); build no GitHub Actions bloqueado pelo download do Maven, em push e em PR (D-GOV-03) |
 
 ## 7. Quality gates
 
@@ -219,7 +219,7 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | Build e testes unitários e de arquitetura | Claude Code (código de `main`) | 28/28, 2026-12-14T05:27:17Z | ✅ |
 | Testes de integração (Testcontainers) | Claude Code (código de `main`) | 42/42, BUILD SUCCESS em 1min33s | ✅ |
 | Build e integração | GitHub Actions, run de PR sobre `1b9bd6c` | [49217757576](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217757576): jobs de build e integração com *success*. O run como um todo é *failure* por causa do Dependency review. | ✅ (jobs) |
-| Build no push em `main` | GitHub Actions | [49217740752](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217740752) (2 tentativas): failure no download do Maven | 🔴 |
+| Build no GitHub Actions (estado atual) | GitHub Actions | Push em `main`: [49217740752](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49217740752) (2 tentativas). PR #12: runs [49221002833](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221002833) e [49221008321](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49221008321). Todos com failure no download do Maven. | 🔴 |
 | Smoke test (stack completa) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
 | Consistência de tags de imagem | CI e local | OK (e barrou corretamente os PRs #8 e #10) | ✅ |
 | Varredura de segredos (gitleaks v8.30.1) | CI e local | Sem achados | ✅ |
@@ -272,7 +272,7 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 |---|---|---|
 | D-GOV-01 | Branch padrão do repositório | Trocar para `main` (Settings → General → Default branch) e depois apagar os branches já integrados (`claude/inspiring-tesla-28d0jj`, `claude/phase-1-foundation`) |
 | D-GOV-02 | Ativar o *Dependency graph* (e, opcionalmente, os alertas e as atualizações de segurança do Dependabot) | Ativar em Settings → Code security. Sem isso, o *Dependency review* fica vermelho. O workflow **não** será alterado para esconder a falha. |
-| D-GOV-03 | Corrigir o download intermitente do Maven nos runs de push | Autorizar um PR `ci:` próprio: cache de `~/.m2/wrapper` com `actions/cache`, log detalhado do wrapper (`MVNW_VERBOSE`) para registrar o código HTTP, e retentativas com backoff maior |
+| D-GOV-03 | Corrigir a falha recorrente do download do Maven no CI (**prioridade alta**: hoje bloqueia todo build no GitHub Actions) | Autorizar um PR `ci:` próprio: cache de `~/.m2/wrapper` com `actions/cache`, log detalhado do wrapper (`MVNW_VERBOSE`) para registrar o código HTTP, e retentativas com backoff maior |
 | D-GOV-04 | Configuração do Dependabot | `target-branch: main` e regras `ignore` para *major* das imagens de banco e do Kafka |
 | D-GOV-05 | Licença do repositório (público, ainda sem `LICENSE`) | Escolher uma licença (por exemplo, MIT ou Apache-2.0). Sem licença, terceiros não têm permissão de reutilização. |
 | D-GOV-06 | PRs do Dependabot #8 e #10 | Fechar, com a justificativa registrada na seção 9.2 |
@@ -282,7 +282,7 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 
 | ID | Risco | Impacto | Mitigação |
 |---|---|---|---|
-| R-CI-01 | Download do Maven intermitente no GitHub Actions | Runs de push em `main` vermelhos, que mascaram regressões reais | D-GOV-03 |
+| R-CI-01 | Download do Maven pelo wrapper falhando de forma recorrente no GitHub Actions | O build não roda no CI (push e PR); regressões reais deixam de ser detectadas | D-GOV-03 (prioridade alta) |
 | R-CI-02 | Dependency review bloqueado | Não há verificação automática de vulnerabilidades nos PRs | D-GOV-02 |
 | R-GOV-01 | Branch padrão divergente de `main` | Dependabot e novos PRs apontam para o branch errado | D-GOV-01 e D-GOV-04 |
 | R-GOV-02 | Repositório público sem licença | Portfólio sem permissão clara de reutilização | D-GOV-05 |
