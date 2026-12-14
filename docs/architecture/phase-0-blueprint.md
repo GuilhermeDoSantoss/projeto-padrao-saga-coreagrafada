@@ -684,7 +684,7 @@ Revisão crítica feita sobre a **primeira versão** deste desenho. Os problemas
 | Ausência de contradições conhecidas entre os documentos | Revisão cruzada feita (ver relatório da entrega); sujeita à sua revisão |
 | Decisões aprovadas | **Concluído** em 2026-12-14 (seção 28) |
 | Versões e imagens validadas | Tags confirmadas no registry e imagens baixadas; validação por execução na Fase 1 |
-| Consumo de memória medido | **Pendente (Fase 1)**: os números atuais são estimativas |
+| Consumo de memória medido | **Medido na Fase 1** (~1,4 GiB em repouso para `core` mais três serviços, na nuvem); ver [evidências](../testing/evidence/phase-1.md) |
 
 ## 28. Decisões aprovadas (2026-12-14)
 

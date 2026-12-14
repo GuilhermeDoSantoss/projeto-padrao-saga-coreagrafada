@@ -1,0 +1,74 @@
+package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
+
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioner;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioningScheduler;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicsProperties;
+import io.github.guilhermedosantoss.sagacommerce.messaging.support.ExponentialBackoff;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.kafka.core.KafkaAdmin;
+
+/**
+ * Registers topic provisioning and Kafka health indicators for every service that uses Spring
+ * Kafka. All beans are generic infrastructure; nothing here knows about orders, stock or payments.
+ */
+@AutoConfiguration(after = KafkaAutoConfiguration.class)
+@ConditionalOnClass(Admin.class)
+@ConditionalOnBean(KafkaAdmin.class)
+@EnableConfigurationProperties({TopicsProperties.class, KafkaClientProperties.class})
+public class MessagingSupportAutoConfiguration {
+
+    @Bean(destroyMethod = "close")
+    Admin sagaKafkaAdminClient(KafkaAdmin kafkaAdmin, KafkaClientProperties properties) {
+        return Admin.create(adminClientConfig(kafkaAdmin.getConfigurationProperties(), properties.operationTimeout()));
+    }
+
+    /**
+     * Admin client settings derived from Spring Boot's Kafka admin properties. The client id gets a
+     * dedicated suffix so it never collides with the service's producers and consumers (JMX AppInfo
+     * registration, per-client metrics and quotas).
+     */
+    static Map<String, Object> adminClientConfig(Map<String, Object> base, Duration operationTimeout) {
+        Map<String, Object> config = new HashMap<>(base);
+        int timeoutMs = Math.toIntExact(operationTimeout.toMillis());
+        config.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, timeoutMs);
+        config.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, timeoutMs);
+        Object clientId = config.get(AdminClientConfig.CLIENT_ID_CONFIG);
+        config.put(AdminClientConfig.CLIENT_ID_CONFIG, (clientId == null ? "saga" : clientId) + "-saga-admin");
+        return config;
+    }
+
+    @Bean
+    TopicProvisioner sagaTopicProvisioner(Admin sagaKafkaAdminClient, KafkaClientProperties properties) {
+        return new TopicProvisioner(sagaKafkaAdminClient, properties.operationTimeout());
+    }
+
+    @Bean
+    TopicProvisioningScheduler sagaTopicProvisioningScheduler(
+            TopicProvisioner sagaTopicProvisioner, TopicsProperties topics) {
+        var backoff = new ExponentialBackoff(
+                topics.provisioning().initialBackoff(), topics.provisioning().maxBackoff());
+        return new TopicProvisioningScheduler(sagaTopicProvisioner, topics.resolve(), backoff);
+    }
+
+    @Bean
+    KafkaBrokerHealthIndicator kafkaBrokerHealthIndicator(Admin sagaKafkaAdminClient, KafkaClientProperties properties) {
+        return new KafkaBrokerHealthIndicator(sagaKafkaAdminClient, properties.operationTimeout());
+    }
+
+    @Bean
+    KafkaTopicsHealthIndicator kafkaTopicsHealthIndicator(TopicProvisioningScheduler sagaTopicProvisioningScheduler) {
+        return new KafkaTopicsHealthIndicator(sagaTopicProvisioningScheduler);
+    }
+}

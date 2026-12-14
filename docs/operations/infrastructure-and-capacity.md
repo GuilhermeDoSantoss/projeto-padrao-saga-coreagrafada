@@ -1,6 +1,6 @@
 # Infraestrutura e Capacidade — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. **Todos os números de memória abaixo são estimativas** feitas a partir de experiência geral com esses componentes. Eles **não foram medidos** neste ambiente e serão substituídos pela medição real na Fase 1 (`docker stats` e RSS das JVMs).
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. **Todos os números de memória abaixo são estimativas** feitas a partir de experiência geral com esses componentes. Eles **não foram medidos** neste ambiente. A medição real da Fase 1 está na seção 3.1.
 
 ## 1. Restrições do ambiente
 
@@ -20,6 +20,20 @@
 Todos os containers terão versão fixada, `mem_limit`, *healthcheck* e portas em `127.0.0.1`. Os scripts `scripts/up.sh <perfis>` e `scripts/down.sh` serão simples wrappers sobre `docker compose --profile`.
 
 ## 3. Estimativa de memória (a validar)
+
+### 3.1. Medição real da Fase 1 (2026-12-14, nuvem, em repouso)
+
+| Componente | Medido | Estimado na Fase 0 |
+|---|---|---|
+| Kafka | 300 MiB | 450–650 MB |
+| MySQL (2 DBs) | 198 MiB | 200–300 MB |
+| PostgreSQL | 42 MiB | 60–120 MB |
+| Cada serviço (RSS, `-Xmx256m`) | ~292 MiB | 250–350 MB |
+| **`core` + 3 serviços** | **~1,4 GiB** | 1,45–2,15 GB |
+
+Os valores serão medidos de novo nas Fases 4 e 6 (com tráfego e com observabilidade). Detalhes em [phase-1.md](../testing/evidence/phase-1.md).
+
+### 3.2. Estimativas originais da Fase 0
 
 | Componente | Configuração proposta | RSS estimado |
 |---|---|---|

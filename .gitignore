@@ -1,0 +1,25 @@
+# Build output
+target/
+*.class
+*.log
+
+# Local environment and secrets (never commit real credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDEs and OS files
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+
+# Runtime artifacts produced by scripts
+.run/
