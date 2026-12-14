@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusions. Each entry names the exact classes and states why the finding does not apply.
+  Real findings are fixed in the code, never excluded.
+-->
+<FindBugsFilter>
+    <!--
+      CT_CONSTRUCTOR_THROW (finalizer attack on a non-final class whose constructor throws).
+      These two use cases carry @Transactional, so Spring must subclass them with CGLIB and they cannot be
+      final. Their constructors validate dependencies and settings on purpose (fail fast at startup), and no
+      untrusted code can subclass them inside this application. Every other class is final or does not throw.
+    -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+        <Or>
+            <Class name="io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.OrderPlacementTransactions"/>
+            <Class name="io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.GetOrderUseCase"/>
+        </Or>
+    </Match>
+</FindBugsFilter>
