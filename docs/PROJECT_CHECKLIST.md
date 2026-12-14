@@ -86,7 +86,7 @@
 ### Próximos passos, em ordem de prioridade
 
 1. **PEND-F2-07:** registrar o CI do PR da Fase 2.
-2. **Responsável:** revisar e integrar o PR da Fase 2; ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
+2. **Responsável:** revisar e integrar o [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) (Fase 2); ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
 3. **PEND-CI-03:** registrar o primeiro run de PR completamente verde, assim que o *Dependency graph* estiver ativo.
 4. **Fase 3 (com autorização):**
    1. Transactional Inbox no `messaging-support` (PEND-F2-01);
@@ -129,7 +129,7 @@ Código escrito não é código funcional. Teste existente não é teste executa
 |---|---|---|---|---|
 | 0 — Discovery & System Design | dez/2026 | **Validada** | 33 / 34 | PR #2 → `main` ([`1b9bd6c`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/1b9bd6c)) |
 | 1 — Foundation & Infrastructure | dez/2026 | **Parcial** | 39 / 42 | PR #1 ([`8f4593f`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/8f4593f)) → `main` via #2; CI corrigido no #14 |
-| 2 — Orders Service | início de jan/2027 (antecipada para dez/2026) | **Implementada e validada; em revisão** | 56 / 57 (falta o merge do PR) | Branch `claude/phase-2-orders-service` → `main` (PR aberto) |
+| 2 — Orders Service | início de jan/2027 (antecipada para dez/2026) | **Implementada e validada; em revisão** | 56 / 57 (falta o merge do PR) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17): `claude/phase-2-orders-service` → `main` (aberto) |
 | 3 — Inventory Service | jan/2027 | Não iniciada | 0 / 32 | — |
 | 4 — Payments & Saga | fim de jan/2027 | Não iniciada | 0 / 39 | — |
 | 5 — Reliability | início de fev/2027 | Não iniciada | 0 / 32 | — |
@@ -291,7 +291,7 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 | Qualidade | Product review | ✅ | Descrição do PR da Fase 2 |
 | Qualidade | Documentação | ✅ | READMEs (PT-BR), `orders-service.md`, `contracts/README.md`, este checklist, E2E |
 | Qualidade | Evidências | ✅ | [phase-2.md](testing/evidence/phase-2.md) |
-| Qualidade | PR e CI | 🔵 | PR aberto, aguardando revisão; CI do PR registrado na [seção 7](#7-quality-gates) (PEND-F2-07) |
+| Qualidade | PR e CI | 🔵 | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) aberto, aguardando revisão; CI do PR registrado na [seção 7](#7-quality-gates) (PEND-F2-07) |
 
 ### Fase 3 — Inventory Service (⚪ não iniciada)
 
@@ -399,7 +399,7 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 | [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) Correção do download do Maven (PEND-CI-01) | `claude/ci-maven-wrapper-download` → `main` | Integrado (2026-12-14T06:06:07Z) | `f6f943e` |
 | [#15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15) Sincronização deste checklist | `claude/docs-checklist-sync` → `main` | Integrado (06:07:12Z) | `401aed1` |
 | [#16](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/16) `main` no branch antigo (aberto pelo responsável) | `main` → `claude/inspiring-tesla-28d0jj` | Integrado (06:16:11Z), **só no branch antigo** | `beb60be` |
-| PR da Fase 2 — Orders Service | `claude/phase-2-orders-service` → `main` | **Aberto**, aguardando revisão | — |
+| [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) Fase 2 — Orders Service | `claude/phase-2-orders-service` → `main` | **Aberto**, aguardando revisão | — |
 
 ### 9.2. PRs do Dependabot — análise
 
@@ -451,7 +451,7 @@ Sugestão complementar (D-GOV-04): no `.github/dependabot.yml`, definir `target-
 
 ## 12. Próxima ação
 
-1. **Responsável:** revisar e integrar o PR da Fase 2; ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
+1. **Responsável:** revisar e integrar o [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) (Fase 2); ativar o *Dependency graph* (PEND-CI-02); tornar `main` o branch padrão (PEND-GOV-01); decidir PEND-GOV-05 e a licença (PEND-GOV-04).
 2. **Claude:** registrar o CI do PR da Fase 2 (PEND-F2-07). Depois do merge, conferir o run de push em `main` e atualizar este checklist.
 3. **Claude:** com autorização (D-NEXT-3), iniciar a **Fase 3 — Inventory Service** pela Inbox (PEND-F2-01).
 
@@ -582,7 +582,7 @@ Cada fase iniciada ganha uma coluna, preenchida com evidências. As Fases 3 a 7 
 | 13. Testes a executar | — | Run completo verde no CI (PEND-CI-03) | CI do PR (PEND-F2-07) |
 | 14. Evidências | [phase-1.md](testing/evidence/phase-1.md) | [phase-1.md](testing/evidence/phase-1.md); runs na [seção 7](#7-quality-gates) | [phase-2.md](testing/evidence/phase-2.md); [orders-service.md](architecture/orders-service.md) |
 | 15. Commits | `36770fb`…`25bd006` | `4da1db0`…`592c8f1`; CI `79acabc` | `a76d365`…, no branch `claude/phase-2-orders-service` |
-| 16. Pull Requests | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) (integrado) | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1), [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12), [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14), [#15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15) (integrados) | PR da Fase 2 (aberto) |
+| 16. Pull Requests | [#2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) (integrado) | [#1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1), [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12), [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14), [#15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15) (integrados) | [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) (aberto) |
 | 17. GitHub Actions | Não se aplica (só documentação) | `main` verde nos jobs de push ([49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); *Dependency review* bloqueado | A registrar no PR (PEND-F2-07) |
 | 18. Dependências entre fases | — | Fase 0 | Fase 1 integrada; CI corrigido (#14) |
 | 19. Riscos para a próxima fase | — | — | Inbox e lock pessimista no caminho crítico da Fase 3; R-F2-01 e R-F2-02 |

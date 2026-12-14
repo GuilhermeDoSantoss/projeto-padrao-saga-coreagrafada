@@ -381,7 +381,7 @@ Workflow [`ci.yml`](.github/workflows/ci.yml): build com testes unitários e de 
 |---|---|---|---|
 | 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
 | 1 | Foundation & Infrastructure | **Parcial**: implementação validada; gates de CI pendentes | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
-| 2 | Orders Service | **Implementada e validada; em revisão** (CI do PR registrado no checklist) | PR da Fase 2 → `main` (aberto, aguardando revisão) |
+| 2 | Orders Service | **Implementada e validada; em revisão** (CI do PR registrado no checklist) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) → `main` (aberto, aguardando revisão) |
 | 3 | Inventory Service | Não iniciada | — |
 | 4 | Payments e Saga completa | Não iniciada | — |
 | 5 | Reliability Engineering | Não iniciada | — |

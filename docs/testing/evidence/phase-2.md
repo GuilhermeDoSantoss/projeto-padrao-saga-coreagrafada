@@ -1,6 +1,6 @@
 # Evidências da Fase 2 — Orders Service
 
-> Execução real em **2026-12-14** no ambiente de nuvem do Claude Code (Linux, Docker, JDK 21), sobre o branch `claude/phase-2-orders-service` (base `main` em [`401aed1`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/401aed1)). Nada aqui foi executado no notebook pessoal, que não é requisito. A execução no GitHub Actions é registrada no PR da fase.
+> Execução real em **2026-12-14** no ambiente de nuvem do Claude Code (Linux, Docker, JDK 21), sobre o branch `claude/phase-2-orders-service` (base `main` em [`401aed1`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/401aed1)). Nada aqui foi executado no notebook pessoal, que não é requisito. A execução no GitHub Actions é registrada no [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e no checklist.
 
 ## 1. Build e testes
 
