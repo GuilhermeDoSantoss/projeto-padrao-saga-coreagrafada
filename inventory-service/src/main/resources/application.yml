@@ -1,0 +1,79 @@
+# Inventory Service — base configuration.
+# Secrets are never defaulted: INVENTORY_DB_PASSWORD must come from the environment (see .env.example).
+server:
+  port: ${INVENTORY_SERVICE_PORT:8082}
+
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/inventory_db}
+    username: ${INVENTORY_DB_USERNAME:inventory_app}
+    password: ${INVENTORY_DB_PASSWORD}
+    hikari:
+      pool-name: inventory-db-pool
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 5000
+      # Blueprint §16: READ COMMITTED everywhere (PostgreSQL default, made explicit).
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # schema is owned by Liquibase, never by Hibernate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    analytics-enabled: false # ADR-016: no usage data sent to the vendor
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: inventory-service
+    admin:
+      auto-create: false # topics are provisioned by messaging-support, with retry
+      fail-fast: false
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+        linger.ms: 5
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      isolation-level: read-committed
+      max-poll-records: 50
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+
+saga:
+  messaging:
+    topics:
+      owned:
+        - name: inventory.reserved
+        - name: inventory.insufficient-stock
+        - name: inventory.released
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      show-components: always
+      probes:
+        enabled: true
+      group:
+        # Kafka is deliberately excluded: the service keeps accepting writes while the broker is down.
+        readiness:
+          include: readinessState,db
