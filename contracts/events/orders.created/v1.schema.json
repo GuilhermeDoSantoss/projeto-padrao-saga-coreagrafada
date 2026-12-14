@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:saga-commerce:events:orders.created:v1",
+  "title": "orders.created v1",
+  "description": "Envelope and payload of orders.created, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.1). Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
+  "type": "object",
+  "required": ["eventId", "eventType", "schemaVersion", "producer", "aggregateType", "aggregateId",
+               "correlationId", "causationId", "occurredAt", "payload"],
+  "properties": {
+    "eventId": { "$ref": "#/$defs/uuid" },
+    "eventType": { "const": "orders.created" },
+    "schemaVersion": { "const": 1 },
+    "producer": { "const": "orders-service" },
+    "aggregateType": { "const": "Order" },
+    "aggregateId": { "$ref": "#/$defs/uuid" },
+    "correlationId": { "$ref": "#/$defs/uuid" },
+    "causationId": { "type": "null", "description": "orders.created is caused by an HTTP request, not by an event" },
+    "occurredAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "payload": {
+      "type": "object",
+      "required": ["orderId", "customerId", "productId", "quantity", "paymentType"],
+      "properties": {
+        "orderId": { "$ref": "#/$defs/uuid" },
+        "customerId": { "type": "string", "pattern": "^[A-Za-z0-9._-]{3,64}$" },
+        "productId": { "$ref": "#/$defs/uuid" },
+        "quantity": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "paymentType": { "enum": ["PIX", "CREDIT_CARD"] }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

@@ -3,7 +3,11 @@
 > Registro de acompanhamento dos cenários definidos no MASTER ENGINEERING PROMPT V2.0 (§21.4) e detalhados na [estratégia de testes](test-strategy.md#3-mapa-e2e-01e2e-20).
 > **Regra:** um cenário só fica ✅ Validado quando o teste existe **e** foi executado com sucesso, com evidência (run do CI ou registro em `docs/testing/evidence/`). Legenda no [checklist mestre](../PROJECT_CHECKLIST.md#3-legenda-de-estados).
 
-**Situação em 2026-12-14 (commit de referência [`1b9bd6c`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/1b9bd6c)):** nenhum cenário E2E foi implementado ainda. Os fluxos de negócio começam na Fase 2. A Fase 1 entregou só a base técnica que alguns cenários vão usar (indicada na coluna "Base existente").
+**Situação em 2026-12-14 (Fase 2, branch `claude/phase-2-orders-service`):**
+- **E2E-13 e E2E-14 validados** no nível do serviço Orders, o único participante desses cenários: HTTP real, MySQL real e Kafka real via Testcontainers. Também foram verificados no smoke test da stack Compose.
+- **E2E-05, E2E-07 e E2E-15 parciais:** a parte do produtor (Orders e outbox) está validada. A parte dos consumidores depende das Fases 3–5, então os cenários continuam 🔵 em andamento.
+- Os cenários que exigem a saga completa (E2E-01/02/03 e outros) dependem de Inventory e Payments e **não** foram iniciados.
+- Todas as execuções abaixo rodaram no **Claude Code** em 2026-12-14 (`./mvnw clean verify`, término 06:41:34Z). A execução no GitHub Actions fica registrada no PR da Fase 2. Evidências: [phase-2.md](evidence/phase-2.md).
 
 | ID | Objetivo | Fase | Teste / classe | Base existente (Fase 1) | Estado | Resultado | Evidência | Última execução |
 |---|---|---|---|---|---|---|---|---|
@@ -11,17 +15,17 @@
 | E2E-02 | Estoque insuficiente: Order `CANCELLED`, nenhum pagamento | 4 | — | — | ⚪ | — | — | — |
 | E2E-03 | Pagamento recusado: estoque liberado e Order `CANCELLED` | 4 | — | — | ⚪ | — | — | — |
 | E2E-04 | Evento duplicado não gera efeito duplicado | 3–5 | — | PK da inbox validada (`*FoundationIT.inboxRejectsADuplicateDeliveryOfTheSameEvent`) | ⚪ | — | — | — |
-| E2E-05 | Kafka indisponível depois do commit: evento preservado no outbox | 2, 5 | — | `KafkaOutageIT` (serviço segue *ready* com o Kafka fora); tabela `outbox_events` | ⚪ | — | — | — |
+| E2E-05 | Kafka indisponível depois do commit: evento preservado no outbox | 2, 5 | `OrderOutboxResilienceIT.acceptsOrdersWhileTheBrokerIsDownAndPublishesThemWhenItReturns`; `MySqlOutboxRelayIT`/`PostgresOutboxRelayIT.keepsEventsPendingWhileTheBrokerIsDownAndPublishesWhenItReturns` | `KafkaOutageIT` | 🔵 Em andamento (produtor ✅) | Broker pausado: POST 201, evento `PENDING` com `attempts ≥ 1` e `last_error`; ao voltar → `SENT` e consumido | [phase-2.md §1.1](evidence/phase-2.md#11-testes-novos-e-o-que-provam) | 2026-12-14 (Claude Code) |
 | E2E-06 | Consumer falha depois do commit: reentrega sem duplicação | 3, 5 | — | Tabela `processed_messages` | ⚪ | — | — | — |
-| E2E-07 | Reinício de microsserviço: o processamento é retomado | 5 | — | Scripts `start-services`/`stop-services` | ⚪ | — | — | — |
+| E2E-07 | Reinício de microsserviço: o processamento é retomado | 2, 5 | `OrderOutboxResilienceIT.anEventCommittedBeforeARestartIsPublishedByTheNextInstance` | Scripts `start-services`/`stop-services` | 🔵 Em andamento (Orders ✅) | Instância 1 grava e encerra sem publicar; instância 2 publica e responde replay da mesma chave. Falta o reinício dos consumidores (Fases 3–5). | [phase-2.md §1.1](evidence/phase-2.md#11-testes-novos-e-o-que-provam) | 2026-12-14 (Claude Code) |
 | E2E-08 | Evento atrasado ou fora de ordem: a máquina de estados continua consistente | 4 | — | — | ⚪ | — | — | — |
 | E2E-09 | Concorrência pelo último item: sem overselling | 3 | — | — | ⚪ | — | — | — |
 | E2E-10 | Pagamento com timeout não vira recusa (`UNKNOWN` e reconciliação) | 4–5 | — | — | ⚪ | — | — | — |
 | E2E-11 | Compensação temporariamente indisponível: o pedido fica pendente até a liberação | 5 | — | — | ⚪ | — | — | — |
 | E2E-12 | Banco temporariamente indisponível: retry ou estado recuperável | 5 | — | Readiness inclui `db` (`*FoundationIT`) | ⚪ | — | — | — |
-| E2E-13 | `Idempotency-Key` repetida devolve o mesmo recurso | 2 | — | — | ⚪ | — | — | — |
-| E2E-14 | Mesma chave com payload diferente: 409 sem efeito (D6) | 2 | — | — | ⚪ | — | — | — |
-| E2E-15 | Relay falha depois da publicação: a duplicata é tolerada pelo consumidor | 2, 5 | — | — | ⚪ | — | — | — |
+| E2E-13 | `Idempotency-Key` repetida devolve o mesmo recurso | 2 | `OrderApiIT.sameKeyAndPayloadReplaysTheOriginalResponseWithoutNewEffects`, `OrderApiIT.concurrentRequestsWithTheSameKeyCreateExactlyOneOrder`; smoke | — | ✅ Validado | Resposta idêntica com `Idempotent-Replayed: true`; 1 pedido e 1 evento, inclusive com 10 requisições simultâneas | [phase-2.md](evidence/phase-2.md) | 2026-12-14 (Claude Code) |
+| E2E-14 | Mesma chave com payload diferente: 409 sem efeito (D6) | 2 | `OrderApiIT.sameKeyWithAnotherPayloadIs409AndChangesNothing`; `OrderControllerTest.reusedKeyWithAnotherPayloadIs409`; smoke | — | ✅ Validado | 409 `IDEMPOTENCY_KEY_REUSED` (RFC 9457); o pedido original não muda | [phase-2.md §3.1](evidence/phase-2.md#31-criação-replay-e-conflito) | 2026-12-14 (Claude Code) |
+| E2E-15 | Relay falha depois da publicação: a duplicata é tolerada pelo consumidor | 2, 5 | `MySqlOutboxRelayIT`/`PostgresOutboxRelayIT.republishesWithTheSameEventIdAfterACrashAndFencesTheStaleRelay` | — | 🔵 Em andamento (produtor ✅) | Republicação com o **mesmo** `event-id` e fencing do relay antigo. A tolerância do consumidor (Inbox) é da Fase 3. | [phase-2.md §1.1](evidence/phase-2.md#11-testes-novos-e-o-que-provam) | 2026-12-14 (Claude Code) |
 | E2E-16 | Evento incompatível: erro controlado, DLT, sem corrupção | 3–5 | — | — | ⚪ | — | — | — |
 | E2E-17 | Confirmação tardia depois do cancelamento: rejeitada (`ANOMALY`) | 4 | — | — | ⚪ | — | — | — |
 | E2E-18 | Falha na publicação da compensação: o outbox permite retomar | 5 | — | — | ⚪ | — | — | — |

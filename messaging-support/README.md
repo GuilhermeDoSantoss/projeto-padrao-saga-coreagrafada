@@ -6,21 +6,28 @@ Módulo **técnico e compartilhado** de infraestrutura de mensageria do Saga Com
 
 Pode conter apenas componentes **genéricos** de infraestrutura, iguais para todos os serviços. **É proibido** colocar aqui aggregates, regras de negócio, casos de uso, repositories de negócio ou estados específicos de Orders, Inventory ou Payments. A regra é verificada por `MessagingSupportArchitectureTest` (ArchUnit). Se a abstração ficar complexa demais, a decisão é voltar para implementações locais em cada serviço.
 
-## O que existe hoje (Fase 1, validado)
+## Componentes
 
-| Componente | Responsabilidade |
-|---|---|
-| `TopicsProperties` / `TopicSpec` | Declaração dos tópicos de que cada serviço é dono (`saga.messaging.topics.owned`), com padrões de 3 partições, retenção de 7 dias e RF 1 |
-| `TopicProvisioner` | Cria os tópicos que faltam. **Nunca altera** um tópico existente, só reporta *drift*, porque aumentar partições quebraria a ordem por `orderId`. |
-| `TopicProvisioningScheduler` | Provisiona quando a aplicação fica *ready* e tenta de novo com backoff exponencial (1s → 60s) enquanto o broker estiver fora |
-| `KafkaBrokerHealthIndicator` | Componente de health `kafkaBroker` (consulta de metadados com timeout) |
-| `KafkaTopicsHealthIndicator` | Componente de health `kafkaTopics` (estado do provisionamento) |
-| `MessagingSupportAutoConfiguration` | Registra os beans. O admin client tem timeouts limitados e `client.id` próprio (`<serviço>-saga-admin`). |
+| Componente | Responsabilidade | Desde |
+|---|---|---|
+| `TopicsProperties` / `TopicSpec` | Tópicos de que cada serviço é dono (`saga.messaging.topics.owned`), com 3 partições, retenção de 7 dias e RF 1 por padrão | Fase 1 |
+| `TopicProvisioner` / `TopicProvisioningScheduler` | Cria os tópicos que faltam, sem alterar os existentes, e tenta de novo com backoff enquanto o broker estiver fora | Fase 1 |
+| `KafkaBrokerHealthIndicator` / `KafkaTopicsHealthIndicator` | Componentes de health `kafkaBroker` e `kafkaTopics` | Fase 1 |
+| `EventEnvelope` / `EnvelopeSerializer` | Envelope comum dos eventos ([catálogo §2](../docs/events/event-catalog.md)) serializado com Jackson 3 | Fase 2 |
+| `UuidV7Generator` | UUIDv7 monotônico (ids de eventos e de agregados, ordenáveis no índice) | Fase 2 |
+| `OutboxWriter` | Grava o evento na tabela `outbox_events` **dentro** da transação de negócio. Sem transação ativa, falha. | Fase 2 |
+| `OutboxRelay` / `OutboxRelayScheduler` | Claim com `FOR UPDATE SKIP LOCKED` numa transação curta; envio fora dela; `SENT` só depois do ack; lease e fencing (`lease_owner` + `attempts`); ordem por agregado; backoff com jitter; `PARKED` para erros não retriáveis | Fase 2 |
+| `OutboxSqlDialect` | Diferenças MySQL/PostgreSQL (UUID binário ou nativo, JSON ou `jsonb`, timestamps) | Fase 2 |
+| `PublishFailureClassifier` | Retriável (broker fora, timeout), não retriável (registro grande demais, autorização) ou não classificado | Fase 2 |
+| `KafkaProducerLoggingAutoConfiguration` | Registra falhas de envio **sem** o conteúdo do registro (os payloads têm identificadores de clientes) | Fase 2 |
+
+O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, apenas o Orders o liga. Configuração em `OutboxProperties` (`saga.messaging.outbox.relay.*`): intervalo de polling, tamanho do lote, lease, timeout de envio, backoff, jitter e limite de falhas não classificadas. A validação na inicialização exige lease maior que o timeout de envio.
 
 ## Planejado
 
-- **Fase 2:** envelope de eventos, Transactional Outbox (claim com `SKIP LOCKED`, lease, fencing, backoff), Transactional Inbox ([ADR-005](../docs/adr/ADR-005-transactional-outbox-polling.md), [ADR-006](../docs/adr/ADR-006-transactional-inbox-idempotency.md)).
-- **Fase 5:** classificação de erros, retry bloqueante e DLT ([ADR-014](../docs/adr/ADR-014-timeouts-retries-reconciliation.md)).
+- **Fase 3:** Transactional Inbox para os consumers ([ADR-006](../docs/adr/ADR-006-transactional-inbox-idempotency.md)).
+- **Fase 5:** retry bloqueante, DLT e reprocessamento de `PARKED` ([ADR-014](../docs/adr/ADR-014-timeouts-retries-reconciliation.md)).
+- **Fase 6:** `traceparent` gravado no outbox e propagado nos headers.
 
 ## Testes
 
@@ -28,4 +35,4 @@ Pode conter apenas componentes **genéricos** de infraestrutura, iguais para tod
 ./mvnw -pl messaging-support verify
 ```
 
-São 19 testes unitários e de arquitetura e 6 de integração com Kafka real (Testcontainers). Os testes de integração exigem Docker.
+São 29 testes unitários e de arquitetura e 22 de integração. O contrato do outbox roda contra **MySQL e PostgreSQL** reais com o mesmo Kafka (`AbstractOutboxRelayIT`). Os testes de integração exigem Docker.
