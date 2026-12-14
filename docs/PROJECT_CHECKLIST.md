@@ -319,7 +319,7 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 | [#12](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/12) Documentação PT-BR, checklist e governança | `claude/docs-ptbr-governance` → `main` | Integrado (05:50:49Z) | `d8cfb70` |
 | [#13](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/13) Passo de diagnóstico do CI (aberto pelo responsável a partir do branch de CI) | `claude/ci-maven-wrapper-download` → `claude/inspiring-tesla-28d0jj` | Integrado (05:49:37Z), **só no branch antigo** | `df22f2a` |
 | [#14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14) Correção do download do Maven (PEND-CI-01) | `claude/ci-maven-wrapper-download` → `main` | **Aberto**, aguardando revisão | — |
-| PR de sincronização deste checklist | `claude/docs-checklist-sync` → `main` | Aberto (esta atualização) | — |
+| [#15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15) Sincronização deste checklist | `claude/docs-checklist-sync` → `main` | **Aberto**, aguardando revisão | — |
 
 ### 9.2. PRs do Dependabot — análise
 
