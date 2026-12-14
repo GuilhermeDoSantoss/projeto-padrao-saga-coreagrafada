@@ -32,7 +32,8 @@ class KafkaTopicsHealthIndicatorTest {
     @Test
     void isUpAndExposesDriftOnceProvisioned() {
         when(provisioner.provision(anyList()))
-                .thenReturn(new ProvisioningReport(List.of(), List.of("orders.created"), List.of("orders.created: drift")));
+                .thenReturn(
+                        new ProvisioningReport(List.of(), List.of("orders.created"), List.of("orders.created: drift")));
 
         scheduler.start();
         await().atMost(Duration.ofSeconds(5)).until(() -> scheduler.state().phase() == Phase.PROVISIONED);

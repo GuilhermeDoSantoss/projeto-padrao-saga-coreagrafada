@@ -52,8 +52,8 @@ class PlaceOrderUseCaseTest {
         assertThat(result.createdAt()).isEqualTo(NOW);
         assertThat(orders.byId).containsKey(result.orderId());
         assertThat(keys.byKey.get("key-00000001").expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(7)));
-        assertThat(outbox).singleElement().isInstanceOfSatisfying(OrderPlaced.class,
-                e -> assertThat(e.orderId()).isEqualTo(result.orderId()));
+        assertThat(outbox).singleElement().isInstanceOfSatisfying(OrderPlaced.class, e -> assertThat(e.orderId())
+                .isEqualTo(result.orderId()));
     }
 
     @Test
@@ -83,8 +83,8 @@ class PlaceOrderUseCaseTest {
     void losingAConcurrentClaimIsAnsweredAsAReplayOfTheWinner() {
         OrderId winner = new OrderId(UUID.randomUUID());
         PlaceOrderCommand command = command("key-00000001", 2);
-        keys.raceWinner = new IdempotencyRecord(command.idempotencyKey(), command.fingerprint(), winner, NOW,
-                NOW.plusSeconds(60));
+        keys.raceWinner = new IdempotencyRecord(
+                command.idempotencyKey(), command.fingerprint(), winner, NOW, NOW.plusSeconds(60));
 
         PlaceOrderResult result = useCase.execute(command);
 
@@ -96,20 +96,27 @@ class PlaceOrderUseCaseTest {
     void losingAConcurrentClaimWithAnotherPayloadIsAConflict() {
         PlaceOrderCommand mine = command("key-00000001", 2);
         PlaceOrderCommand theirs = command("key-00000001", 9);
-        keys.raceWinner = new IdempotencyRecord(theirs.idempotencyKey(), theirs.fingerprint(),
-                new OrderId(UUID.randomUUID()), NOW, NOW.plusSeconds(60));
+        keys.raceWinner = new IdempotencyRecord(
+                theirs.idempotencyKey(),
+                theirs.fingerprint(),
+                new OrderId(UUID.randomUUID()),
+                NOW,
+                NOW.plusSeconds(60));
 
         assertThatThrownBy(() -> useCase.execute(mine)).isInstanceOf(IdempotencyKeyReusedException.class);
     }
 
     @Test
     void fingerprintIgnoresRepresentationButNotValues() {
-        RequestFingerprint a = RequestFingerprint.of(new CustomerId("c-001"),
-                new ProductId(UUID.fromString(PRODUCT.toString().toUpperCase())), new Quantity(2), PaymentType.PIX);
-        RequestFingerprint b = RequestFingerprint.of(new CustomerId("c-001"), new ProductId(PRODUCT), new Quantity(2),
+        RequestFingerprint a = RequestFingerprint.of(
+                new CustomerId("c-001"),
+                new ProductId(UUID.fromString(PRODUCT.toString().toUpperCase())),
+                new Quantity(2),
                 PaymentType.PIX);
-        RequestFingerprint c = RequestFingerprint.of(new CustomerId("c-001"), new ProductId(PRODUCT), new Quantity(2),
-                PaymentType.CREDIT_CARD);
+        RequestFingerprint b = RequestFingerprint.of(
+                new CustomerId("c-001"), new ProductId(PRODUCT), new Quantity(2), PaymentType.PIX);
+        RequestFingerprint c = RequestFingerprint.of(
+                new CustomerId("c-001"), new ProductId(PRODUCT), new Quantity(2), PaymentType.CREDIT_CARD);
 
         assertThat(a).isEqualTo(b);
         assertThat(a).isNotEqualTo(c);
@@ -117,8 +124,12 @@ class PlaceOrderUseCaseTest {
     }
 
     private static PlaceOrderCommand command(String key, int quantity) {
-        return new PlaceOrderCommand(new IdempotencyKey(key), new CustomerId("demo-customer-001"),
-                new ProductId(PRODUCT), new Quantity(quantity), PaymentType.PIX);
+        return new PlaceOrderCommand(
+                new IdempotencyKey(key),
+                new CustomerId("demo-customer-001"),
+                new ProductId(PRODUCT),
+                new Quantity(quantity),
+                PaymentType.PIX);
     }
 
     private static final class InMemoryOrders implements OrderRepository {
@@ -142,7 +153,8 @@ class PlaceOrderUseCaseTest {
 
         @Override
         public Optional<IdempotencyRecord> find(IdempotencyKey key, Instant now) {
-            return Optional.ofNullable(byKey.get(key.value())).filter(r -> !r.expiresAt().isBefore(now));
+            return Optional.ofNullable(byKey.get(key.value()))
+                    .filter(r -> !r.expiresAt().isBefore(now));
         }
 
         @Override

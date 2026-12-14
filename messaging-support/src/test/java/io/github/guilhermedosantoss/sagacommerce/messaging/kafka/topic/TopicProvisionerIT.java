@@ -50,10 +50,15 @@ class TopicProvisionerIT {
 
         assertThat(report.created()).containsExactly("it.created");
         assertThat(report.drift()).isEmpty();
-        var description = admin.describeTopics(List.of("it.created")).allTopicNames().get(10, TimeUnit.SECONDS);
+        var description =
+                admin.describeTopics(List.of("it.created")).allTopicNames().get(10, TimeUnit.SECONDS);
         assertThat(description.get("it.created").partitions()).hasSize(3);
         Config config = admin.describeConfigs(List.of(new ConfigResource(ConfigResource.Type.TOPIC, "it.created")))
-                .all().get(10, TimeUnit.SECONDS).values().iterator().next();
+                .all()
+                .get(10, TimeUnit.SECONDS)
+                .values()
+                .iterator()
+                .next();
         assertThat(config.get("retention.ms").value()).isEqualTo("604800000");
         assertThat(config.get("min.insync.replicas").value()).isEqualTo("1");
     }
@@ -77,7 +82,8 @@ class TopicProvisionerIT {
                 provisioner.provision(List.of(new TopicSpec("it.drift", 3, (short) 1, Duration.ofDays(7), 1)));
 
         assertThat(report.drift()).singleElement().asString().contains("it.drift", "expected 3 partitions");
-        var description = admin.describeTopics(List.of("it.drift")).allTopicNames().get(10, TimeUnit.SECONDS);
+        var description =
+                admin.describeTopics(List.of("it.drift")).allTopicNames().get(10, TimeUnit.SECONDS);
         assertThat(description.get("it.drift").partitions()).hasSize(1);
     }
 

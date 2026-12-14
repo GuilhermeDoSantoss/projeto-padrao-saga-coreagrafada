@@ -117,21 +117,29 @@ class InventoryServiceFoundationIT {
             assertThat(componentStatus(health, "kafkaBroker")).isEqualTo("UP");
             assertThat(componentStatus(health, "kafkaTopics")).isEqualTo("UP");
         });
-        assertThat(get(client, "/actuator/health/liveness").getStatusCode().value()).isEqualTo(200);
-        assertThat(get(client, "/actuator/health/readiness").getStatusCode().value()).isEqualTo(200);
+        assertThat(get(client, "/actuator/health/liveness").getStatusCode().value())
+                .isEqualTo(200);
+        assertThat(get(client, "/actuator/health/readiness").getStatusCode().value())
+                .isEqualTo(200);
     }
 
     @Test
     void ownedTopicsAreProvisionedWithTheAgreedConfiguration() throws Exception {
         List<String> owned = List.of("inventory.reserved", "inventory.insufficient-stock", "inventory.released");
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            var topics = sagaKafkaAdminClient.describeTopics(owned).allTopicNames().get(5, TimeUnit.SECONDS);
+            var topics =
+                    sagaKafkaAdminClient.describeTopics(owned).allTopicNames().get(5, TimeUnit.SECONDS);
             assertThat(topics).hasSize(3);
-            assertThat(topics.values()).allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
+            assertThat(topics.values())
+                    .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
         });
         Config config = sagaKafkaAdminClient
                 .describeConfigs(List.of(new ConfigResource(ConfigResource.Type.TOPIC, "inventory.released")))
-                .all().get(5, TimeUnit.SECONDS).values().iterator().next();
+                .all()
+                .get(5, TimeUnit.SECONDS)
+                .values()
+                .iterator()
+                .next();
         assertThat(config.get("retention.ms").value()).isEqualTo("604800000");
     }
 
@@ -150,7 +158,8 @@ class InventoryServiceFoundationIT {
         try (Connection connection = dataSource.getConnection()) {
             assertThat(connection.getTransactionIsolation()).isEqualTo(Connection.TRANSACTION_READ_COMMITTED);
         }
-        assertThat(environment.getProperty("spring.liquibase.analytics-enabled", Boolean.class)).isFalse();
+        assertThat(environment.getProperty("spring.liquibase.analytics-enabled", Boolean.class))
+                .isFalse();
         assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
                 .isEqualTo("readinessState,db");
     }
@@ -174,13 +183,17 @@ class InventoryServiceFoundationIT {
 
     @SuppressWarnings("rawtypes")
     private static ResponseEntity<Map> get(RestClient client, String path) {
-        return client.get().uri(path).retrieve().onStatus(HttpStatusCode::isError, (request, response) -> { })
+        return client.get()
+                .uri(path)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
                 .toEntity(Map.class);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static Object componentStatus(ResponseEntity<Map> health, String component) {
-        Map<String, Map<String, Object>> components = (Map<String, Map<String, Object>>) health.getBody().get("components");
+        Map<String, Map<String, Object>> components =
+                (Map<String, Map<String, Object>>) health.getBody().get("components");
         return components.get(component).get("status");
     }
 }

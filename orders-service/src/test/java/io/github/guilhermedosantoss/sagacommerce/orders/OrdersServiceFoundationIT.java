@@ -37,7 +37,8 @@ import org.springframework.web.client.RestClient;
  * outbox relay is off so the hand-written outbox rows below stay untouched (relay behaviour is
  * covered by OrderApiIT and OrderOutboxResilienceIT).
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "saga.messaging.outbox.relay.enabled=false")
 @Import(TestcontainersConfiguration.class)
 class OrdersServiceFoundationIT {
@@ -69,8 +70,11 @@ class OrdersServiceFoundationIT {
                 jdbc.queryForList("SELECT id FROM DATABASECHANGELOG ORDER BY orderexecuted", String.class);
 
         assertThat(changeSets)
-                .containsExactly("orders-0001-create-outbox-events", "orders-0002-create-processed-messages",
-                        "orders-0003-create-orders", "orders-0004-create-order-idempotency-keys");
+                .containsExactly(
+                        "orders-0001-create-outbox-events",
+                        "orders-0002-create-processed-messages",
+                        "orders-0003-create-orders",
+                        "orders-0004-create-order-idempotency-keys");
     }
 
     @Test
@@ -116,20 +120,29 @@ class OrdersServiceFoundationIT {
             assertThat(componentStatus(health, "kafkaBroker")).isEqualTo("UP");
             assertThat(componentStatus(health, "kafkaTopics")).isEqualTo("UP");
         });
-        assertThat(get(client, "/actuator/health/liveness").getStatusCode().value()).isEqualTo(200);
-        assertThat(get(client, "/actuator/health/readiness").getStatusCode().value()).isEqualTo(200);
+        assertThat(get(client, "/actuator/health/liveness").getStatusCode().value())
+                .isEqualTo(200);
+        assertThat(get(client, "/actuator/health/readiness").getStatusCode().value())
+                .isEqualTo(200);
     }
 
     @Test
     void ownedTopicsAreProvisionedWithTheAgreedConfiguration() throws Exception {
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            var topics = sagaKafkaAdminClient.describeTopics(List.of("orders.created", "orders.confirmed"))
-                    .allTopicNames().get(5, TimeUnit.SECONDS);
-            assertThat(topics.values()).allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
+            var topics = sagaKafkaAdminClient
+                    .describeTopics(List.of("orders.created", "orders.confirmed"))
+                    .allTopicNames()
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(topics.values())
+                    .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
         });
         Config config = sagaKafkaAdminClient
                 .describeConfigs(List.of(new ConfigResource(ConfigResource.Type.TOPIC, "orders.created")))
-                .all().get(5, TimeUnit.SECONDS).values().iterator().next();
+                .all()
+                .get(5, TimeUnit.SECONDS)
+                .values()
+                .iterator()
+                .next();
         assertThat(config.get("retention.ms").value()).isEqualTo("604800000");
     }
 
@@ -148,7 +161,8 @@ class OrdersServiceFoundationIT {
         try (Connection connection = dataSource.getConnection()) {
             assertThat(connection.getTransactionIsolation()).isEqualTo(Connection.TRANSACTION_READ_COMMITTED);
         }
-        assertThat(environment.getProperty("spring.liquibase.analytics-enabled", Boolean.class)).isFalse();
+        assertThat(environment.getProperty("spring.liquibase.analytics-enabled", Boolean.class))
+                .isFalse();
         assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
                 .isEqualTo("readinessState,db");
     }
@@ -171,13 +185,17 @@ class OrdersServiceFoundationIT {
 
     @SuppressWarnings("rawtypes")
     private static ResponseEntity<Map> get(RestClient client, String path) {
-        return client.get().uri(path).retrieve().onStatus(HttpStatusCode::isError, (request, response) -> { })
+        return client.get()
+                .uri(path)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
                 .toEntity(Map.class);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static Object componentStatus(ResponseEntity<Map> health, String component) {
-        Map<String, Map<String, Object>> components = (Map<String, Map<String, Object>>) health.getBody().get("components");
+        Map<String, Map<String, Object>> components =
+                (Map<String, Map<String, Object>>) health.getBody().get("components");
         return components.get(component).get("status");
     }
 

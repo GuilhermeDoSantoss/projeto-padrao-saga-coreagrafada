@@ -29,8 +29,11 @@ public record RequestFingerprint(String value) {
 
     public static RequestFingerprint of(
             CustomerId customerId, ProductId productId, Quantity quantity, PaymentType paymentType) {
-        String canonical = String.join("|",
-                customerId.value(), productId.value().toString(), Integer.toString(quantity.value()),
+        String canonical = String.join(
+                "|",
+                customerId.value(),
+                productId.value().toString(),
+                Integer.toString(quantity.value()),
                 paymentType.name());
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
