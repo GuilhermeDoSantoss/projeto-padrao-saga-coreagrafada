@@ -55,4 +55,4 @@ A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de pr
 ./mvnw -pl orders-service -am verify
 ```
 
-São 55 testes unitários e de arquitetura e 25 de integração (MySQL e Kafka reais via Testcontainers). Destaques: `OrderApiIT`, `OrderOutboxResilienceIT`, `OrderControllerTest` e `OrdersCreatedContractTest`.
+São 57 testes unitários e de arquitetura e 26 de integração (MySQL e Kafka reais via Testcontainers). Destaques: `OrderApiIT`, `OrderOutboxResilienceIT`, `OrderControllerTest` e `OrdersCreatedContractTest`.

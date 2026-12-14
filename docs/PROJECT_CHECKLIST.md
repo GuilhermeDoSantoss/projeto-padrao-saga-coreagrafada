@@ -13,7 +13,7 @@
 | Commit de referência | [`401aed1`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/401aed1) (`main`: Fases 0 e 1, documentação PT-BR, correção do CI #14 e sincronização #15) |
 | Branch de trabalho da Fase 2 | `claude/phase-2-orders-service` (criado a partir de `main`; PR próprio contra `main`) |
 | Branch padrão no GitHub | `claude/inspiring-tesla-28d0jj`: **divergente de `main`**, com os 8 merges do Dependabot que `main` não tem e CI quebrado ([PEND-GOV-05](#a-pendências-críticas)) |
-| Status global | **Fase 0 validada · Fase 1 parcial (só o *Dependency review* pendente) · Fase 2 implementada e validada, em revisão · Fases 3–7 não iniciadas** |
+| Status global | **Fase 0 validada · Fase 1 parcial (só o *Dependency review* pendente) · Fase 2 implementada e validada, PR #17 **bloqueado para merge** pelo *Dependency review* (configuração do repositório) · Fases 3–7 não iniciadas** |
 | Prazo-alvo | **28/02/2027** |
 | Regras de governança | [Seção 16 — obrigatórias para todas as fases](#16-regras-permanentes-de-governança) |
 | O que falta | [Pendências e próximos passos](#pendências-e-próximos-passos) |
@@ -22,10 +22,12 @@
 
 - **`main` (`401aed1`)** contém as Fases 0 e 1, a documentação PT-BR, a correção do CI ([PR #14](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/14)) e a sincronização do checklist ([PR #15](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/15)).
 - **CI de `main`:** o push de `401aed1` passou em todos os jobs que rodam em push: build, integração e gitleaks ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)). O *Dependency review* só roda em PRs e continua falhando com 403, porque o *Dependency graph* está desativado (PEND-CI-02). Por isso o CI ainda **não** é chamado de totalmente verde.
-- **Fase 2 (Orders Service): implementada e validada** no Claude Code e no GitHub Actions (159 testes; o único job vermelho é o *Dependency review*). [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) aguarda revisão.
-  - 159 testes, 0 falhas (eram 70 na Fase 1); smoke 35/35.
+- **Fase 2 (Orders Service): implementada e validada**; [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) **não está pronto para merge** enquanto o check obrigatório *Dependency review* estiver vermelho (depende de ativar o *Dependency graph*, PEND-CI-02).
+  - Última execução do gate (2026-12-14T07:21Z, Claude Code): **170 testes, 0 falhas** (eram 70 na Fase 1), **SpotBugs 0 achados**, Spotless sem violações; smoke **34/34**.
+  - Uma **revisão independente** depois da abertura do PR encontrou 3 defeitos médios e 6 baixos no relay e nos testes; todos foram reproduzidos com testes que falhavam e corrigidos ([phase-2.md §7](testing/evidence/phase-2.md#7-revisão-independente-e-segunda-rodada-de-correções)).
+  - Novos gates no `verify`: Spotless (formatação), SpotBugs (análise estática) e JaCoCo (cobertura informativa).
   - Entregas: aggregate `Order` com máquina de estados; `POST`/`GET /api/v1/orders` com idempotência durável (replay, 409, concorrência); `orders.created` v1 publicado via Transactional Outbox com lease e fencing; JSON Schema do evento.
-  - Seis defeitos foram encontrados e corrigidos durante a fase ([phase-2.md §5](testing/evidence/phase-2.md#5-defeitos-encontrados-e-corrigidos-durante-a-fase)).
+  - Defeitos corrigidos: 6 na primeira entrega ([phase-2.md §5](testing/evidence/phase-2.md#5-defeitos-encontrados-e-corrigidos-durante-a-fase)), 9 na revisão independente (R2-01 a R2-09), 4 apontados pelo SpotBugs e 1 de documentação (smoke relatado como 35/35; são 34 verificações, F2-D07).
 - **Branch padrão divergente (crítico):** `claude/inspiring-tesla-28d0jj` recebeu os **8** PRs do Dependabot (#4–#11), o #13 e um merge de `main` (#16). Hoje tem Compose com MySQL 26.10, PostgreSQL 19.0 e Kafka 4.4.0 contra testes em 8.4.13/18.7/4.3.2, e o CI está vermelho ([run 49225667068](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49225667068)). Nada disso está em `main` (PEND-GOV-05).
 - **Próxima fase técnica:** Fase 3 (Inventory), depois da revisão e do merge da Fase 2, e com a sua autorização.
 
@@ -49,7 +51,7 @@
 | ID | Tarefa | Prioridade | Responsável | Fase | Motivo | Status | Evidência | Próxima ação |
 |---|---|---|---|---|---|---|---|---|
 | PEND-GOV-01 | Trocar o branch padrão para `main` | Alta | Repositório | Governança | O branch padrão ainda é `claude/inspiring-tesla-28d0jj`; o Dependabot e novos PRs miram o branch errado | 🔴 BLOQUEADO (ação do responsável) | API: `default_branch=claude/inspiring-tesla-28d0jj` (2026-12-14) | Settings → General → Default branch → `main` |
-| PEND-GOV-02 | Ajustar o `.github/dependabot.yml` (`target-branch: main`; ignorar *major* das imagens de banco e do Kafka) | Média | CI | Governança | Evitar PRs indevidos como #8 e #10 | ⚪ NÃO INICIADO | — | Incluir num PR `ci:`/`chore:` depois da decisão D-GOV-04 |
+| PEND-GOV-02 | Ajustar o `.github/dependabot.yml` (`target-branch: main`; só *patches* das imagens de banco e do Kafka) | Média | CI | Governança | Causa raiz das falhas dos PRs #4–#11: miravam o branch antigo, e bumps de imagem só no Compose reprovam a guarda de tags por desenho | 🟢 IMPLEMENTADO / NÃO VALIDADO (no PR #17; YAML validado; o efeito só aparece nas próximas rodadas do Dependabot depois do merge) | `.github/dependabot.yml` | Conferir os próximos PRs do Dependabot depois do merge |
 | PEND-GOV-03 | Decidir os PRs do Dependabot | Média | CI e infraestrutura | Governança | Atualizações pendentes | 🔵 EM ANDAMENTO: os 8 PRs (#4–#11) foram integrados pelo responsável **no branch padrão antigo**; **nenhum está em `main`** | [Seção 9.2](#92-prs-do-dependabot--análise) | Levar a `main` apenas por PRs específicos, depois de análise de compatibilidade: ações do CI (#4, #6, #7, #9) num PR `ci:`; Maven 3.10.3 (#11) com o cache do wrapper; MySQL 26.10 e PostgreSQL 19 fora da v1 |
 | PEND-GOV-04 | Definir a licença do repositório | Média | Repositório | Governança | Repositório público sem `LICENSE` | 🔴 BLOQUEADO (decisão do responsável) | — | Escolher MIT ou Apache-2.0 |
 | PEND-F0-01 | Criar JSON Schemas versionados dos 7 eventos (`contracts/events/`) e os testes de contrato | Alta | Contratos | 2–4 | ADR-013: contrato verificável sem Schema Registry | 🔵 EM ANDAMENTO: `orders.created` v1 ✅ (1 de 7) | [v1.schema.json](../contracts/events/orders.created/v1.schema.json), `OrdersCreatedContractTest`, `OrderApiIT` | Os eventos do Inventory na Fase 3; `orders.confirmed` e os do Payments na Fase 4 |
@@ -66,6 +68,9 @@
 | PEND-F2-04 | Política de retenção das linhas `SENT` do outbox (a tabela cresce sem limite) | Média | Mensageria | 5 | Linhas enviadas nunca são apagadas; `PARKED` e `PENDING` nunca podem ser | ⚪ NÃO INICIADO | `OutboxRelay` (não há `DELETE`, por desenho) | Purga em lotes de `SENT` mais antigos que a janela de replay, na Fase 5 |
 | PEND-F2-05 | Reprocessamento manual de eventos `PARKED` (runbook e comando seguro) | Média | Mensageria e operação | 5 | `PARKED` é visível, mas ainda não há procedimento para reenfileirar | ⚪ NÃO INICIADO | `parksEventsThatCanNeverBePublished` | Runbook e script na Fase 5 |
 | PEND-F2-06 | Baseline de capacidade do `POST /api/v1/orders` (pool Hikari de 5 conexões, latência p50/p95) | Baixa | Orders | 5/7 | Sem baseline medida; sob carga, a falta de conexão vira 503 com `Retry-After` (tratado) | ⚪ NÃO INICIADO | `OrderControllerTest.unavailableDatabaseIs503WithRetryAfter` | Medir antes de ajustar (Fase 5 ou 7) |
+| PEND-F2-08 | Incluir `stalled_since` no `OrderSnapshot` e proteger atualizações de pedidos (lock pessimista ou `@Version`) | Média | Orders | 4 | Hoje o pedido só é inserido; a primeira atualização (Fase 4) apagaria `stalled_since` e não teria controle de concorrência | ⚪ NÃO INICIADO | Revisão independente (L7) | Resolver antes do primeiro consumer do Orders |
+| PEND-QA-01 | Gates de formatação e análise estática no `verify` | Alta | Build | 2 | Regra de 2026-12-14: nenhum PR com falha conhecida de formatação ou análise estática | ✅ VALIDADO | Spotless + SpotBugs (0 achados) + JaCoCo no `clean verify` de 07:21Z; `config/spotbugs/exclude.xml` justificado | Manter em todas as fases |
+| PEND-GOV-06 | Proteger `main` com checks obrigatórios | Alta | Repositório | Governança | `main` não tem proteção de branch, e o ruleset `prr` existe mas está **desativado** | 🔴 BLOQUEADO (ação do responsável) | API: `branches/main/protection` 404; ruleset 29453624 `enforcement: disabled` | Depois de PEND-CI-02: exigir os 4 checks do `ci.yml` e PR para `main` |
 | PEND-F2-07 | Registrar o resultado do CI do PR da Fase 2 | Crítica | CI | 2 | O checklist só marca o CI com evidência | ✅ VALIDADO (falha registrada): no head `fa6b9f9`, gitleaks, build (90 testes) e integração (69 testes) com success; só o *Dependency review* falhou (PEND-CI-02) | PR run [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137); push run [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850) | Reexecutar depois de ativar o *Dependency graph* |
 
 ### C. Melhorias futuras (fora do escopo obrigatório)
@@ -129,7 +134,7 @@ Código escrito não é código funcional. Teste existente não é teste executa
 |---|---|---|---|---|
 | 0 — Discovery & System Design | dez/2026 | **Validada** | 33 / 34 | PR #2 → `main` ([`1b9bd6c`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/1b9bd6c)) |
 | 1 — Foundation & Infrastructure | dez/2026 | **Parcial** | 39 / 42 | PR #1 ([`8f4593f`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/8f4593f)) → `main` via #2; CI corrigido no #14 |
-| 2 — Orders Service | início de jan/2027 (antecipada para dez/2026) | **Implementada e validada; em revisão** | 56 / 57 (falta o merge do PR) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17): `claude/phase-2-orders-service` → `main` (aberto) |
+| 2 — Orders Service | início de jan/2027 (antecipada para dez/2026) | **Implementada e validada; PR bloqueado pelo *Dependency review*** | 58 / 59 (falta o PR) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17): `claude/phase-2-orders-service` → `main` (aberto) |
 | 3 — Inventory Service | jan/2027 | Não iniciada | 0 / 32 | — |
 | 4 — Payments & Saga | fim de jan/2027 | Não iniciada | 0 / 39 | — |
 | 5 — Reliability | início de fev/2027 | Não iniciada | 0 / 32 | — |
@@ -231,7 +236,7 @@ Commits: [`4da1db0`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-c
 
 ### Fase 2 — Orders Service (✅ implementada e validada · PR em revisão)
 
-Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d365` … (ver o PR) · Evidências: [phase-2.md](testing/evidence/phase-2.md) · Arquitetura implementada: [orders-service.md](architecture/orders-service.md). Todos os testes abaixo rodaram no **Claude Code** em 2026-12-14 (`./mvnw clean verify`, término 06:41:34Z).
+Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d365` … (ver o PR) · Evidências: [phase-2.md](testing/evidence/phase-2.md) · Arquitetura implementada: [orders-service.md](architecture/orders-service.md). Todos os testes abaixo rodaram no **Claude Code** em 2026-12-14 (`./mvnw clean verify`, última execução com término 07:21:38Z).
 
 | Grupo | Item | Estado | Evidência |
 |---|---|---|---|
@@ -286,12 +291,14 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 | Qualidade | Testes concorrentes | ✅ | Mesma chave (HTTP) e dois relays concorrentes |
 | Qualidade | Testes de falha do Kafka | ✅ | Broker pausado (relay isolado nos dois bancos e no serviço real) |
 | Qualidade | Testes de retry | ✅ | `attempts` e `last_error` verificados; log `RETRIABLE` confirmado |
-| Qualidade | Smoke tests | ✅ | 35/35 na stack Compose |
+| Qualidade | Smoke tests | ✅ | 34/34 na stack Compose (07:22:49Z) |
 | Qualidade | Code review (Tech Lead) | ✅ | 6 defeitos encontrados e corrigidos ([phase-2.md §5](testing/evidence/phase-2.md#5-defeitos-encontrados-e-corrigidos-durante-a-fase)) |
+| Qualidade | Revisão independente (2ª rodada) | ✅ | 9 achados confirmados e corrigidos com testes vermelho → verde ([phase-2.md §7](testing/evidence/phase-2.md#7-revisão-independente-e-segunda-rodada-de-correções)) |
+| Qualidade | Formatação e análise estática | ✅ | Spotless e SpotBugs no `verify`, 0 achados; JaCoCo: 85,2% de linhas no `messaging-support`, 94,9% no Orders |
 | Qualidade | Product review | ✅ | Descrição do PR da Fase 2 |
 | Qualidade | Documentação | ✅ | READMEs (PT-BR), `orders-service.md`, `contracts/README.md`, este checklist, E2E |
 | Qualidade | Evidências | ✅ | [phase-2.md](testing/evidence/phase-2.md) |
-| Qualidade | PR e CI | 🔵 | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) aberto, aguardando revisão. CI: código verde no GitHub Actions (159 testes); só o *Dependency review* falha (PEND-CI-02). Falta o merge. |
+| Qualidade | PR e CI | 🔴 | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) **bloqueado para merge**: o check obrigatório *Dependency review* falha por configuração (PEND-CI-02). Os jobs de código estão verdes (seção 7). |
 
 ### Fase 3 — Inventory Service (⚪ não iniciada)
 
@@ -360,8 +367,10 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 | Build no GitHub Actions — `main` | GitHub Actions | Push em `401aed1` (depois do #14): [49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762), success em gitleaks, build e integração; *Dependency review* não roda em push. O push anterior em `d8cfb70` ([49222485897](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222485897)) falhou no download do Maven (workflow antigo). | ✅ (jobs de push) |
 | Build no GitHub Actions — correção do #14 | GitHub Actions | Push [49222564428](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222564428): success em todos os jobs do push. PR [49222991497](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49222991497): build, integração e gitleaks em success; *Dependency review* falhou. | ✅ (no branch do #14) |
 | Branch padrão antigo | GitHub Actions | [49225667068](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49225667068) em `beb60be`: a guarda de tags reprovou (mysql 26.10.0.1, postgres 19.0 e kafka 4.4.0 só no Compose) | 🔴 (PEND-GOV-05) |
-| **Fase 2** — build, unitários, arquitetura e integração | Claude Code (branch da Fase 2) | `./mvnw clean verify`: **159 testes** (90 + 69), 0 falhas, término 2026-12-14T06:41:34Z | ✅ |
-| **Fase 2** — smoke test com o fluxo de pedidos | Claude Code (stack Compose) | **35/35**, 2026-12-14T06:37:32Z | ✅ |
+| **Fase 2** — build, unitários, arquitetura e integração | Claude Code (branch da Fase 2) | `./mvnw clean verify`: **170 testes** (96 + 74), 0 falhas, término 2026-12-14T07:21:38Z (a 1ª entrega tinha 159, às 06:41:34Z) | ✅ |
+| **Fase 2** — formatação (Spotless) e análise estática (SpotBugs) | Claude Code (mesmo `verify`) | Spotless sem violações; SpotBugs **0 achados** nos 4 módulos | ✅ |
+| **Fase 2** — cobertura (JaCoCo, informativa) | Claude Code | Linhas: `messaging-support` 85,2%, `orders-service` 94,9%; ramos 75,4% e 64,8% | ✅ (sem meta) |
+| **Fase 2** — smoke test com o fluxo de pedidos | Claude Code (stack Compose) | **34/34**, 2026-12-14T07:22:49Z (o relato anterior de "35/35" contava a linha de resumo; F2-D07) | ✅ |
 | **Fase 2** — varredura de segredos | Claude Code | `check-secrets.sh` limpo antes de cada commit (arquivos *staged*); na árvore de trabalho, achados só em arquivos ignorados pelo git (`.env` local e `target/`) | ✅ |
 | **Fase 2** — CI do PR #17 | GitHub Actions (head `fa6b9f9`) | Push [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850): success em todos os jobs. PR [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137): gitleaks, build (29+55+3+3 testes) e integração (22+25+13+9) com success; *Dependency review* com failure: "Dependency graph is not enabled" | ✅ (jobs de código) · 🔴 Dependency review |
 | Smoke test (stack completa, Fase 1) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
@@ -378,7 +387,7 @@ Branch `claude/phase-2-orders-service` (base `main` `401aed1`) · Commits `a76d3
 |---|---|
 | Execução real da Fase 1 (build, testes, Compose, smoke, recuperação, memória, defeitos) | [testing/evidence/phase-1.md](testing/evidence/phase-1.md) |
 | Revalidação do código de `main` (2026-12-14): 70 testes e 27/27 smoke | Esta seção e o PR de documentação |
-| Execução real da Fase 2 (159 testes, smoke 35/35, exemplos HTTP/MySQL/Kafka, logs, defeitos) | [testing/evidence/phase-2.md](testing/evidence/phase-2.md) |
+| Execução real da Fase 2 (170 testes, smoke 34/34, análise estática, exemplos HTTP/MySQL/Kafka, logs, defeitos e revisão independente) | [testing/evidence/phase-2.md](testing/evidence/phase-2.md) |
 | Arquitetura do Orders como implementada (diagramas e mapa de classes) | [architecture/orders-service.md](architecture/orders-service.md) |
 | Contrato `orders.created` v1 | [contracts/events/orders.created/v1.schema.json](../contracts/events/orders.created/v1.schema.json) |
 | Runs do GitHub Actions | [Página de Actions](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml) |
@@ -537,7 +546,10 @@ Estas regras valem para **todas as fases**, da Fase 2 até a entrega final e o m
 9. **CI honesto.** O workflow nunca é alterado para esconder falhas. Verificações de segurança não são desativadas para obter verde, e o CI só é chamado de verde quando **todos** os jobs obrigatórios passam.
 10. **Idioma.** Todos os READMEs e a documentação de apresentação ficam em PT-BR. Código, identificadores, pacotes, APIs, eventos e mensagens de commit ficam em inglês (Conventional Commits).
 11. **Execução na nuvem.** A validação é feita no Claude Code e no GitHub Actions, sempre indicando onde cada teste rodou. O notebook pessoal não é bloqueio.
-12. **README fiel.** Nenhuma funcionalidade planejada aparece como implementada. O README é atualizado a cada fase concluída.
+12. **README fiel.** Nenhuma funcionalidade planejada aparece como implementada. O README principal e os dos módulos afetados são revisados **em toda entrega** (funcionalidade, endpoint, contrato, migration, configuração, tecnologia, teste ou correção relevante), sem esperar pedido. Números de testes e comandos sempre atuais.
+13. **Nenhum PR com erro conhecido (regra de 2026-12-14).** Antes de abrir ou atualizar um PR: `./mvnw spotless:apply`, `./mvnw clean verify` (compilação, testes unitários e de integração, ArchUnit, Spotless, SpotBugs, JaCoCo), `scripts/check-image-versions.sh`, `scripts/check-secrets.sh`, smoke test com os serviços rodando, links da documentação, releitura dos arquivos e busca de referências impactadas. Se algo falhar: causa raiz, correção, teste de regressão e novo gate completo. Nunca remover testes, enfraquecer asserções, usar `continue-on-error` ou desativar verificações para obter verde.
+14. **Checks de PR.** Depois de abrir o PR, conferir os jobs exclusivos de PR (ex.: *Dependency review*) **no último commit**. Com qualquer check obrigatório vermelho, o PR fica marcado como não pronto e o merge não é solicitado; se a causa for configuração do GitHub, o procedimento é registrado aqui.
+15. **Padrões de engenharia.** Clean Code, SOLID, DDD e arquitetura hexagonal revisados em toda entrega (responsabilidade, coesão, acoplamento, testabilidade, extensibilidade, resiliência, observabilidade, segurança, manutenibilidade), com ArchUnit onde for possível e revisão independente em mudanças críticas (idempotência, concorrência, transações, compensações).
 
 ### 16.1. Checklist obrigatório na descrição de cada PR de fase
 
@@ -549,7 +561,10 @@ Marcar somente o que estiver comprovado. Um PR com bloqueio crítico não resolv
 - [ ] Referências impactadas verificadas
 - [ ] Testes unitários executados
 - [ ] Testes de integração executados
+- [ ] Testes de contrato aplicáveis executados
 - [ ] Testes E2E aplicáveis executados
+- [ ] Smoke test executado com os serviços rodando
+- [ ] Formatação (Spotless) e análise estática (SpotBugs) aprovadas
 - [ ] Tratamento de erros revisado
 - [ ] Segurança revisada
 - [ ] Arquitetura revisada
@@ -558,7 +573,10 @@ Marcar somente o que estiver comprovado. Um PR com bloqueio crítico não resolv
 - [ ] Pendências registradas
 - [ ] Tech Lead Review concluído
 - [ ] Product Manager Review concluído
-- [ ] CI validado ou falha registrada
+- [ ] README e READMEs dos módulos revisados
+- [ ] Segredos verificados (gitleaks)
+- [ ] CI do **último commit** verificado, incluindo os jobs exclusivos de PR
+- [ ] Nenhum check obrigatório vermelho (senão: PR marcado como não pronto e bloqueio registrado)
 ```
 
 ## 17. Registro por fase (20 pontos)
@@ -567,17 +585,17 @@ Cada fase iniciada ganha uma coluna, preenchida com evidências. As Fases 3 a 7 
 
 | Ponto | Fase 0 | Fase 1 | Fase 2 |
 |---|---|---|---|
-| 1. Planejado | Discovery, produto, arquitetura, contratos, ADRs | Fundação: build, 3 serviços, bancos, Kafka, Compose, testes, CI | 57 itens da [seção 5 — Fase 2](#fase-2--orders-service--implementada-e-validada--pr-em-revisão) |
+| 1. Planejado | Discovery, produto, arquitetura, contratos, ADRs | Fundação: build, 3 serviços, bancos, Kafka, Compose, testes, CI | 59 itens da [seção 5 — Fase 2](#fase-2--orders-service--implementada-e-validada--pr-em-revisão) (57 planejados + revisão independente e gates estáticos) |
 | 2. Iniciado | Sim | Sim | Sim (2026-12-14, autorizado) |
 | 3. Implementado | 26 documentos | Ver [Fase 1](#fase-1--foundation--infrastructure) | Domínio, casos de uso, REST, MySQL, idempotência, outbox (writer e relay no `messaging-support`), contrato `orders.created` v1, smoke |
-| 4. Efetivamente testado | Links, Mermaid e consistência | 70 testes, smoke 27/27, recuperação ao vivo | 159 testes no total (89 novos), smoke 35/35, broker pausado, reinício, concorrência |
-| 5. Validado | 33/34 itens | 39/42 itens | 56/57 itens (falta o merge do PR) |
+| 4. Efetivamente testado | Links, Mermaid e consistência | 70 testes, smoke 27/27, recuperação ao vivo | 170 testes no total (100 novos), smoke 34/34, broker pausado, reinício, concorrência, análise estática |
+| 5. Validado | 33/34 itens | 39/42 itens | 58/59 itens (falta o PR: bloqueado pelo *Dependency review*) |
 | 6. Falta implementar | JSON Schemas restantes (PEND-F0-01) | Spring profiles (PEND-F1-01) | Nenhum item da fase; Inbox é da Fase 3 (PEND-F2-01) |
 | 7. Implementado, não validado | — | — | — |
-| 8. Problemas identificados | — | Download do Maven no CI (resolvido no #14); *Dependency graph* desativado | 6 defeitos durante a fase (F2-D01 a F2-D06), todos corrigidos |
+| 8. Problemas identificados | — | Download do Maven no CI (resolvido no #14); *Dependency graph* desativado | 6 na entrega (F2-D01 a D06), 9 na revisão independente (R2-01 a R2-09), 4 do SpotBugs e 1 de documentação (F2-D07); todos corrigidos |
 | 9. Correções necessárias | — | PEND-CI-02 | Nenhuma em aberto |
-| 10. Débitos técnicos | — | PEND-F1-03, PEND-F1-04, PEND-CI-04 | PEND-F2-02 a PEND-F2-06; PEND-F1-04 cresceu |
-| 11. Decisões pendentes | — | D-GOV-01, 02, 04, 05 e 06 | D-NEXT-3 |
+| 10. Débitos técnicos | — | PEND-F1-03, PEND-F1-04, PEND-CI-04 | PEND-F2-02 a PEND-F2-06 e PEND-F2-08; PEND-F1-04 cresceu |
+| 11. Decisões pendentes | — | D-GOV-01, 02, 04, 05 e 06 | D-NEXT-3, PEND-GOV-06 |
 | 12. Testes a criar | — | — | Nenhum da fase. Os consumidores dos cenários E2E-05/07/15 entram nas Fases 3–5. |
 | 13. Testes a executar | — | Run completo verde no CI (PEND-CI-03) | Nenhum; o run de PR completamente verde depende de PEND-CI-02 |
 | 14. Evidências | [phase-1.md](testing/evidence/phase-1.md) | [phase-1.md](testing/evidence/phase-1.md); runs na [seção 7](#7-quality-gates) | [phase-2.md](testing/evidence/phase-2.md); [orders-service.md](architecture/orders-service.md) |

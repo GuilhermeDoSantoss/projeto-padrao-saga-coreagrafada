@@ -7,7 +7,7 @@
 - **E2E-13 e E2E-14 validados** no nível do serviço Orders, o único participante desses cenários: HTTP real, MySQL real e Kafka real via Testcontainers. Também foram verificados no smoke test da stack Compose.
 - **E2E-05, E2E-07 e E2E-15 parciais:** a parte do produtor (Orders e outbox) está validada. A parte dos consumidores depende das Fases 3–5, então os cenários continuam 🔵 em andamento.
 - Os cenários que exigem a saga completa (E2E-01/02/03 e outros) dependem de Inventory e Payments e **não** foram iniciados.
-- Todas as execuções abaixo rodaram no **Claude Code** em 2026-12-14 (`./mvnw clean verify`, término 06:41:34Z). A execução no GitHub Actions fica registrada no PR da Fase 2. Evidências: [phase-2.md](evidence/phase-2.md).
+- Todas as execuções abaixo rodaram no **Claude Code** em 2026-12-14 (`./mvnw clean verify`, última execução com término 07:21:38Z, 170 testes, 0 falhas). A execução no GitHub Actions fica registrada no PR da Fase 2. Evidências: [phase-2.md](evidence/phase-2.md).
 
 | ID | Objetivo | Fase | Teste / classe | Base existente (Fase 1) | Estado | Resultado | Evidência | Última execução |
 |---|---|---|---|---|---|---|---|---|

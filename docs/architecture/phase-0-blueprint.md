@@ -338,7 +338,7 @@ Detalhado em [event-catalog.md](../events/event-catalog.md): envelope, headers, 
    Zero linhas afetadas significa que o lease foi perdido: o resultado é apenas registrado em log, e o evento pode ser publicado de novo, o que os consumidores toleram.
 4. **Falha:**
    - **Retriável** (timeout, rede, broker indisponível): volta para `PENDING` com `next_attempt_at = now + min(1s × 2^attempts + jitter, 60s)`, **sem limite** de tentativas. Essa é a política "sem descarte durante indisponibilidade".
-   - **Não retriável** (registro grande demais, serialização, autorização, tópico inválido): `PARKED`.
+   - **Não retriável** (registro grande demais, serialização, tópico inválido): `PARKED`. *Revisão da Fase 2:* autorização (e autenticação ou versão incompatível) passou a ser **retriável**, porque afeta todos os registros e estacionaria o backlog inteiro; ver [ADR-005 §Implementação](../adr/ADR-005-transactional-outbox-polling.md#implementação-fase-2-2026-12-14).
    - **Não classificada:** até 10 tentativas e depois `PARKED`.
 5. **Purga:** registros `SENT` com mais de 7 dias são apagados em lotes. Registros `PENDING`, `IN_FLIGHT` e `PARKED` **nunca** são purgados.
 

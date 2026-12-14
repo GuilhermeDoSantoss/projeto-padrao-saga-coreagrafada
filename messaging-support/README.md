@@ -16,9 +16,9 @@ Pode conter apenas componentes **genéricos** de infraestrutura, iguais para tod
 | `EventEnvelope` / `EnvelopeSerializer` | Envelope comum dos eventos ([catálogo §2](../docs/events/event-catalog.md)) serializado com Jackson 3 | Fase 2 |
 | `UuidV7Generator` | UUIDv7 monotônico (ids de eventos e de agregados, ordenáveis no índice) | Fase 2 |
 | `OutboxWriter` | Grava o evento na tabela `outbox_events` **dentro** da transação de negócio. Sem transação ativa, falha. | Fase 2 |
-| `OutboxRelay` / `OutboxRelayScheduler` | Claim com `FOR UPDATE SKIP LOCKED` numa transação curta; envio fora dela; `SENT` só depois do ack; lease e fencing (`lease_owner` + `attempts`); ordem por agregado; backoff com jitter; `PARKED` para erros não retriáveis | Fase 2 |
+| `OutboxRelay` / `OutboxRelayScheduler` | Claim com `FOR UPDATE SKIP LOCKED` numa transação curta, em duas consultas na ordem do índice (só trava as linhas devolvidas); envio fora dela, com o ciclo inteiro dentro do `send-timeout`; `SENT` só depois do ack; lease e fencing (`lease_owner` + `attempts`); ordem por agregado; backoff com jitter e teto; `PARKED` só para erros do próprio registro. O agendador sobrevive a qualquer `Throwable` e não gira em falso com o broker fora. | Fase 2 |
 | `OutboxSqlDialect` | Diferenças MySQL/PostgreSQL (UUID binário ou nativo, JSON ou `jsonb`, timestamps) | Fase 2 |
-| `PublishFailureClassifier` | Retriável (broker fora, timeout), não retriável (registro grande demais, autorização) ou não classificado | Fase 2 |
+| `PublishFailureClassifier` | Retriável (broker fora, timeout, autenticação/autorização, versão incompatível, interrupção), não retriável (registro grande demais, não serializável, nome de tópico inválido) ou não classificado | Fase 2 |
 | `KafkaProducerLoggingAutoConfiguration` | Registra falhas de envio **sem** o conteúdo do registro (os payloads têm identificadores de clientes) | Fase 2 |
 
 O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, apenas o Orders o liga. Configuração em `OutboxProperties` (`saga.messaging.outbox.relay.*`): intervalo de polling, tamanho do lote, lease, timeout de envio, backoff, jitter e limite de falhas não classificadas. A validação na inicialização exige lease maior que o timeout de envio.
@@ -35,4 +35,4 @@ O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, apen
 ./mvnw -pl messaging-support verify
 ```
 
-São 29 testes unitários e de arquitetura e 22 de integração. O contrato do outbox roda contra **MySQL e PostgreSQL** reais com o mesmo Kafka (`AbstractOutboxRelayIT`). Os testes de integração exigem Docker.
+São 33 testes unitários e de arquitetura e 26 de integração. O contrato do outbox roda contra **MySQL e PostgreSQL** reais com o mesmo Kafka (`AbstractOutboxRelayIT`). Os testes de integração exigem Docker.

@@ -86,7 +86,7 @@ stateDiagram-v2
     PENDING --> IN_FLIGHT: claim (SKIP LOCKED + lease + attempts+1)
     IN_FLIGHT --> SENT: ack do broker e fencing ok
     IN_FLIGHT --> PENDING: erro retriável → backoff (1 s … 60 s, jitter)
-    IN_FLIGHT --> PARKED: erro não retriável (ex. RecordTooLarge) ou 10 falhas não classificadas
+    IN_FLIGHT --> PARKED: erro do próprio registro (ex. RecordTooLarge) ou 10 falhas não classificadas
     IN_FLIGHT --> IN_FLIGHT: lease expirado → outro relay assume (mesmo eventId)
     SENT --> [*]
 ```
@@ -99,6 +99,10 @@ stateDiagram-v2
 | Relay "zumbi" não sobrescreve | `WHERE lease_owner = ? AND attempts = ?` (fencing) | `republishesWithTheSameEventIdAfterACrashAndFencesTheStaleRelay` |
 | Ordem por pedido | `NOT EXISTS` de evento anterior não enviado do mesmo agregado; chave Kafka = `orderId` | `preservesPublicationOrderPerAggregate` |
 | Relays concorrentes não duplicam | `FOR UPDATE SKIP LOCKED` | `concurrentRelaysNeverClaimTheSameEvent` (60 eventos, 2 relays) |
+| Um claim só trava as linhas que devolve | Duas consultas na ordem do índice `(status, next_attempt_at)`; sem *filesort* | `aClaimLocksOnlyTheRowsItReturns` (MySQL e PostgreSQL) |
+| O ciclo cabe no lease mesmo com o broker fora | Prazo começa antes dos envios; o lote para no 1º erro síncrono retriável | `aSynchronousSendFailureEndsTheCycleWithoutBlockingOnEveryRecord` |
+| Indisponibilidade nunca estaciona eventos | Autenticação, autorização, versão e interrupção são retriáveis; só erros do registro vão para `PARKED` | `OutboxUnitTest.environmentProblemsAreRetriedNotParked` |
+| O relay não morre em silêncio | O agendador captura qualquer `Throwable`; um lote cheio sem progresso espera o próximo ciclo | `OutboxRelaySchedulerTest` |
 | Duplicata possível e identificável | Mesmo `eventId` em toda republicação (*at-least-once*) | Teste de crash do relay |
 | Nada é descartado em silêncio | `PARKED` com `last_error`; nunca `DELETE` | `parksEventsThatCanNeverBePublished` |
 
@@ -123,3 +127,6 @@ stateDiagram-v2
 - Sem `traceparent` no outbox nem `traceId` nos erros até a Fase 6.
 - Swagger UI e `/v3/api-docs` ficam habilitados em qualquer ambiente até existirem os perfis (PEND-F1-01 e PEND-F2-03).
 - Ordem por agregado: o relay publica no máximo **um** evento pendente por pedido em cada ciclo. Isso basta para o volume da v1 (≤ 2 eventos por pedido no Orders).
+- A ordem por agregado usa o `created_at` gravado pela aplicação; relógios divergentes entre instâncias poderiam inverter eventos do mesmo pedido gravados quase ao mesmo tempo (não ocorre hoje: um evento por pedido).
+- Um evento `PARKED` bloqueia os eventos seguintes do mesmo pedido até ser reenfileirado (*head-of-line*, intencional). O procedimento de reenfileiramento é da Fase 5 (PEND-F2-05).
+- `OrderSnapshot` ainda não carrega `stalled_since`, e a entidade não tem `@Version`: as atualizações da Fase 4 precisam incluir os dois (ou lock pessimista, como prevê o blueprint) antes de alterar pedidos existentes (PEND-F2-08).

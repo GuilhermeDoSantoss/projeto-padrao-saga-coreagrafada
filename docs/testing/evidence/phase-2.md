@@ -4,17 +4,17 @@
 
 ## 1. Build e testes
 
-Comando: `./mvnw -B -ntp clean verify` (todos os módulos). Término: **2026-12-14T06:41:34Z**, `BUILD SUCCESS`.
+Comando: `./mvnw -B -ntp clean verify` (todos os módulos), que desde a revisão da Fase 2 também executa **Spotless** (formatação), **SpotBugs** (análise estática) e **JaCoCo** (cobertura). Última execução: término **2026-12-14T07:21:38Z**, `BUILD SUCCESS`, SpotBugs com **0 achados** nos 4 módulos, Spotless sem violações.
 
-| Módulo | Unitários e arquitetura (Surefire) | Integração (Failsafe, Testcontainers) | Falhas |
-|---|---|---|---|
-| `messaging-support` | 29 | 22 | 0 |
-| `orders-service` | 55 | 25 | 0 |
-| `inventory-service` | 3 | 13 | 0 |
-| `payments-service` | 3 | 9 | 0 |
-| **Total** | **90** | **69** | **0** |
+| Módulo | Unitários e arquitetura (Surefire) | Integração (Failsafe, Testcontainers) | Falhas | Cobertura de linhas (JaCoCo, informativa) |
+|---|---|---|---|---|
+| `messaging-support` | 33 | 26 | 0 | 85,2% (462/542); ramos 75,4% |
+| `orders-service` | 57 | 26 | 0 | 94,9% (468/493); ramos 64,8% |
+| `inventory-service` | 3 | 13 | 0 | — (só a classe de bootstrap) |
+| `payments-service` | 3 | 9 | 0 | — (só a classe de bootstrap) |
+| **Total** | **96** | **74** | **0** | |
 
-Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **89 testes**.
+Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **100 testes**: 89 na primeira entrega (execução de 06:41:34Z: 90 + 69 = 159) e 11 na revisão independente ([seção 7](#7-revisão-independente-e-segunda-rodada-de-correções)).
 
 ### 1.1. Testes novos e o que provam
 
@@ -33,7 +33,9 @@ Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **89 testes**.
 
 ## 2. Smoke test na stack Docker Compose
 
-Comandos: `scripts/infra-up.sh`, `scripts/start-services.sh`, `scripts/smoke-test.sh --with-services`. Resultado: **35/35** verificações aprovadas às **2026-12-14T06:37:32Z** (27 da Fase 1 + 8 novas):
+Comandos: `scripts/infra-up.sh`, `scripts/start-services.sh`, `scripts/smoke-test.sh --with-services`. Resultado: **34/34** verificações aprovadas (27 da Fase 1 + 7 novas), às 2026-12-14T06:37:32Z e de novo, depois da revisão, às **2026-12-14T07:22:49Z**.
+
+> **Correção:** a primeira versão deste documento e do PR #17 dizia "35/35". A contagem usava `grep -c "[ ok ]"`, que também conta a linha final "all smoke checks passed". O número real de verificações é 34 (defeito de documentação F2-D07).
 
 ```text
 [info] Orders flow (Phase 2)
@@ -149,3 +151,35 @@ A coluna `payload` é do tipo `JSON` no MySQL, que **normaliza** o documento (or
 | `traceId` no Problem Details e `traceparent` no outbox | Dependem do OpenTelemetry (Fase 6); hoje ficam ausentes, não nulos inventados | PEND-F2-02 |
 | E2E completos da saga (E2E-01/02/03) | Exigem Inventory e Payments | [E2E_SCENARIOS.md](../E2E_SCENARIOS.md) |
 | Execução no notebook pessoal | Não é requisito | — |
+
+## 7. Revisão independente e segunda rodada de correções
+
+Depois da abertura do PR #17, uma **segunda revisão, independente** (um agente revisor que recebeu o código e a especificação, não as conclusões da primeira revisão) procurou defeitos de concorrência, transação, perda de eventos, contrato HTTP, domínio, schema e testes falsamente positivos. Ela confirmou como corretos a idempotência sob concorrência, os limites transacionais, o fencing, o UUIDv7 e o contrato RFC 9457, e trouxe os achados abaixo. **Cada achado foi verificado no código antes de corrigir**, e cada correção começou por um teste que falhava contra o código antigo (vermelho) e passou depois da correção (verde).
+
+| # | Achado (severidade) | Prova antes da correção (vermelho) | Correção | Prova depois (verde) |
+|---|---|---|---|---|
+| R2-01 | O prazo do lote começava **depois** dos envios; com o broker fora e o producer sem metadados, cada envio bloqueava `max.block.ms` (50 × 10 s ≫ lease de 60 s), permitindo que outro relay reassumisse linhas ainda em envio (média) | `aSynchronousSendFailureEndsTheCycleWithoutBlockingOnEveryRecord`: ciclo de **8,0 s** para 4 registros (MySQL e PostgreSQL) | Prazo calculado antes dos envios; o lote para no 1º erro síncrono retriável | Mesmo teste, < 5 s nos dois bancos |
+| R2-02 | **MySQL:** o claim (`OR` + `ORDER BY created_at`) fazia *filesort* e travava **todas** as linhas elegíveis antes do `LIMIT`; um segundo relay não achava trabalho (média) | `aClaimLocksOnlyTheRowsItReturns`: o segundo relay recebeu **0** linhas no MySQL (no PostgreSQL passava) | Duas consultas na ordem do índice `(status, next_attempt_at)`; sem migration nova | Mesmo teste verde nos dois bancos |
+| R2-03 | Autenticação e versão incompatível iam para `PARKED`, e o *drain* repetia o ciclo imediatamente: uma rotação de credencial estacionaria o backlog inteiro em segundos (média) | `environmentProblemsAreRetriedNotParked`; `aFullBatchThatPublishedNothingWaitsForTheNextPollInsteadOfSpinning` (centenas de ciclos em 0,7 s) | `PARKED` só para erros do registro; autorização também passou a ser retriável (mudança registrada no ADR-005); o *drain* só continua se o lote fez progresso | Testes verdes |
+| R2-04 | Um `Error` dentro do ciclo cancelava a tarefa periódica para sempre, com o serviço aparentemente saudável (baixa) | `anErrorInOneCycleDoesNotStopTheRelay` | O agendador captura qualquer `Throwable` e registra em ERROR | Teste verde |
+| R2-05 | A interrupção no desligamento consumia uma das 10 tentativas não classificadas (baixa) | `environmentProblemsAreRetriedNotParked` | `InterruptedException` é retriável | Teste verde |
+| R2-06 | O jitter passava do teto de 60 s (até 72 s), contra o blueprint §12.1 (baixa) | `retryDelayFollowsTheCappedBackoffPlusBoundedJitter` | `min(backoff + jitter, 60 s)` | Teste verde |
+| R2-07 | O domínio aceitava autorização com total 0, que o CHECK `total_amount_cents > 0` rejeitaria no commit (baixa) | `anAuthorizationMustCarryAPositiveTotal` | Regra no aggregate (`Money.isPositive`) | Teste verde |
+| R2-08 | `"quantity": 2.7` virava 2 e `"quantity": "2"` era aceito (baixa) | `quantityMustBeAJsonIntegerNotADecimalOrAString` | Coerção estrita para inteiros no Jackson do HTTP (`JsonInputConfiguration`) | Teste verde e `OrderApiIT.theRunningServiceRejectsNonIntegerQuantities` |
+| R2-09 | Testes fracos: o IT do outbox no MySQL rodava em REPEATABLE READ (produção usa READ COMMITTED); o teste de crash tinha uma asserção que não podia falhar e não verificava o `event-id` da duplicata | Leitura do teste | `IsolationLevelDataSourceAdapter` em READ COMMITTED; o teste agora prova que as duas cópias têm o mesmo `event-id` | Testes verdes |
+
+Também registrados, sem correção de código nesta fase: a ordem por agregado depende do relógio de quem grava, e um `PARKED` bloqueia os eventos seguintes do mesmo pedido (documentados no ADR-005 e em `orders-service.md`); `OrderSnapshot` sem `stalled_since` e entidade sem `@Version` (PEND-F2-08, Fase 4).
+
+### 7.1. Análise estática (nova no gate)
+
+| Ferramenta | Resultado inicial | Tratamento |
+|---|---|---|
+| SpotBugs 4.10.5 (esforço máximo) | 13 achados | Corrigidos os reais: `ProvisioningReport` expunha listas mutáveis; `Money.of` capturava `NullPointerException`; `HttpStatus.valueOf` lançava exceção para status não padrão; `getProperties()` (nulo) chamado duas vezes no `ApiExceptionHandler`. Excluídos com justificativa em `config/spotbugs/exclude.xml`: `CT_CONSTRUCTOR_THROW` (classes proxiadas pelo Spring não podem ser `final`) e `VA_FORMAT_STRING_USES_NEWLINE` em SQL. Resultado final: **0 achados**. |
+| Spotless (palantir-java-format) | 52 arquivos Java fora do padrão (medido numa cópia isolada antes das correções) | Formatação aplicada uma vez (mudança mecânica, commit separado); o `verify` falha em qualquer violação nova |
+| JaCoCo | — | Relatório gerado no `verify` e publicado como artefato do CI, sem meta artificial |
+
+### 7.2. Defeitos de documentação
+
+| # | Defeito | Correção |
+|---|---|---|
+| F2-D07 | O smoke test foi relatado como "35/35"; o `grep` contava também a linha final de resumo. São 34 verificações. | Corrigido aqui, no README, no checklist e na descrição do PR #17 |
