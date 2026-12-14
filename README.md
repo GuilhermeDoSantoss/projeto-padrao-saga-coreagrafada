@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e **2 (Orders Service)** estão integradas em `main`: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. As correções da revisão independente da Fase 2 e os gates de qualidade (Spotless, SpotBugs, JaCoCo) estão no [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26), em revisão. Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e **2 (Orders Service)** estão integradas em `main`: criação idempotente de pedidos e publicação confiável de `orders.created` pelo Transactional Outbox. As correções da revisão independente da Fase 2 e os gates de qualidade (Spotless, SpotBugs, JaCoCo) foram consolidados em `main` pelo [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26). Estoque, pagamentos e compensações (Fases 3 e 4) **ainda não existem**, então os pedidos permanecem `PENDING`. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -343,7 +343,7 @@ Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos u
 | Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 75 testes |
 | Contrato de eventos | JSON Schema 2020-12 | `orders.created` v1 validado; demais nas Fases 3 e 4 |
 | E2E (20 cenários) | Serviços reais | E2E-13 e E2E-14 validados; E2E-05, 07 e 15 parciais. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 85,7% de linhas no `messaging-support`, 94,9% no Orders) | No `verify`, desde a revisão da Fase 2 |
+| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 85,7% de linhas no `messaging-support`, 95,3% no Orders) | No `verify`, desde a revisão da Fase 2 |
 | Smoke test | `scripts/smoke-test.sh` | 34 verificações (27 da Fase 1 + 7 do fluxo de pedidos) |
 
 Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
@@ -352,8 +352,9 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
-| Nuvem do Claude Code (branch de correções, SHA `800daf5`, 2026-12-14T07:51Z) | `./mvnw clean verify` (com Spotless, SpotBugs e JaCoCo) | **177 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
-| Nuvem do Claude Code (mesmo SHA, 2026-12-14T07:53Z) | `scripts/smoke-test.sh --with-services` | **34/34** |
+| Nuvem do Claude Code (`main` `1aa3e65`, Maven 3.10.3, 2026-12-14T08:11Z) | `./mvnw clean verify` (com Spotless, SpotBugs e JaCoCo) | **177 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
+| Nuvem do Claude Code (mesmo SHA, 2026-12-14T08:12Z) | `scripts/smoke-test.sh --with-services` | **34/34** |
+| GitHub Actions (`main`, push `1aa3e65`) | Build, integração e gitleaks | **Sucesso** ([run 49241068446](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49241068446)), com artefatos de cobertura |
 | Nuvem do Claude Code (código de `main` da Fase 1, 2026-12-14) | `./mvnw clean verify` e smoke | 70 testes, 0 falhas; 27/27 |
 | GitHub Actions (`main`, push `401aed1`) | Build, integração e gitleaks | **Sucesso** ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); o Dependency review só roda em PRs |
 | Notebook pessoal | — | Não executado (não é requisito) |
@@ -403,7 +404,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 |---|---|---|---|
 | 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
 | 1 | Foundation & Infrastructure | **Parcial**: implementação validada; gates de CI pendentes | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
-| 2 | Orders Service | **Integrada**; correções da revisão independente em revisão | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) → `main` (integrado); correções: [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) (aberto) |
+| 2 | Orders Service | **Integrada e consolidada**; falta só o *Dependency review* (configuração do repositório) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
 | 3 | Inventory Service | Não iniciada | — |
 | 4 | Payments e Saga completa | Não iniciada | — |
 | 5 | Reliability Engineering | Não iniciada | — |

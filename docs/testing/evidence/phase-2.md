@@ -4,12 +4,12 @@
 
 ## 1. Build e testes
 
-Comando: `./mvnw -B -ntp clean verify` (todos os módulos), que desde a revisão da Fase 2 também executa **Spotless** (formatação), **SpotBugs** (análise estática) e **JaCoCo** (cobertura). Última execução: branch `claude/phase-2-review-fixes`, SHA `800daf5`, término **2026-12-14T07:51:53Z**, `BUILD SUCCESS`, **0 falhas e 0 testes ignorados**, SpotBugs com **0 achados** nos 4 módulos, Spotless sem violações.
+Comando: `./mvnw -B -ntp clean verify` (todos os módulos), que desde a revisão da Fase 2 também executa **Spotless** (formatação), **SpotBugs** (análise estática) e **JaCoCo** (cobertura). Última execução: **SHA efetivo de `main` `1aa3e65`** (Maven 3.10.3), término **2026-12-14T08:11:36Z**, `BUILD SUCCESS`, **0 falhas e 0 testes ignorados**, SpotBugs com **0 achados** nos 4 módulos, Spotless sem violações.
 
 | Módulo | Unitários e arquitetura (Surefire) | Integração (Failsafe, Testcontainers) | Falhas | Cobertura de linhas (JaCoCo, informativa) |
 |---|---|---|---|---|
 | `messaging-support` | 38 | 26 | 0 | 85,7% (478/558); ramos 75,8% |
-| `orders-service` | 58 | 27 | 0 | 94,9% (468/493); ramos 65,6% |
+| `orders-service` | 58 | 27 | 0 | 95,3% (470/493); ramos 65,6% (a mesma árvore mediu 94,9% em `800daf5`: caminhos de retry dependentes de tempo; por isso a cobertura é só informativa) |
 | `inventory-service` | 3 | 13 | 0 | — (só a classe de bootstrap) |
 | `payments-service` | 3 | 9 | 0 | — (só a classe de bootstrap) |
 | **Total** | **102** | **75** | **0** | |
@@ -33,7 +33,7 @@ Baseline da Fase 1: 70 testes (28 + 42). A Fase 2 acrescentou **107 testes**: 89
 
 ## 2. Smoke test na stack Docker Compose
 
-Comandos: `scripts/infra-up.sh`, `scripts/start-services.sh`, `scripts/smoke-test.sh --with-services`. Resultado: **34/34** verificações aprovadas (27 da Fase 1 + 7 novas), às 2026-12-14T06:37:32Z (código do PR #17) e de novo às **2026-12-14T07:53:02Z** (SHA `800daf5`, com as correções). Na segunda execução, a *liveness* do Orders também mostrou o componente novo: `{"livenessState":UP, "outboxRelay":UP}`.
+Comandos: `scripts/infra-up.sh`, `scripts/start-services.sh`, `scripts/smoke-test.sh --with-services`. Resultado: **34/34** verificações aprovadas (27 da Fase 1 + 7 novas), às 2026-12-14T06:37:32Z (código do PR #17) de novo às 07:53:02Z (SHA `800daf5`, com as correções) e às **2026-12-14T08:12:50Z** (`main` `1aa3e65`). Na segunda execução, a *liveness* do Orders também mostrou o componente novo: `{"livenessState":UP, "outboxRelay":UP}`.
 
 > **Correção:** a primeira versão deste documento e do PR #17 dizia "35/35". A contagem usava `grep -c "[ ok ]"`, que também conta a linha final "all smoke checks passed". O número real de verificações é 34 (defeito de documentação F2-D07).
 
@@ -154,7 +154,7 @@ A coluna `payload` é do tipo `JSON` no MySQL, que **normaliza** o documento (or
 
 ## 7. Revisão independente e segunda rodada de correções
 
-> **Linha do tempo.** O [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) foi integrado em `main` em 2026-12-14T07:02:32Z com o head `3654fa9`, **antes** das correções abaixo. Elas foram reconstruídas sobre `main` no branch `claude/phase-2-review-fixes` e seguem no [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26), com a formatação mecânica isolada num commit `style:` separado das correções de concorrência e transação.
+> **Linha do tempo.** O [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) foi integrado em `main` em 2026-12-14T07:02:32Z com o head `3654fa9`, **antes** das correções abaixo. Elas foram reconstruídas sobre `main` no branch `claude/phase-2-review-fixes`. Esse branch foi primeiro integrado por engano no branch antigo ([#19](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/19), 07:54:46Z) e depois **consolidado em `main` pelo [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26)** (08:05:36Z; os 13 commits são ancestrais de `main`, conferido com `git merge-base --is-ancestor`), com a formatação mecânica isolada num commit `style:` separado das correções de concorrência e transação.
 
 Depois da abertura do PR #17, uma **revisão independente** (um agente revisor que recebeu o código e a especificação, não as conclusões da primeira revisão) procurou defeitos de concorrência, transação, perda de eventos, contrato HTTP, domínio, schema e testes falsamente positivos. Ela confirmou como corretos a idempotência sob concorrência, os limites transacionais, o fencing, o UUIDv7 e o contrato RFC 9457. **Cada achado foi verificado no código antes de corrigir**, e cada correção começou por um teste que falhava contra o código antigo (vermelho) e passou depois (verde).
 
