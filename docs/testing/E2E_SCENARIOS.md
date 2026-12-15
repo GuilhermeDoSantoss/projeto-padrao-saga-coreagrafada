@@ -3,6 +3,10 @@
 > Registro de acompanhamento dos cenários definidos no MASTER ENGINEERING PROMPT V2.0 (§21.4) e detalhados na [estratégia de testes](test-strategy.md#3-mapa-e2e-01e2e-20).
 > **Regra:** um cenário só fica ✅ Validado quando o teste existe **e** foi executado com sucesso, com evidência (run do CI ou registro em `docs/testing/evidence/`). Legenda no [checklist mestre](../PROJECT_CHECKLIST.md#3-legenda-de-estados).
 
+**Situação na Fase 6 (2026-12-15, branch `claude/phase-6-observability`, base `main` `0bf5a4a`):**
+- Os **18 cenários validados continuam verdes** com a instrumentação ligada (o módulo E2E agora sobe também um Jaeger e os três serviços exportam traces com amostragem de 100%); E2E-15 e E2E-20 sem mudança.
+- A Fase 6 não cria cenários novos no catálogo dos 20: ela acrescenta **5 testes E2E de observabilidade** (`SagaObservabilityIT`, seção abaixo), que provam a propagação do trace entre Orders, Inventory e Payments e que a telemetria não interfere no negócio.
+
 **Situação em 2026-12-15 (auditoria geral, branch `claude/audit-consolidation`, base `main` `a1a4bd6`):**
 - **18 validados:** E2E-01 a 14 e 16 a 19. A auditoria acrescentou E2E-06 (os 8 grupos reconsumindo tudo, com e sem a Inbox), E2E-18 (compensação com o Kafka fora) e E2E-19 (duas JVMs do Payments).
 - **Em andamento:** E2E-15, com o motivo na própria linha.
@@ -37,6 +41,18 @@
 | E2E-18 | Falha na publicação da compensação: o outbox permite retomar | 5, auditoria | `InventoryKafkaOutageIT.aCompensationDecidedWhileKafkaIsDownIsPublishedWhenItReturns` (PostgreSQL e Kafka reais) | — | ✅ Validado | Kafka congelado: a liberação é gravada (saldos `5/0/0`) e o `inventory.released` espera `PENDING` com tentativas; quando o broker volta, ele é publicado **uma vez** (`SENT`, 1 linha) e o saldo não volta duas vezes | [audit-2026-12-15.md](evidence/audit-2026-12-15.md) | 2026-12-15 (Claude Code, auditoria, commit `0d2bf3a`) |
 | E2E-19 | Consumidores concorrentes: invariantes preservadas | 4–5, auditoria | **Várias JVMs:** `ReliabilityIT.twoPaymentsInstancesShareTheWorkWithoutProcessingAnyPaymentTwice`; mesmo banco, entregas concorrentes: `OrderSagaEventsIT.contradictoryEventsDeliveredConcurrentlyLeaveOneCoherentOutcomePerOrder`, `StockConcurrencyIT.confirmationAndCompensationRacingOnOneReservationApplyExactlyOne`, `PaymentWorkerIT.concurrentWorkersNeverProcessTheSamePaymentTwice` | — | ✅ Validado | Duas JVMs do Payments no mesmo consumer group (2 membros) e no mesmo banco: 12 pedidos simultâneos, todos `CONFIRMED`, **1 pagamento e 1 cobrança por pedido**, nenhuma cobrança órfã. Orders e Inventory protegem a concorrência por lock de linha, provado com entregas concorrentes reais | [audit-2026-12-15.md](evidence/audit-2026-12-15.md) | 2026-12-15 (Claude Code, auditoria, commit `0d2bf3a`) |
 | E2E-20 | Redis indisponível | — | — | — | ⚫ Não aplicável | — | Redis fora da v1 ([ADR-012](../adr/ADR-012-redis-not-in-v1.md)) | — |
+
+## Testes E2E de observabilidade (Fase 6)
+
+Executados com os três jars reais, MySQL, PostgreSQL, Kafka e **Jaeger** (Testcontainers). O trace id nunca é aceito pela palavra do serviço: é lido do outbox das três bases, dos headers Kafka e da API do Jaeger, e os três precisam concordar ([ADR-010](../adr/ADR-010-distributed-observability.md), [observability.md](../operations/observability.md)).
+
+| Teste (`SagaObservabilityIT`) | Cenário | Verifica |
+|---|---|---|
+| `aConfirmedSagaIsOneTraceAcrossTheThreeServicesTheOutboxAndKafka` | Fluxo A (E2E-01) | Mesmo `traceId` no `traceparent` das linhas de outbox de `orders_db`, `inventory_db` e `payments_db`, em `payments.traceparent` e no header de cada um dos 4 registros Kafka (**exatamente um** header por registro); no Jaeger, spans dos três serviços (`order.create`, `stock.reserve`, `payment.request`, `payment attempt`, `payment provider authorize`, `order.confirm`, `stock.confirm`, `outbox publish`) numa **única árvore conectada** com raiz no `POST`; o id do pedido como atributo de span; o log JSON do Orders com o `traceId` ao lado do `orderId` |
+| `theRejectionAndTheCompensationAreTracedWithTheSaga` | Fluxos B e C (E2E-02, E2E-03) | Rejeição só com Orders e Inventory no trace; pagamento recusado com `stock.release` (desfecho `RELEASED`), `order.begin-cancellation` e `order.complete-cancellation` no trace do pedido, árvore conectada |
+| `twoConcurrentOrdersNeverShareATrace` | Concorrência | Dois pedidos simultâneos: cada um com um único `traceId` em todas as bases, distintos entre si; nenhum span do trace de um cita o outro |
+| `theSagaCompletesNormallyWhileTheTraceBackendIsDown` | Backend de traces fora | Jaeger congelado (`docker pause`): pedido `CONFIRMED`, reserva `CONFIRMED`, saldos `2/0/1`, um único pagamento; o contexto continua propagado (um `traceId` no outbox) |
+| `metricsAreExposedWithBoundedLabelsOnly` | Métricas e cardinalidade | `/actuator/prometheus` dos três serviços com `saga_step`, `saga_duration`, outbox, provider, tentativas de pagamento e `saga_consumer_lag`; **nenhum** id de pedido, de pagamento ou de trace como label; `/actuator/env` → 404 |
 
 ## Como atualizar
 
