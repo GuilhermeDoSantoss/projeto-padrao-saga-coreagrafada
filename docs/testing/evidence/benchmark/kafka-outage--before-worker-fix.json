@@ -1,0 +1,218 @@
+{
+  "scenario": "kafka-outage",
+  "label": "",
+  "note": "Kafka congelado por 30 s no meio da carga: backlog do outbox e retomada",
+  "config": {
+    "rate": 10,
+    "duration": "90s",
+    "products": 20,
+    "stock": 10000,
+    "customer": "demo-customer-bench",
+    "payment": "PIX",
+    "quantity": 1,
+    "pause_kafka": [
+      20,
+      30
+    ]
+  },
+  "run_id": "kafka-outage-1d8fa182",
+  "started_utc": "2026-12-15T12:01:35Z",
+  "load_seconds": 90.2,
+  "drain_seconds_after_load": 36.0,
+  "orders_requested": 901,
+  "orders_accepted_201": 901,
+  "orders_rejected_http": 0,
+  "dropped_iterations": 0,
+  "throughput_accepted_per_s": 9.99,
+  "sagas_finished": 901,
+  "http_client_ms": {
+    "med": 6.2,
+    "p(95)": 10.2,
+    "p(99)": 16.8,
+    "max": 31.0
+  },
+  "http_server_ms": {
+    "p50": 5.7,
+    "p95": 9.6,
+    "p99": 15.1,
+    "count": 901
+  },
+  "saga_duration_ms": {
+    "CONFIRMED": {
+      "p50": 32952.2,
+      "p95": 39355.5,
+      "p99": 39940.2,
+      "count": 901
+    }
+  },
+  "steps_ms": {
+    "order.create": {
+      "p50": 5.2,
+      "p95": 9.0,
+      "p99": 14.0,
+      "count": 901
+    },
+    "stock.reserve": {
+      "p50": 2.4,
+      "p95": 5.6,
+      "p99": 10.7,
+      "count": 906
+    },
+    "stock.confirm": {
+      "p50": 2.0,
+      "p95": 5.2,
+      "p99": 8.4,
+      "count": 901
+    },
+    "stock.release": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "count": 0
+    },
+    "payment.request": {
+      "p50": 2.6,
+      "p95": 6.8,
+      "p99": 9.6,
+      "count": 901
+    },
+    "payment.provider.authorize": {
+      "p50": 1.6,
+      "p95": 3.2,
+      "p99": 5.8,
+      "count": 901
+    }
+  },
+  "outbox_publish_delay_ms": {
+    "orders": {
+      "p50": 330.8,
+      "p95": 22314.4,
+      "p99": 30232.0,
+      "count": 1802
+    },
+    "inventory": {
+      "p50": 285.0,
+      "p95": 512.1,
+      "p99": 536.2,
+      "count": 901
+    },
+    "payments": {
+      "p50": 285.8,
+      "p95": 526.4,
+      "p99": 32295.9,
+      "count": 901
+    }
+  },
+  "gauges": {
+    "inventory.consumer_lag": {
+      "max": 5.0,
+      "avg": 0.579
+    },
+    "inventory.cpu": {
+      "max": 0.146,
+      "avg": 0.013
+    },
+    "inventory.heap_mb": {
+      "max": 57.997,
+      "avg": 46.371
+    },
+    "inventory.hikari_active": {
+      "max": 1.0,
+      "avg": 0.033
+    },
+    "inventory.hikari_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "inventory.outbox_oldest_age_s": {
+      "max": 30.0,
+      "avg": 6.901
+    },
+    "inventory.outbox_pending": {
+      "max": 94.0,
+      "avg": 23.14
+    },
+    "orders.consumer_lag": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "orders.cpu": {
+      "max": 0.333,
+      "avg": 0.022
+    },
+    "orders.heap_mb": {
+      "max": 78.832,
+      "avg": 64.28
+    },
+    "orders.hikari_active": {
+      "max": 2.0,
+      "avg": 0.074
+    },
+    "orders.hikari_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "orders.outbox_oldest_age_s": {
+      "max": 34.0,
+      "avg": 12.099
+    },
+    "orders.outbox_pending": {
+      "max": 49.0,
+      "avg": 17.504
+    },
+    "payments.consumer_lag": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "payments.cpu": {
+      "max": 0.215,
+      "avg": 0.018
+    },
+    "payments.heap_mb": {
+      "max": 54.754,
+      "avg": 43.837
+    },
+    "payments.hikari_active": {
+      "max": 1.0,
+      "avg": 0.174
+    },
+    "payments.hikari_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "payments.outbox_oldest_age_s": {
+      "max": 32.0,
+      "avg": 10.959
+    },
+    "payments.outbox_pending": {
+      "max": 25.0,
+      "avg": 10.413
+    }
+  },
+  "containers": {
+    "saga-commerce-mysql-1": {
+      "cpu": "2.15%",
+      "memory": "240MiB"
+    },
+    "saga-commerce-postgres-1": {
+      "cpu": "0.20%",
+      "memory": "62.93MiB"
+    },
+    "saga-commerce-kafka-1": {
+      "cpu": "3.46%",
+      "memory": "503.6MiB"
+    }
+  },
+  "jvm_rss": {
+    "orders-service": "508 MiB",
+    "inventory-service": "412 MiB",
+    "payments-service": "410 MiB"
+  },
+  "k6_stdout_tail": [
+    "    NETWORK",
+    "    data_received..................: 295 kB 3.3 kB/s",
+    "    data_sent......................: 275 kB 3.1 kB/s"
+  ],
+  "kafka_paused_seconds": 30.0,
+  "recovery_seconds_after_unpause": 76.2
+}

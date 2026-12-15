@@ -24,12 +24,15 @@ public record PaymentsProperties(
      * @param overdueAfter a PENDING or UNKNOWN payment due for longer than this means the worker is not keeping up
      * @param checkWindow finalized payments checked against the provider (by status query) on each run
      * @param checkLimit payments checked per run
+     * @param settleLag payments finalized more recently than this are checked on a later run (their transaction may
+     *     not have committed yet)
      */
     public record Reconciliation(
             @DefaultValue("1m") Duration interval,
             @DefaultValue("1m") Duration overdueAfter,
             @DefaultValue("1h") Duration checkWindow,
-            @DefaultValue("200") int checkLimit) {}
+            @DefaultValue("200") int checkLimit,
+            @DefaultValue("1m") Duration settleLag) {}
 
     /**
      * @param retention how long a processed event stays deduplicated; longer than the DLT retention plus a replay
@@ -63,11 +66,13 @@ public record PaymentsProperties(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("1s") Duration pollInterval,
             @DefaultValue("10") int batchSize,
-            @DefaultValue("30s") Duration lease) {
+            @DefaultValue("30s") Duration lease,
+            @DefaultValue("50") int maxBatchesPerPoll) {
 
         public Worker {
-            if (batchSize < 1 || lease.isNegative() || lease.isZero()) {
-                throw new IllegalArgumentException("saga.payments.worker needs batch-size >= 1 and a positive lease");
+            if (batchSize < 1 || lease.isNegative() || lease.isZero() || maxBatchesPerPoll < 1) {
+                throw new IllegalArgumentException(
+                        "saga.payments.worker needs batch-size >= 1, a positive lease and max-batches-per-poll >= 1");
             }
         }
     }

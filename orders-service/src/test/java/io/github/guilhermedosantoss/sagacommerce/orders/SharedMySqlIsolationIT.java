@@ -71,6 +71,51 @@ class SharedMySqlIsolationIT {
         }
     }
 
+    /**
+     * A-F8: in a MySQL grant, {@code _} is a wildcard; {@code orders_db.*} also matched {@code orders1db}, so the
+     * service user could create and own databases outside its schema.
+     */
+    @Test
+    void theGrantCoversOnlyTheServiceDatabaseNotNamesMatchingItsWildcard() throws SQLException {
+        try (Connection orders = connect("orders_db", "orders_app", "orders-test-pass");
+                Statement statement = orders.createStatement()) {
+            assertThatThrownBy(() -> statement.execute("CREATE DATABASE orders1db"))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("denied");
+            StringBuilder grants = new StringBuilder();
+            try (var result = statement.executeQuery("SHOW GRANTS")) {
+                while (result.next()) {
+                    grants.append(result.getString(1)).append('\n');
+                }
+            }
+            assertThat(grants.toString())
+                    .contains("`orders\\_db`.*")
+                    .doesNotContain("ALL PRIVILEGES")
+                    .doesNotContain("WITH GRANT OPTION");
+        }
+    }
+
+    @Test
+    void theExplicitPrivilegesAreEnoughForMigrationsAndTheApplication() throws SQLException {
+        try (Connection payments = connect("payments_db", "payments_app", "payments-test-pass");
+                Statement statement = payments.createStatement()) {
+            statement.execute("CREATE TABLE parent_probe (id INT PRIMARY KEY)");
+            statement.execute("CREATE TABLE child_probe (id INT PRIMARY KEY, parent_id INT NOT NULL,"
+                    + " CONSTRAINT fk_probe FOREIGN KEY (parent_id) REFERENCES parent_probe (id))");
+            statement.execute("CREATE INDEX ix_probe ON child_probe (parent_id)");
+            statement.execute("ALTER TABLE child_probe ADD COLUMN note VARCHAR(20) NULL");
+            statement.execute("INSERT INTO parent_probe VALUES (1)");
+            statement.execute("INSERT INTO child_probe (id, parent_id) VALUES (1, 1)");
+            statement.execute("UPDATE child_probe SET note = 'x' WHERE id = 1");
+            try (var locked = statement.executeQuery("SELECT id FROM child_probe FOR UPDATE SKIP LOCKED")) {
+                assertThat(locked.next()).isTrue();
+            }
+            statement.execute("DELETE FROM child_probe");
+            statement.execute("DROP TABLE child_probe");
+            statement.execute("DROP TABLE parent_probe");
+        }
+    }
+
     private static Connection connect(String database, String user, String password) throws SQLException {
         String url = "jdbc:mysql://%s:%d/%s?allowPublicKeyRetrieval=true&sslMode=DISABLED"
                 .formatted(MYSQL.getHost(), MYSQL.getMappedPort(3306), database);

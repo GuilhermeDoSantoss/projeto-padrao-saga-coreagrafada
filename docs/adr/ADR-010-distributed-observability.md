@@ -63,5 +63,17 @@ v3.17.0, Grafana 13.4.0. Jaeger fica na 2.20.0 de propósito: a 2.21.0 removeu a
 quando o datasource do Grafana passar a usar a API v3. Operação: [docs/operations/observability.md](../operations/observability.md); evidências:
 [docs/testing/evidence/phase-6.md](../testing/evidence/phase-6.md).
 
+## Nota da revisão final, PR 2 (2026-12-15)
+
+Sem mudança de arquitetura; correções e o que a decisão deixava para depois.
+
+- **Porta de gerenciamento (PEND-F6-03):** a linha "Exposição" da tabela acima ("em produção, porta de gerência") foi implementada. O Actuator usa 9081 a 9083, e a API escuta em loopback (ADR-015).
+- **SLIs, SLOs candidatos e alertas (PEND-F6-04, PEND-F7-01):** *recording rules* e *burn rate* multi-janela, com testes `promtool` no CI. A lista está em [slos.md](../operations/slos.md).
+- **Histogramas:** `saga.duration`, `saga.outbox.publish.delay` e `saga.step` ganharam teto (`maximum-expected-value`) e *buckets* de SLO. Antes, todo quantil acima de 30 s era cortado (N1).
+- **Rótulo reservado:** a *tag* da reconciliação passou de `job` para `task`. O Prometheus renomeava `job` para `exported_job`.
+- **Idade do outbox:** medida na fotografia do backlog, não no *scrape*. Antes, crescia até 30 s depois da publicação.
+- **Jaeger:** o armazenamento em memória ficou limitado a 2.000 traces (`observability/jaeger.yaml`, a configuração *all-in-one* da 2.20.0 com só essa mudança), com `GOMEMLIMIT`. Sem o limite, o contêiner foi morto por falta de memória durante o benchmark e perdeu todos os traces.
+- **Custo da amostragem:** a medição de 100% contra 10% ficou abaixo do ruído do ambiente ([performance-baseline.md](../testing/evidence/performance-baseline.md) §4). O padrão de produção continua 10%.
+
 ## Referências
 fidelissauro.dev/observabilidade (três pilares, RED, USE, Golden Signals, percentis e custo de indexação); fidelissauro.dev/performance-capacidade-escalabilidade (percentis e saturação).

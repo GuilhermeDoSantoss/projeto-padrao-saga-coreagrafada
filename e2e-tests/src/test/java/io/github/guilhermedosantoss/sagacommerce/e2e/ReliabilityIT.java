@@ -495,12 +495,26 @@ class ReliabilityIT extends SagaEndToEndTest {
 
     private static ReadinessCheck inventoryReady() {
         return ReadinessCheck.http(stack.service("inventory-service")
-                .uri("/actuator/health/readiness")
+                .managementUri("/actuator/health/readiness")
                 .toString());
     }
 
     private static int inventoryReadiness() {
-        return get("inventory-service", "/actuator/health/readiness").status();
+        try {
+            return java.net.http.HttpClient.newHttpClient()
+                    .send(
+                            java.net.http.HttpRequest.newBuilder(stack.service("inventory-service")
+                                            .managementUri("/actuator/health/readiness"))
+                                    .timeout(Duration.ofSeconds(5))
+                                    .build(),
+                            java.net.http.HttpResponse.BodyHandlers.discarding())
+                    .statusCode();
+        } catch (java.io.IOException ex) {
+            return -1;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
     /** Waits until a record of this order is parked in the dead-letter topic and returns the newest one. */

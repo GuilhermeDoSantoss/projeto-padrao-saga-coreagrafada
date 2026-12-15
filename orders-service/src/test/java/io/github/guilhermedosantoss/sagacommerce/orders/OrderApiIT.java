@@ -29,6 +29,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -59,6 +60,9 @@ class OrderApiIT {
 
     @LocalServerPort
     private int port;
+
+    @LocalManagementPort
+    private int managementPort;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -249,9 +253,44 @@ class OrderApiIT {
         assertThat(ordersOf(customer)).isZero();
     }
 
+    /** A-F6: a valid body padded past the limit is refused, whether its length is declared or chunked. */
+    @Test
+    void anOversizedBodyIsRefusedWith413WithoutCreatingAnOrder() throws Exception {
+        String customer = uniqueCustomer();
+        String padded = body(customer, 1, "PIX").replace("{", "{" + " ".repeat(20 * 1024));
+
+        ResponseEntity<JsonNode> declared = post(uniqueKey(), padded);
+        assertThat(declared.getStatusCode().value()).isEqualTo(413);
+        assertThat(declared.getBody().get("code").asString()).isEqualTo("PAYLOAD_TOO_LARGE");
+
+        java.net.http.HttpResponse<String> chunked = java.net.http.HttpClient.newHttpClient()
+                .send(
+                        java.net.http.HttpRequest.newBuilder(
+                                        java.net.URI.create("http://localhost:" + port + "/api/v1/orders"))
+                                .header("Idempotency-Key", uniqueKey())
+                                .header("Content-Type", "application/json")
+                                .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(
+                                        () -> new java.io.ByteArrayInputStream(
+                                                padded.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+                                .build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(chunked.statusCode()).as(chunked.body()).isEqualTo(413);
+        assertThat(chunked.body()).contains("PAYLOAD_TOO_LARGE");
+
+        assertThat(ordersOf(customer)).isZero();
+        assertThat(post(uniqueKey(), body(customer, 1, "PIX")).getStatusCode().value())
+                .as("an ordinary body is still accepted")
+                .isEqualTo(201);
+    }
+
     @Test
     void livenessIncludesTheOutboxRelay() {
-        ResponseEntity<JsonNode> liveness = get("/actuator/health/liveness");
+        ResponseEntity<JsonNode> liveness = RestClient.create("http://localhost:" + managementPort)
+                .get()
+                .uri("/actuator/health/liveness")
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
+                .toEntity(JsonNode.class);
 
         assertThat(liveness.getStatusCode().value()).isEqualTo(200);
         assertThat(liveness.getBody().at("/components/outboxRelay/status").asString())
@@ -284,8 +323,8 @@ class OrderApiIT {
                 .as("INV-07")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_denied_released");
-        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLATION_PENDING", null, "DENIED", null, null))
-                .as("a denial always names its payment")
+        assertThatThrownBy(() -> insertOrder(id, 1, "PENDING", null, "DENIED", null, null))
+                .as("a denial always names its payment, whatever the status")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_denied_has_payment");
         assertThatThrownBy(() -> jdbc.update("""
@@ -295,6 +334,17 @@ class OrderApiIT {
                 .as("INV-06: orders.confirmed needs the reservation")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_confirmed_reservation");
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO orders (id, customer_id, product_id, quantity, payment_type, status, payment_outcome,
+                                    payment_id, created_at, updated_at)
+                VALUES (?, 'check-customer', ?, 1, 'PIX', 'CANCELLATION_PENDING', 'DENIED', ?, NOW(6), NOW(6))""", bytes(id), bytes(UUID.randomUUID()), bytes(UUID.randomUUID())))
+                .as("INV-14: the compensation waits for a denial that names its payment and reservation")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_cancellation_pending_denied");
+        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLATION_PENDING", null, null, null))
+                .as("INV-14: never CANCELLATION_PENDING without a payment outcome (NULL must not satisfy the CHECK)")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_cancellation_pending_denied");
         assertThatThrownBy(() -> insertOrder(id, 1, "SHIPPED", null, null, null))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_status");

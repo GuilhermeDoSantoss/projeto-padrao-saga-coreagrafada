@@ -142,7 +142,11 @@ class PaymentUseCasesTest {
         assertThat(failed.requiresManualReview())
                 .as("an unclassified failure needs a human at once")
                 .isTrue();
-        assertThat(failed.lastError()).contains("IllegalStateException").contains("provider bug");
+        assertThat(failed.lastError())
+                .as("A-F2: a code, never the exception (last_error is served by the API)")
+                .startsWith("UNCLASSIFIED_PROVIDER_FAILURE")
+                .doesNotContain("Exception")
+                .doesNotContain("provider bug");
         assertThat(store.events).singleElement().asString().startsWith("payments.authorized");
         assertThat(worker.runOnce(10, "w1", LEASE))
                 .as("backoff, not a retry every lease")
@@ -192,6 +196,29 @@ class PaymentUseCasesTest {
                 .as("the attempt row gets a result instead of looking like it is still running")
                 .containsExactly("1:AUTHORIZE", "1:FENCED");
         assertThat(store.status(id)).isEqualTo(PaymentStatus.PROCESSING);
+    }
+
+    /** A-F3: a decision the provider recorded for another amount is never taken as this payment's decision. */
+    @Test
+    void aDecisionRecordedForAnotherAmountIsNeverAccepted() {
+        store.scriptedAuthorize.add(new ProviderCallException("connect timed out"));
+        PaymentId id = requested();
+        worker.runOnce(10, "w1", LEASE);
+        String key = id.value().toString();
+        store.providerRecords.put(key, new PaymentDecision.Approved("sim-other"));
+        store.providerAmounts.put(key, 999_999L);
+
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(worker.runOnce(10, "w1", LEASE)).isEqualTo(Map.of(AttemptFinish.UNKNOWN, 1));
+
+        Payment.Snapshot payment = store.payment(id).snapshot();
+        assertThat(payment.status()).isEqualTo(PaymentStatus.UNKNOWN);
+        assertThat(payment.requiresManualReview()).isTrue();
+        assertThat(payment.lastError()).startsWith("PROVIDER_AMOUNT_MISMATCH");
+        assertThat(store.events).as("never authorized for another amount").isEmpty();
+        assertThat(store.providerCalls)
+                .as("no new authorization either")
+                .containsExactly("authorize:" + key, "status:" + key);
     }
 
     @Test

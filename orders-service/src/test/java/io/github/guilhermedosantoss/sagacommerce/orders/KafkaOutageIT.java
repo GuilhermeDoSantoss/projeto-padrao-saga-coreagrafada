@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatusCode;
@@ -42,9 +43,12 @@ class KafkaOutageIT {
     @LocalServerPort
     private int port;
 
+    @LocalManagementPort
+    private int managementPort;
+
     @Test
     void staysReadyWhileKafkaIsDownAndReportsTheBrokerAsDown() {
-        RestClient client = RestClient.create("http://localhost:" + port);
+        RestClient client = RestClient.create("http://localhost:" + managementPort);
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(
                         get(client, "/actuator/health").getStatusCode().value())
                 .isEqualTo(200));

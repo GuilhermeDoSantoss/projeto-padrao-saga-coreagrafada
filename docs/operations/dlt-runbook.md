@@ -63,7 +63,7 @@ scripts/ops-cli.sh replay orders.created.inventory-service.dlt --operator "$USER
 4. **Reprocessar com o portão de prontidão:**
 
 ```bash
-scripts/ops-cli.sh replay orders.created.inventory-service.dlt --operator "$USER" --reason "postgres back" --ready-url http://localhost:8082/actuator/health/readiness
+scripts/ops-cli.sh replay orders.created.inventory-service.dlt --operator "$USER" --reason "postgres back" --ready-url "$(source scripts/lib.sh && management_url inventory-service /actuator/health/readiness)"
 ```
 
    O portão é obrigatório na publicação real: sem `--ready-url`, o comando recusa, a não ser que o operador escreva `--skip-ready-check`, e nesse caso imprime um aviso. Esquecer o portão não pode ser uma omissão silenciosa (auditoria de 2026-12-15, D6). No `--dry-run` nenhum dos dois é exigido.
@@ -94,6 +94,7 @@ O que a ferramenta **não** faz:
 - republicar um registro em dúvida sem antes resolvê-lo (passo 6);
 - reprocessar `CONTRACT` ou `SEMANTIC` (`MANUAL`): é preciso investigar o produtor ou o dado, porque o evento falharia sempre;
 - reprocessar um registro já reprocessado;
+- reenviar para um tópico que não seja o que dá nome à DLT. O destino vem do cabeçalho `kafka_dlt-original-topic`, que qualquer produtor com escrita na DLT pode definir; se ele não bater com `<origem>.<serviço>.dlt`, a decisão é `MANUAL` (revisão final, achado F5);
 - passar de 3 replays do mesmo evento;
 - publicar sem operador e sem motivo.
 - aceitar argumento que o comando não consome: uma opção digitada errado (`--recrod`, `--dryrun`) é recusada com código 1, antes de conectar ao cluster. Antes, ela era ignorada, e um `replay` de um registro virava o replay do tópico inteiro.
@@ -125,7 +126,9 @@ Só `PARKED` vira `PENDING`, com `attempts` e `unclassified_failures` zerados. O
 | `saga.inventory.invariant.violations` e ERROR "INV-13 violated" | Inventory | Saldos e reservas discordam: defeito | Investigar; não há correção automática |
 | `saga.payments.unknown`, `saga.payments.manual.review` e WARN | Payments | Pagamento sem resposta definitiva; depois de 30 min, marcado para revisão | Consultar o provedor; o worker continua reconciliando, e **nunca** vira recusa sozinho |
 | `saga.payments.overdue`, `saga.payments.expired.leases` e WARN | Payments | Worker parado ou que caiu no meio de uma tentativa | Ver se o serviço está vivo; o próximo worker retoma pela mesma chave |
-| `saga.payments.provider.mismatches` e ERROR | Payments (confere cada decisão final uma vez, de forma incremental; depois de um restart, a última hora de novo) | Decisão final que o provedor não confirma | Defeito: investigar manualmente; nada é compensado nem cobrado de novo |
+| `saga.payments.provider.mismatches` e ERROR | Payments (confere cada decisão final uma vez, de forma incremental, só depois de 1 min do commit; depois de um restart, a última hora de novo) | Decisão final que o provedor não confirma, inclusive com **outro valor** | Defeito: investigar manualmente; nada é compensado nem cobrado de novo |
+| `saga.payments.provider.unanswered` e WARN "… left the check window without any answer from the provider" | Payments | O provedor não respondeu à conferência; o pagamento é consultado de novo nas execuções seguintes | Se sair da janela sem resposta, conferir manualmente com o provedor |
+| `last_error` = `UNCLASSIFIED_PROVIDER_FAILURE` ou `PROVIDER_AMOUNT_MISMATCH` (`GET /api/v1/payments?orderId=`) e alerta `PaymentProviderUnclassifiedFailure` | Payments | Falha do provedor que não é decisão nem *timeout*, ou decisão registrada com outro valor: pagamento em revisão manual | O detalhe (exceção, valores) está só no log ERROR; nunca há segunda autorização |
 | `saga.outbox.events{status}`, `saga.outbox.oldest.pending.age` e WARN de `PARKED` | Os três | Eventos esperando o broker | Kafka fora: esperar; `PARKED`: ver a seção 4 |
 | `saga.dlt.records{topic}` e WARN "new record(s) parked" | Os três | Mensagem estacionada | Seção 3 |
 

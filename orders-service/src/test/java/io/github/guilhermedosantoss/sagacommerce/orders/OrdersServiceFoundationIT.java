@@ -20,6 +20,7 @@ import org.apache.kafka.common.config.ConfigResource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
@@ -45,6 +46,10 @@ class OrdersServiceFoundationIT {
 
     @LocalServerPort
     private int port;
+
+    /** Actuator answers only here, never on {@link #port} (PEND-F6-03). */
+    @LocalManagementPort
+    private int managementPort;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -77,7 +82,8 @@ class OrdersServiceFoundationIT {
                         "orders-0004-create-order-idempotency-keys",
                         "orders-0005-add-order-reservation",
                         "orders-0006-add-reliability-indexes",
-                        "orders-0007-add-outbox-unclassified-failures");
+                        "orders-0007-add-outbox-unclassified-failures",
+                        "orders-0008-add-cancellation-pending-invariant");
     }
 
     @Test
@@ -114,7 +120,7 @@ class OrdersServiceFoundationIT {
 
     @Test
     void healthLivenessAndReadinessAreUp() {
-        RestClient client = RestClient.create("http://localhost:" + port);
+        RestClient client = RestClient.create("http://localhost:" + managementPort);
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             ResponseEntity<Map> health = get(client, "/actuator/health");
@@ -218,7 +224,7 @@ class OrdersServiceFoundationIT {
     @SuppressWarnings("rawtypes")
     @Test
     void prometheusIsExposedNextToHealthAndInfoAndNothingElse() {
-        RestClient client = RestClient.create("http://localhost:" + port);
+        RestClient client = RestClient.create("http://localhost:" + managementPort);
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             ResponseEntity<String> scrape =
@@ -233,6 +239,13 @@ class OrdersServiceFoundationIT {
         for (String endpoint : List.of("/actuator/env", "/actuator/beans", "/actuator/metrics", "/actuator/loggers")) {
             assertThat(get(client, endpoint).getStatusCode().value())
                     .as(endpoint)
+                    .isEqualTo(404);
+        }
+        // PEND-F6-03: the API port serves no actuator endpoint at all
+        RestClient api = RestClient.create("http://localhost:" + port);
+        for (String endpoint : List.of("/actuator/health", "/actuator/prometheus", "/actuator/info")) {
+            assertThat(get(api, endpoint).getStatusCode().value())
+                    .as("API port " + endpoint)
                     .isEqualTo(404);
         }
     }

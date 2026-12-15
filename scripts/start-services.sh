@@ -13,6 +13,9 @@ targets=("$@")
 # D11). Override with SPRING_PROFILES_ACTIVE= (empty) to run with the production-like defaults.
 export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE-demo}"
 read -r -a java_opts <<<"${SERVICE_JAVA_OPTS:--Xmx256m -XX:+UseSerialGC}"
+# the API ports stay on loopback (application.yml); the management ports go where Prometheus can scrape them
+MANAGEMENT_ADDRESS="$(management_address)"
+export MANAGEMENT_ADDRESS
 
 for service in "${targets[@]}"; do
     [[ -n "${SERVICE_PORT[$service]:-}" ]] || die "unknown service: $service"
@@ -23,13 +26,13 @@ for service in "${targets[@]}"; do
         warn "$service already running (pid $(cat "$pid_file"))"
         continue
     fi
-    info "starting $service on port ${SERVICE_PORT[$service]}"
+    info "starting $service on port ${SERVICE_PORT[$service]} (management ${MANAGEMENT_ADDRESS}:${MANAGEMENT_PORT[$service]})"
     nohup java "${java_opts[@]}" -jar "$jar" >"$RUN_DIR/$service.log" 2>&1 &
     echo $! >"$pid_file"
 done
 
 for service in "${targets[@]}"; do
-    url="http://localhost:${SERVICE_PORT[$service]}/actuator/health/readiness"
+    url="$(management_url "$service" /actuator/health/readiness)"
     for _ in $(seq 1 90); do
         if curl -fsS "$url" >/dev/null 2>&1; then
             ok "$service is ready ($url)"

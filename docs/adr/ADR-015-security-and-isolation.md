@@ -37,3 +37,19 @@ Alguém expor a demo publicamente como está. Mitigação: aviso destacado no RE
 
 ## Reavaliar quando
 Houver frontend, usuários reais ou exposição fora do `localhost`.
+
+## Nota da revisão final, PR 2 (2026-12-15)
+
+Auditoria de segurança (revisor A). Os itens 3, 4 e 6 da decisão foram reforçados; nenhum item foi relaxado.
+
+- **Porta de gerenciamento (PEND-F6-03, achado F7):** o Actuator saiu da porta da API. Cada serviço tem `management.server.port` próprio (Orders 9081, Inventory 9082, Payments 9083). A porta da API devolve 404 em `/actuator/**` (teste nos três `*FoundationIT`, no E2E e no smoke).
+- **API em loopback (achado F1):** `server.address` padrão `127.0.0.1`. A porta de gerenciamento escuta onde o Prometheus a alcança: no Linux, o *gateway* da bridge do Docker (`scripts/start-services.sh`). O smoke prova por comportamento que a API recusa conexão nesse endereço.
+- **Filtro do Actuator (achado F7):** decide pelo caminho despachado (`servletPath`), não pela URI crua, que aceitava variações como `//actuator`.
+- **Limite do corpo (achado F6):** `saga.http.max-request-body` (padrão 16 KB) nos serviços com corpo (Orders e Inventory), com `Content-Length` declarado e com *chunked*. Resposta 413 RFC 9457 `PAYLOAD_TOO_LARGE`. Antes, um corpo válido de 20 KiB era aceito.
+- **Grants do MySQL (achado F8, item 4):** `GRANT ALL ON orders_db.*` tratava `_` como curinga, e o usuário podia criar `orders1db`. Agora o nome é escapado e os privilégios são listados (sem `ALL` e sem `GRANT OPTION`). Ver `SharedMySqlIsolationIT`.
+- **Erros do provedor (achado F2, item 8):** a API de pagamentos não expõe mais nome de exceção nem mensagem; só os códigos `UNCLASSIFIED_PROVIDER_FAILURE` e `PROVIDER_AMOUNT_MISMATCH`.
+- **Replay (achado F5):** o `ops-cli` só reenvia para o tópico que dá nome à DLT. Ver ADR-017.
+- **Cadeia de suprimentos (achado F9):** *actions* fixadas por commit, `persist-credentials: false`, imagem do gitleaks por *digest* e verificação SHA-256 da distribuição do Maven.
+- **Dependências:** `snappy-java` 1.1.10.9 e `lz4-java` 1.11.4 fixados (6 avisos, 3 deles HIGH, nas versões trazidas pelo `kafka-clients`). O scanner OSV `scripts/check-dependency-vulnerabilities.sh` termina com 0 avisos.
+- **Imagens Docker:** o Trivy aponta CVEs de pacotes do sistema e de binários auxiliares em imagens que já estão no *patch* mais recente da linha. A remediação depende dos fornecedores. O risco é aceito para a demo local, porque todas as portas ficam em `127.0.0.1` (`docs/testing/evidence/final-review-pr2.md`).
+- **Aceito sem mudança (achado F10):** ausência de autenticação na v1, item 1.

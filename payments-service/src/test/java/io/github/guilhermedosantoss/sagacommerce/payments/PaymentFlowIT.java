@@ -148,6 +148,17 @@ class PaymentFlowIT extends PaymentsIntegrationTest {
                 .isIn(false, 0, (byte) 0);
         assertThat(outboxRows("payments.denied", order)).as("never a denial").isZero();
         assertThat(records("payments.authorized", order, 1)).hasSize(1);
+        String body = RestClient.create("http://localhost:" + port)
+                .get()
+                .uri("/api/v1/payments?orderId=" + order)
+                .retrieve()
+                .body(String.class);
+        assertThat(body)
+                .as("A-F2: the API shows a code, never an exception class, message or SQL")
+                .contains("UNCLASSIFIED_PROVIDER_FAILURE")
+                .doesNotContain("java.")
+                .doesNotContain("Exception")
+                .doesNotContain("SQL");
     }
 
     @Test

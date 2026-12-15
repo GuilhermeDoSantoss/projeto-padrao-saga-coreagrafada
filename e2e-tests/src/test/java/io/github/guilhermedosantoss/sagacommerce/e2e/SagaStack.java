@@ -220,16 +220,21 @@ final class SagaStack {
             String name, String prefix, String url, Credentials credentials, Map<String, String> common, Path logs) {
         Map<String, String> env = new HashMap<>(common);
         env.put(prefix + "_SERVICE_PORT", Integer.toString(freePort()));
+        env.put(prefix + "_MANAGEMENT_PORT", Integer.toString(freePort()));
         env.put(prefix + "_DB_URL", url);
         env.put(prefix + "_DB_USERNAME", credentials.username());
         env.put(prefix + "_DB_PASSWORD", credentials.password());
         return new ServiceProcess(
-                name, Integer.parseInt(env.get(prefix + "_SERVICE_PORT")), env, logs.resolve(name + ".log"));
+                name,
+                Integer.parseInt(env.get(prefix + "_SERVICE_PORT")),
+                Integer.parseInt(env.get(prefix + "_MANAGEMENT_PORT")),
+                env,
+                logs.resolve(name + ".log"));
     }
 
     /** One more JVM of an already running service: same database, Kafka and consumer groups, its own port and log. */
     ServiceProcess anotherInstance(String name) {
-        return services.get(name).anotherInstance(freePort());
+        return services.get(name).anotherInstance(freePort(), freePort());
     }
 
     private static int freePort() {

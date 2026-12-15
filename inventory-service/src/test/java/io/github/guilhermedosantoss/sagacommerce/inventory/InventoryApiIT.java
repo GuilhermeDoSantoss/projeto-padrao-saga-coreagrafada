@@ -115,6 +115,19 @@ class InventoryApiIT extends InventoryIntegrationTest {
         assertThat(get("/api/v1/stock-reservations").getStatusCode().value()).isEqualTo(400);
     }
 
+    /** A-F6: a valid body padded past the limit is refused before the stock is touched. */
+    @Test
+    void anOversizedBodyIsRefusedWith413() {
+        UUID product = createProduct("Bounded", 2_000, 3);
+        String padded = "{" + " ".repeat(20 * 1024) + "\"delta\":5,\"reason\":\"Restock from supplier\"}";
+
+        ResponseEntity<JsonNode> response = post(adjustments(product), "adjust-" + UUID.randomUUID(), padded);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(413);
+        assertThat(response.getBody().get("code").asString()).isEqualTo("PAYLOAD_TOO_LARGE");
+        assertThat(balances(product)).containsExactly(3, 0, 0);
+    }
+
     @Test
     void adjustmentIsAppliedOncePerKeyAndReplaysTheOriginalResponse() {
         UUID product = createProduct("Adjustable", 2_000, 3);

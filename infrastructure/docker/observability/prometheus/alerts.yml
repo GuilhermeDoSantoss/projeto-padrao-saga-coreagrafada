@@ -1,7 +1,89 @@
-# Alert rules of the local stack (ADR-010). They are evaluated and visible in Prometheus (/alerts) and Grafana;
-# no external notification channel is configured. Thresholds marked DEMO are tuned for the demonstration (short
-# windows, low volume) and must be revisited with production traffic and an SLO; the others follow a business rule.
+# Alert and SLI rules of the local stack (ADR-010, docs/operations/slos.md). Evaluated and visible in Prometheus
+# (/alerts) and Grafana; no external notification channel is configured.
+#
+# Kinds of rule, kept apart on purpose:
+#   - SLI recording rules (group saga-slo, first): a ratio with its formula and source metric, for 5m..6h windows.
+#   - SLO alerts (group saga-slo, after the SLIs): multi-window burn rate of an objective (Google SRE workbook). The objectives
+#     are CANDIDATES calibrated on the local benchmark (docs/testing/evidence/performance-baseline.md), not validated
+#     with production traffic.
+#   - Operational alerts: a condition that needs a person now (a parked event, a mismatch with the provider, ...).
+#     Thresholds marked DEMO come from the benchmark of one machine and must be recalibrated with real traffic.
+#
+# Semantics that the rules rely on (final review, findings F1, F2, N1-N3):
+#   - Counters created on first use (saga_dlt_published_total, saga_anomalies_total, the FAILED reconciliation and
+#     provider series) appear already at 1, so increase() alone misses the first event: those rules also fire on a
+#     series that did not exist one window ago, but only if the service was already being scraped then
+#     ("and on (service) up offset <window>"). Without that guard every old counter looked new for one window after
+#     Prometheus itself restarted (found by alerts-test.yml). Trade-off: a counter born in the first window after a
+#     Prometheus restart is not reported as new.
+#   - saga_dlt_records is the RETAINED count (log end minus earliest offset): it never decreases after a replay, so it
+#     is information, not an alarm. New arrivals come from saga_dlt_published_total.
+#   - Snapshot gauges are refreshed every 30-60 s and restart at 0: business alerts use keep_firing_for so a restart
+#     of the service does not resolve and re-fire them.
+#   - saga.duration and saga.outbox.publish.delay have histogram ceilings of 30 min and 1 h and SLO buckets
+#     (application.yml); before that, every quantile was capped at 30 s (N1).
+# Unit tests: infrastructure/docker/observability/prometheus/alerts-test.yml (scripts/check-alert-rules.sh).
 groups:
+  - name: saga-slo
+    rules:
+      # SLI 1, saga latency: share of CONFIRMED sagas that ended within 5 s (order persisted -> CONFIRMED).
+      - record: saga:saga_confirmed_within_5s:ratio_rate5m
+        expr: sum(rate(saga_duration_seconds_bucket{outcome="CONFIRMED", le="5.0"}[5m])) / sum(rate(saga_duration_seconds_count{outcome="CONFIRMED"}[5m]))
+      - record: saga:saga_confirmed_within_5s:ratio_rate30m
+        expr: sum(rate(saga_duration_seconds_bucket{outcome="CONFIRMED", le="5.0"}[30m])) / sum(rate(saga_duration_seconds_count{outcome="CONFIRMED"}[30m]))
+      - record: saga:saga_confirmed_within_5s:ratio_rate1h
+        expr: sum(rate(saga_duration_seconds_bucket{outcome="CONFIRMED", le="5.0"}[1h])) / sum(rate(saga_duration_seconds_count{outcome="CONFIRMED"}[1h]))
+      - record: saga:saga_confirmed_within_5s:ratio_rate6h
+        expr: sum(rate(saga_duration_seconds_bucket{outcome="CONFIRMED", le="5.0"}[6h])) / sum(rate(saga_duration_seconds_count{outcome="CONFIRMED"}[6h]))
+      # SLI 2, order API availability: share of POST /api/v1/orders answered without a 5xx.
+      - record: saga:orders_api_available:ratio_rate5m
+        expr: 1 - (sum(rate(http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders", status=~"5.."}[5m])) or vector(0)) / sum(rate(http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders"}[5m]))
+      - record: saga:orders_api_available:ratio_rate1h
+        expr: 1 - (sum(rate(http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders", status=~"5.."}[1h])) or vector(0)) / sum(rate(http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders"}[1h]))
+      # SLI 3, order API latency: share of POST /api/v1/orders answered within 500 ms.
+      - record: saga:orders_api_within_500ms:ratio_rate5m
+        expr: sum(rate(http_server_requests_seconds_bucket{service="orders-service", method="POST", uri="/api/v1/orders", le="0.5"}[5m])) / sum(rate(http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders"}[5m]))
+      - record: saga:orders_api_within_500ms:ratio_rate1h
+        expr: sum(rate(http_server_requests_seconds_bucket{service="orders-service", method="POST", uri="/api/v1/orders", le="0.5"}[1h])) / sum(rate(http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders"}[1h]))
+      # The burn-rate alerts stay in the SAME group as the SLIs they read: rules of one group are evaluated in order,
+      # groups are not, so an alert in another group could read the SLI of the current or of the previous cycle
+      # (found by alerts-test.yml: the same input gave two different values).
+      # SLO (candidate): 99% of CONFIRMED sagas within 5 s over 30 days -> error budget 1%.
+      # Fast burn: 14.4x the budget over 1 h (confirmed over 5 m) spends 2% of the month's budget in one hour.
+      - alert: SagaLatencyBudgetFastBurn
+        expr: (1 - saga:saga_confirmed_within_5s:ratio_rate1h) > (14.4 * 0.01) and (1 - saga:saga_confirmed_within_5s:ratio_rate5m) > (14.4 * 0.01)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sagas are slow: {{ $value | humanizePercentage }} of confirmed sagas took more than 5 s in the last hour"
+          description: "SLO: 99% of CONFIRMED sagas within 5 s (docs/operations/slos.md). Check the outbox age, the consumer lag and the payment worker."
+      # Slow burn: 6x the budget over 6 h (confirmed over 30 m).
+      - alert: SagaLatencyBudgetSlowBurn
+        expr: (1 - saga:saga_confirmed_within_5s:ratio_rate6h) > (6 * 0.01) and (1 - saga:saga_confirmed_within_5s:ratio_rate30m) > (6 * 0.01)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sagas are slower than the objective: {{ $value | humanizePercentage }} over 5 s in the last 6 hours"
+      # SLO (candidate): 99.9% of POST /api/v1/orders without 5xx over 30 days -> budget 0.1%.
+      - alert: OrdersApiAvailabilityFastBurn
+        expr: (1 - saga:orders_api_available:ratio_rate1h) > (14.4 * 0.001) and (1 - saga:orders_api_available:ratio_rate5m) > (14.4 * 0.001)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Order API errors: {{ $value | humanizePercentage }} of order requests failed in the last hour"
+          description: "SLO: 99.9% of POST /api/v1/orders without 5xx. A 503 with Retry-After usually means the database pool is exhausted."
+      # SLO (candidate): 99% of POST /api/v1/orders within 500 ms over 30 days -> budget 1%.
+      - alert: OrdersApiLatencyFastBurn
+        expr: (1 - saga:orders_api_within_500ms:ratio_rate1h) > (14.4 * 0.01) and (1 - saga:orders_api_within_500ms:ratio_rate5m) > (14.4 * 0.01)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Order API is slow: {{ $value | humanizePercentage }} of order requests took more than 500 ms in the last hour"
+
   - name: saga-availability
     rules:
       - alert: SagaServiceDown
@@ -11,7 +93,7 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.service }} is not answering the metrics scrape"
-          description: "No scrape for 1 minute. Events keep waiting in Kafka and in the outbox; nothing is lost, but the saga stops progressing for this service."
+          description: "No scrape for 1 minute. Events keep waiting in Kafka and in the outbox; nothing is lost, but the saga stops progressing for this service. Its own gauges (lag, backlog) go stale meanwhile."
 
       - alert: TelemetryPipelineDown
         expr: up{job=~"otel-collector|loki|jaeger"} == 0
@@ -24,33 +106,67 @@ groups:
 
   - name: saga-messaging
     rules:
-      - alert: OutboxBacklogGrowing
-        # DEMO threshold: 50 rows waiting longer than 2 minutes. The relay publishes every 200 ms when Kafka is up.
-        expr: sum by (service) (saga_outbox_events{status=~"PENDING|IN_FLIGHT"}) > 50
-        for: 2m
+      - alert: OutboxEventsWaiting
+        # By age, not by count: a count grows with load (rate x relay delay) and fires without a fault (N3).
+        # The age is measured every 30 s (backlog-interval) and reported as measured. Threshold 2 min: the benchmark
+        # measured a publication delay of 0.5-0.6 s at p95 and 22 s at p95 across a 30 s broker freeze
+        # (docs/testing/evidence/performance-baseline.md).
+        expr: max by (service) (saga_outbox_oldest_pending_age_seconds) > 120
+        for: 1m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.service }}: {{ $value }} outbox events not yet published"
+          summary: "{{ $labels.service }}: an outbox event has waited {{ $value | humanizeDuration }} to be published"
           description: "Usually Kafka is unreachable. The events are safe in the database and are published when the broker returns (ADR-005)."
+
+      - alert: OutboxEventsWaitingLong
+        expr: max by (service) (saga_outbox_oldest_pending_age_seconds) > 900
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}: outbox events have waited {{ $value | humanizeDuration }}"
+          description: "Fifteen minutes without publishing: the sagas of this service are stopped. Check the broker and the relay (dlt-runbook)."
+
+      - alert: OutboxPublishRetrying
+        expr: sum by (service, topic) (rate(saga_outbox_publications_total{outcome=~"RETRY_SCHEDULED|LEASE_LOST"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}: publications to {{ $labels.topic }} keep being retried"
 
       - alert: OutboxEventParked
         # Business rule: a PARKED event needs a person (dlt-runbook, outbox-requeue.sh). Any value above zero alerts.
         expr: sum by (service) (saga_outbox_events{status="PARKED"}) > 0
+        keep_firing_for: 10m
         labels:
           severity: critical
         annotations:
           summary: "{{ $labels.service }}: {{ $value }} outbox event(s) PARKED"
-          description: "Publication failed permanently. Inspect last_error and requeue with scripts/outbox-requeue.sh after fixing the cause."
+          description: "Publication failed permanently; later events of the same order wait behind it. Inspect last_error and requeue with scripts/outbox-requeue.sh after fixing the cause."
 
-      - alert: DeadLetterRecordsRetained
-        # Business rule: a record in a DLT never recovers by itself (ADR-017); replay is manual and audited.
-        expr: sum by (service, topic) (saga_dlt_records) > 0
+      - alert: DeadLetterNewArrivals
+        # A record reached a DLT in the last 15 minutes (F1): counted when it is published, never by the retained level.
+        expr: |
+          sum by (service, topic, category) (increase(saga_dlt_published_total[15m])) > 0
+            or (sum by (service, topic, category) (saga_dlt_published_total unless saga_dlt_published_total offset 15m) > 0
+                and on (service) up{job="saga-services"} offset 15m)
+        keep_firing_for: 30m
         labels:
           severity: critical
         annotations:
-          summary: "{{ $value }} record(s) retained in {{ $labels.topic }}"
-          description: "Inspect with scripts/ops-cli.sh list {{ $labels.topic }}, fix the cause, then replay (docs/operations/dlt-runbook.md)."
+          summary: "New record(s) parked in {{ $labels.topic }} ({{ $labels.category }})"
+          description: "A DLT record never recovers by itself (ADR-017). Inspect with scripts/ops-cli.sh list {{ $labels.topic }}, fix the cause, then replay only TECHNICAL records (docs/operations/dlt-runbook.md)."
+
+      - alert: DeadLetterRecordsRetained
+        # Information only: replayed records stay in the DLT until retention (14 days), so this never clears by itself.
+        expr: sum by (service, topic) (saga_dlt_records) > 0
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $value }} record(s) retained in {{ $labels.topic }} (handled or not)"
+          description: "Use scripts/ops-cli.sh status {{ $labels.topic }} to see which were replayed; DeadLetterNewArrivals is the alarm."
 
       - alert: ConsumerLagHigh
         # DEMO threshold: 100 uncommitted records for 5 minutes on one subscription.
@@ -60,47 +176,141 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.consumer_group }} is {{ $value }} records behind on {{ $labels.topic }}"
-          description: "The consumer is stopped, retrying a failing record (up to ~91 s of waits per record before the DLT) or too slow."
+          description: "The consumer is slow or retrying a failing record (up to ~91 s of waits per record before the DLT). A stopped service shows as SagaServiceDown: its own lag gauge goes stale."
 
   - name: saga-business
     rules:
       - alert: PaymentsUnknown
-        # Business rule: UNKNOWN is not a refusal; it must be resolved by reconciliation, never by time (ADR-009).
+        # Business rule: UNKNOWN is not a refusal; it is resolved by reconciliation, never by time (ADR-009). The gauge
+        # counts payments, so this means "UNKNOWN payments have been present for 10 minutes", not their age.
         expr: max by (service) (saga_payments_unknown) > 0
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $value }} payment(s) UNKNOWN for more than 10 minutes"
+          summary: "{{ $value }} payment(s) UNKNOWN; UNKNOWN payments have been present for 10 minutes"
           description: "The provider did not give a definitive answer. The worker keeps reconciling with the same idempotency key."
 
       - alert: PaymentsManualReview
         expr: max by (service) (saga_payments_manual_review) > 0
+        keep_firing_for: 10m
         labels:
           severity: critical
         annotations:
           summary: "{{ $value }} UNKNOWN payment(s) flagged for manual review"
-          description: "Reconciliation has not reached a decision within the manual-review window (docs/operations/dlt-runbook.md)."
+          description: "Reconciliation has not reached a decision within the manual-review window, or the provider failed in an unclassified way (docs/operations/dlt-runbook.md)."
 
-      - alert: OrdersStalled
-        expr: sum by (service, status) (saga_orders_stalled) > 0
+      - alert: PaymentsOverdue
+        expr: max by (service) (saga_payments_overdue) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} payment(s) overdue: the payment worker is not keeping up"
+
+      - alert: PaymentsExpiredLeases
+        expr: max by (service) (saga_payments_expired_leases) > 0
         for: 2m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $value }} order(s) stalled in {{ $labels.status }}"
-          description: "The saga stopped progressing; the status is never changed by time. Check the DLTs and the consumer lag."
+          summary: "{{ $value }} PROCESSING payment(s) whose worker lost its lease"
+          description: "A worker crashed or a result could not be stored; the next claim reconciles by status with the same key."
 
-      - alert: ReconciliationFailing
-        expr: sum by (service, job) (increase(saga_reconciliation_seconds_count{outcome="FAILED"}[10m])) > 0
+      - alert: PaymentProviderMismatch
+        # F3: a final decision the provider does not confirm (for example the provider charged but the payment is DENIED).
+        expr: max by (service) (saga_payments_provider_mismatches) > 0
+        keep_firing_for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} final payment decision(s) not confirmed by the provider"
+          description: "A defect for a person: nothing is compensated or charged again automatically. See the ERROR log 'Provider mismatch'."
+
+      - alert: PaymentProviderUnclassifiedFailure
+        # A-F2/A-F3: the provider call failed in a way that is neither a decision nor a timeout (a defect or an amount
+        # recorded by the provider that differs from ours). The payment is held for manual review, never decided.
+        # F2 pattern: the FAILED series is created on the first failure.
+        expr: |
+          sum by (service, operation) (increase(payment_provider_seconds_count{outcome="FAILED"}[15m])) > 0
+            or (sum by (service, operation) (payment_provider_seconds_count{outcome="FAILED"} unless payment_provider_seconds_count{outcome="FAILED"} offset 15m) > 0
+                and on (service) up{job="saga-services"} offset 15m)
+        keep_firing_for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}: unclassified payment provider failure on {{ $labels.operation }}"
+          description: "The payment stays PROCESSING/UNKNOWN for manual review (no retry with another decision). The detail is in the ERROR log; the API only shows UNCLASSIFIED_PROVIDER_FAILURE or PROVIDER_AMOUNT_MISMATCH."
+
+      - alert: StockInvariantViolated
+        expr: max by (service) (saga_inventory_invariant_violations) > 0
+        keep_firing_for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} stock level(s) break INV-13 (reserved/sold disagree with the reservations)"
+
+      - alert: StockReservationsAged
+        expr: max by (service) (saga_inventory_reservations_aged) > 0
+        for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Reconciliation '{{ $labels.job }}' failed in the last 10 minutes"
+          summary: "{{ $value }} stock reservation(s) RESERVED for longer than expected"
+          description: "Usually a payment still UNKNOWN; the stock is never released by time (D14)."
+
+      - alert: OrdersStalled
+        expr: sum by (service) (saga_orders_stalled{status="PENDING"}) > 0
+        for: 2m
+        keep_firing_for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} order(s) stalled in PENDING"
+          description: "The saga stopped progressing; the status is never changed by time. Check the DLTs, the consumer lag and the payment worker."
+
+      - alert: CompensationStalled
+        # A CANCELLATION_PENDING order waits for its stock to be released: a compensation that is not happening.
+        expr: sum by (service) (saga_orders_stalled{status="CANCELLATION_PENDING"}) > 0
+        for: 2m
+        keep_firing_for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} cancellation(s) waiting for the stock release"
+          description: "Check inventory.released, the Inventory consumer and its DLT."
+
+      - alert: ReconciliationFailing
+        # F2: the FAILED series is created on the first failure. The tag is "task": a "job" tag would be renamed
+        # exported_job by Prometheus, which owns "job".
+        expr: |
+          sum by (service, task) (increase(saga_reconciliation_seconds_count{outcome="FAILED"}[10m])) > 0
+            or (sum by (service, task) (saga_reconciliation_seconds_count{outcome="FAILED"} unless saga_reconciliation_seconds_count{outcome="FAILED"} offset 10m) > 0
+                and on (service) up{job="saga-services"} offset 10m)
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}: reconciliation '{{ $labels.task }}' failed in the last 10 minutes"
           description: "Usually the service's database is unreachable. The job retries on its next run."
 
+      - alert: ReconciliationNotRunning
+        # The service answers, but its reconciliation did not complete in 5 minutes (it runs every minute).
+        expr: |
+          up{job="saga-services"} == 1
+            unless on (service) sum by (service) (increase(saga_reconciliation_seconds_count{outcome="COMPLETED"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}: no completed reconciliation in the last 5 minutes"
+          description: "The shared scheduler may be saturated (lag and DLT gauges hold its threads while Kafka is down)."
+
       - alert: SagaAnomalies
-        expr: sum by (service, consumer) (increase(saga_anomalies_total[10m])) > 0
+        # F2: the counter is created on the first anomaly of a consumer.
+        expr: |
+          sum by (service, consumer) (increase(saga_anomalies_total[10m])) > 0
+            or (sum by (service, consumer) (saga_anomalies_total unless saga_anomalies_total offset 10m) > 0
+                and on (service) up{job="saga-services"} offset 10m)
         labels:
           severity: warning
         annotations:
@@ -110,10 +320,11 @@ groups:
   - name: saga-latency-and-errors
     rules:
       - alert: HttpServerErrors
-        # DEMO threshold: more than 5% of order API responses are 5xx over 5 minutes.
+        # DEMO threshold: more than 5% of API responses are 5xx over 5 minutes, with at least 0.1 request/s.
         expr: |
-          sum by (service) (rate(http_server_requests_seconds_count{uri!~"/actuator.*", status=~"5.."}[5m]))
-            / sum by (service) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m])) > 0.05
+          (sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_requests_seconds_count[5m]))) > 0.05
+            and sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.1
         for: 5m
         labels:
           severity: warning
@@ -121,21 +332,22 @@ groups:
           summary: "{{ $labels.service }}: {{ $value | humanizePercentage }} of API requests fail"
 
       - alert: SagaStepSlow
-        # DEMO threshold: p95 of a local saga step above 2 s over 10 minutes (local steps take milliseconds).
+        # DEMO threshold: p95 of a local saga step above 2 s, with at least 20 executions in 5 minutes. DUPLICATE is
+        # excluded (an Inbox hit, not work).
         expr: |
-          histogram_quantile(0.95, sum by (service, step, le) (rate(saga_step_seconds_bucket[10m]))) > 2
+          histogram_quantile(0.95, sum by (service, step, le) (rate(saga_step_seconds_bucket{outcome!="DUPLICATE"}[5m]))) > 2
+            and on (service, step) sum by (service, step) (increase(saga_step_seconds_count{outcome!="DUPLICATE"}[5m])) >= 20
         for: 10m
         labels:
           severity: warning
         annotations:
           summary: "p95 of {{ $labels.step }} is {{ $value | humanizeDuration }}"
 
-      - alert: SagaDurationSlow
-        # DEMO threshold: p95 of the whole saga above 30 s over 15 minutes (a healthy saga ends in about a second).
-        expr: |
-          histogram_quantile(0.95, sum by (outcome, le) (rate(saga_duration_seconds_bucket[15m]))) > 30
-        for: 15m
+      - alert: DatabasePoolSaturated
+        expr: max by (service, pool) (hikaricp_connections_pending) > 0
+        for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "p95 of sagas ending {{ $labels.outcome }} is {{ $value | humanizeDuration }}"
+          summary: "{{ $labels.service }}: threads waiting for a database connection ({{ $labels.pool }})"
+          description: "The pool has 5 connections per service (application.yml); a 503 with Retry-After follows when it times out."

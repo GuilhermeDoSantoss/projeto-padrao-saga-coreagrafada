@@ -77,7 +77,7 @@ scripts/observability-smoke.sh
 |---|---|---|
 | Grafana | http://localhost:3000 | login `admin` + `GRAFANA_ADMIN_PASSWORD`; home = *Saga Overview* |
 | Jaeger UI | http://localhost:16686 | traces em memória (perdidos ao reiniciar o container) |
-| Prometheus | http://localhost:9090 | `/alerts` lista as 14 regras |
+| Prometheus | http://localhost:9090 | `/alerts` lista as regras de alerta ([slos.md](slos.md)) |
 | Loki | http://localhost:3100 | API; a consulta é feita pelo Grafana |
 | Collector | http://localhost:4318 (OTLP/HTTP), :4317 (gRPC), :13133 (health) | entrada única de traces e logs |
 
@@ -215,7 +215,7 @@ tag `application` e o Prometheus acrescenta `service` (do alvo de scrape).
 | `saga_kafka_rebalances_total` | contador | `event` (`assigned`, `revoked`, `lost`) | mudanças de atribuição de partições |
 | `saga_payments_attempts_total` | contador | `outcome` (`AUTHORIZED`, `DENIED`, `UNKNOWN`, `FENCED`, `CONTRADICTED`, `LEASE_EXPIRED`) | tentativas do worker |
 | `payment_provider_seconds_*` | histograma | `operation`, `outcome` (`APPROVED`, `DECLINED`, `FOUND_*`, `NOT_FOUND`, `UNCERTAIN`, `FAILED`) | chamadas ao provider simulado |
-| `saga_reconciliation_seconds_*` | histograma | `job`, `outcome` | execuções das reconciliações locais |
+| `saga_reconciliation_seconds_*` | histograma | `task`, `outcome` | execuções das reconciliações locais (a *tag* não se chama `job`: esse *label* é do Prometheus) |
 
 `saga_duration` é registrado uma única vez por saga: só a transição **aplicada** que leva a um estado terminal o
 mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).
@@ -224,8 +224,8 @@ mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).
 
 | Métrica Prometheus | Significado |
 |---|---|
-| `saga_outbox_events{status}` | linhas **atuais** do outbox por estado (`PENDING`, `IN_FLIGHT`, `PARKED`, `SENT`) — não é volume histórico |
-| `saga_outbox_oldest_pending_age_seconds` | idade do evento não publicado mais antigo |
+| `saga_outbox_events{status}` | linhas **atuais** do outbox ainda não confirmadas pelo broker, por estado (`PENDING`, `IN_FLIGHT`, `PARKED`; linhas `SENT` não são contadas) — não é volume histórico |
+| `saga_outbox_oldest_pending_age_seconds` | idade do evento não publicado mais antigo, medida a cada 30 s (`backlog-interval`) e publicada como medida (até a revisão final era recalculada no *scrape* e crescia até 30 s depois de o evento já ter sido publicado) |
 | `saga_dlt_records{topic}` | registros **retidos** em cada DLT (estado atual, não volume) |
 | `saga_orders_stalled{status}` | pedidos não terminais sem progresso |
 | `saga_inventory_reservations_aged`, `saga_inventory_invariant_violations` | diagnóstico do Inventory |
@@ -281,26 +281,11 @@ latência no Prometheus → trace.
 
 ## 8. Alertas
 
-14 regras em `infrastructure/docker/observability/prometheus/alerts.yml`, validadas com `promtool check config`. Ficam
-visíveis em Prometheus (`/alerts`) e Grafana; **não há canal externo de notificação**. Limiares marcados *DEMO* foram
-escolhidos para a demonstração e precisam ser revistos com tráfego real e um SLO; os demais seguem uma regra de negócio.
+37 regras em `infrastructure/docker/observability/prometheus/alerts.yml`: *recording rules* de SLI, alertas de *burn rate* dos SLOs candidatos e alertas operacionais. Ficam visíveis no Prometheus (`/alerts`) e no Grafana; **não há canal externo de notificação**.
 
-| Alerta | Condição | Tipo de limiar |
-|---|---|---|
-| `SagaServiceDown` | serviço sem scrape por 1 min | operacional |
-| `TelemetryPipelineDown` | Collector, Loki ou Jaeger fora por 2 min | operacional |
-| `OutboxBacklogGrowing` | > 50 eventos pendentes por 2 min | DEMO |
-| `OutboxEventParked` | qualquer evento `PARKED` | regra de negócio (exige pessoa) |
-| `DeadLetterRecordsRetained` | qualquer registro retido em DLT | regra de negócio (ADR-017) |
-| `ConsumerLagHigh` | lag > 100 por 5 min | DEMO |
-| `PaymentsUnknown` | `UNKNOWN` > 0 por 10 min | regra de negócio (ADR-009) |
-| `PaymentsManualReview` | qualquer pagamento em revisão manual | regra de negócio |
-| `OrdersStalled` | pedidos parados por 2 min | regra de negócio (ADR-014) |
-| `ReconciliationFailing` | reconciliação falhou nos últimos 10 min | operacional |
-| `SagaAnomalies` | anomalia registrada nos últimos 10 min | regra de negócio |
-| `HttpServerErrors` | > 5% de respostas 5xx por 5 min | DEMO |
-| `SagaStepSlow` | p95 de um passo > 2 s por 10 min | DEMO |
-| `SagaDurationSlow` | p95 da saga > 30 s por 15 min | DEMO |
+- **Validação:** `scripts/check-alert-rules.sh` roda `promtool check rules` e `promtool test rules` (`alerts-test.yml`) no CI. O smoke de observabilidade confirma que todas as regras estão carregadas e nenhuma falha ao ser avaliada.
+- **Na stack real:** o disparo e a recuperação foram observados com o Kafka parado e com um registro numa DLT.
+- **Referência:** a lista completa (finalidade, expressão, valor inicial, o que exige calibração), os SLIs e os SLOs estão em [slos.md](slos.md). A revisão final substituiu as 14 regras da versão anterior, que tinham os defeitos F1 a F3 e N1 a N3 ([final-review-pr2.md](../testing/evidence/final-review-pr2.md)).
 
 ## 9. Como investigar um pedido (passo a passo)
 
@@ -340,17 +325,23 @@ configuração `spring.kafka.admin.*` dos serviços limita essa consulta a 3 s (
 
 ## 11. Segurança
 
-- Actuator: somente `health`, `info`, `prometheus` (teste `prometheusIsExposedNextToHealthAndInfoAndNothingElse`).
-  `/actuator/prometheus` não exige autenticação no ambiente local; em produção deve ficar numa porta de gerência ou rede
-  interna (recomendação registrada no ADR-010/ADR-015).
+- Actuator: somente `health`, `info`, `prometheus` (teste `prometheusIsExposedNextToHealthAndInfoAndNothingElse`), numa
+  **porta de gerenciamento** separada (Orders 9081, Inventory 9082, Payments 9083). A porta da API responde 404 em
+  `/actuator/**` e escuta só em `127.0.0.1`. O Prometheus coleta pela porta de gerenciamento, que no Linux escuta no
+  *gateway* da bridge do Docker (`scripts/start-services.sh`). Sem autenticação no ambiente local (ADR-015).
 - Grafana: login obrigatório, sem cadastro, sem acesso anônimo; senha gerada pelo `init-env.sh`, nunca versionada.
 - Todas as portas em `127.0.0.1`; imagens fixadas; sem serviços pagos; telemetria de uso do Grafana/Loki desligada.
 - Sem segredos em spans, métricas ou logs; o simulador de pagamentos não recebe dados de cartão.
 
 ## 12. Limitações conhecidas
 
-- Jaeger com armazenamento em memória (local). Produção exige backend persistente.
+- Jaeger com armazenamento em memória, limitado aos 2.000 traces mais recentes (`observability/jaeger.yaml`; sem o
+  limite, o contêiner de 384 MiB foi morto por falta de memória no benchmark). Produção exige backend persistente.
 - Sem *tail sampling* e sem canal de notificação de alertas.
 - Os limiares *DEMO* não são SLOs.
 - A métrica `saga_consumer_lag` é atualizada a cada 15 s e conta também o registro em processamento.
-- Valores de latência medidos localmente não são baseline de capacidade (Fase 7).
+- `saga_consumer_lag` é medida pelo próprio serviço consumidor. Com o serviço fora do ar não há *scrape*: a série
+  desaparece em vez de crescer, e quem avisa é `SagaServiceDown` (`up == 0`). O acúmulo fica visível quando o serviço
+  volta. Os *gauges* do outbox e da reconciliação têm o mesmo limite: se a atualização falha, o último valor permanece
+  e a série volta a 0 num reinício; os alertas baseados neles usam `keep_firing_for` para não piscar.
+- Valores de latência medidos localmente não são capacidade de produção ([performance-baseline.md](../testing/evidence/performance-baseline.md)).

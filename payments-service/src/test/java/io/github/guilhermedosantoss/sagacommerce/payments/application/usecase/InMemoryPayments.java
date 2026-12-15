@@ -39,6 +39,10 @@ final class InMemoryPayments
     final List<String> events = new ArrayList<>();
     final List<String> providerCalls = new ArrayList<>();
     final Map<String, PaymentDecision> providerRecords = new HashMap<>();
+    /** Amount the provider recorded per key; a key recorded without one is taken to have the default amount. */
+    final Map<String, Long> providerAmounts = new HashMap<>();
+
+    static final long DEFAULT_AMOUNT = 1_000;
     final Deque<Object> scriptedAuthorize = new ArrayDeque<>();
     /** Payments whose result cannot be stored (simulates a database failure inside {@code finish}). */
     final Set<PaymentId> failingSaves = new HashSet<>();
@@ -137,10 +141,12 @@ final class InMemoryPayments
         Object next = scriptedAuthorize.isEmpty() ? new PaymentDecision.Approved("sim-ok") : scriptedAuthorize.poll();
         if (next instanceof LostResponse lost) {
             providerRecords.put(request.idempotencyKey(), lost.decision());
+            providerAmounts.put(request.idempotencyKey(), request.amount().amountCents());
             throw new ProviderCallException("timeout after the provider decided");
         }
         if (next instanceof FailedAfterDeciding failed) {
             providerRecords.put(request.idempotencyKey(), failed.decision());
+            providerAmounts.put(request.idempotencyKey(), request.amount().amountCents());
             throw new IllegalStateException("unexpected response format after the provider decided");
         }
         if (next instanceof RuntimeException failure) {
@@ -148,6 +154,7 @@ final class InMemoryPayments
         }
         PaymentDecision decision = (PaymentDecision) next;
         providerRecords.put(request.idempotencyKey(), decision);
+        providerAmounts.put(request.idempotencyKey(), request.amount().amountCents());
         return decision;
     }
 
@@ -158,7 +165,9 @@ final class InMemoryPayments
             throw new ProviderCallException("provider unavailable");
         }
         PaymentDecision recorded = providerRecords.get(idempotencyKey);
-        return recorded == null ? new ProviderStatus.NotFound() : new ProviderStatus.Found(recorded);
+        return recorded == null
+                ? new ProviderStatus.NotFound()
+                : new ProviderStatus.Found(recorded, providerAmounts.getOrDefault(idempotencyKey, DEFAULT_AMOUNT));
     }
 
     Payment payment(PaymentId id) {

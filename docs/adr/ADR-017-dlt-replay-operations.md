@@ -76,3 +76,9 @@ A revisão encontrou um caminho em que um replay publicado podia ser auditado co
 - O tópico de auditoria tem fator de replicação 1 (o ambiente tem um broker). Se ele se perder, todo registro parece nunca reprocessado; a Inbox continua impedindo o efeito duplicado.
 - Em `status`, um registro que volta para a DLT entre a leitura da DLT e a dos offsets pode aparecer como `CONSUMED` por uma execução. A execução seguinte mostra `PARKED_AGAIN`.
 
+## Nota da revisão final, PR 2 (2026-12-15)
+
+- **Destino do replay validado (achado A-F5):** o tópico de destino vinha só do cabeçalho `kafka_dlt-original-topic`, que qualquer produtor com escrita na DLT pode definir.
+  - A política agora exige que esse cabeçalho seja o tópico que dá nome à DLT (`<origem>.<serviço>.dlt`). Uma divergência vai para tratamento manual e nunca é reenviada.
+  - Teste: `ReplayPolicyTest.aForgedOriginHeaderCannotRedirectTheReplayToAnotherTopic`.
+- **Fronteira da ferramenta (achado D1):** `OpsCliArchitectureTest` restringe o `ops-cli` ao JDK, ao cliente Kafka, ao Jackson e ao SLF4J, sem `java.sql` e sem código dos serviços. Assim, todo replay passa pelo tópico, pela Inbox e pelo caso de uso.

@@ -266,6 +266,7 @@ A estrutura sugerida no prompt foi mantida, com três ajustes: `contracts/` para
 | INV-11 | Evento na outbox nunca é descartado em silêncio | `PARKED` visível, sem `DELETE` de não enviados, métrica e alerta |
 | INV-12 | Falha permanente gera estado diagnosticável | DLT, `PARKED`, `stalled_since`, `requires_manual_review` |
 | INV-13 *(derivada)* | Para cada produto, `reserved = Σ quantity` das reservas `RESERVED` | verificada pela reconciliação do Inventory (métrica `stock_invariant_violations`, que deve ser 0) |
+| INV-14 | `CANCELLATION_PENDING` ⇒ pagamento `DENIED` com `payment_id` e `reservation_id` (adicionada na revisão final, achado D2) | domínio + `CHECK` (MySQL, migration orders 0008) |
 
 ---
 

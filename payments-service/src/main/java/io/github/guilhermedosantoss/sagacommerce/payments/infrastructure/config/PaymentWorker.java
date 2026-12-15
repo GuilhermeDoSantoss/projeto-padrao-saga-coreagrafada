@@ -38,6 +38,19 @@ class PaymentWorker {
             initialDelayString = "${saga.payments.worker.poll-interval:1s}",
             fixedDelayString = "${saga.payments.worker.poll-interval:1s}")
     void poll() {
+        // A full batch is followed at once by another one, as the outbox relay does: with one batch per poll the
+        // worker capped the saga at batch-size payments per second and a backlog grew under 20 orders/s (final
+        // review benchmark). The cap bounds how long one poll holds a thread of the shared scheduler; a payment
+        // UNKNOWN or deferred is not due again at once, so the loop never hammers a provider that is down.
+        for (int batch = 0; batch < settings.maxBatchesPerPoll(); batch++) {
+            if (cycle() < settings.batchSize()) {
+                return;
+            }
+        }
+    }
+
+    /** One batch; returns how many attempts it finished (0 after a failure, so the poll stops). */
+    int cycle() {
         try {
             Map<AttemptFinish, Integer> summary =
                     processPayments.runOnce(settings.batchSize(), workerId, settings.lease());
@@ -45,6 +58,7 @@ class PaymentWorker {
                 log.info("Payment worker {} cycle: {}", workerId, summary);
             }
             report(summary);
+            return summary.values().stream().mapToInt(Integer::intValue).sum();
         } catch (AttemptsFailedException ex) {
             // the attempts that did finish are still reported: an anomaly in the same batch must not be lost
             report(ex.completed());
@@ -53,8 +67,10 @@ class PaymentWorker {
                             + "until the lease expires and is then reconciled",
                     ex.completed(),
                     ex.getCause());
+            return 0;
         } catch (RuntimeException ex) {
             log.warn("Payment worker cycle failed before any attempt; retrying on the next cycle", ex);
+            return 0;
         }
     }
 

@@ -4,7 +4,8 @@
 #   scripts/ops-cli.sh inventory
 #   scripts/ops-cli.sh list orders.created.inventory-service.dlt
 #   scripts/ops-cli.sh replay orders.created.inventory-service.dlt --operator "$USER" --reason "postgres back" \
-#       --ready-url http://localhost:8082/actuator/health/readiness [--dry-run]
+#       --ready-url "$(management_url inventory-service /actuator/health/readiness)" [--dry-run]
+#   (the readiness URL is on the management port: 9082 on the address from management_address in scripts/lib.sh)
 #   scripts/ops-cli.sh status orders.created.inventory-service.dlt
 #   scripts/ops-cli.sh resolve orders.created.inventory-service.dlt --operator "$USER" --reason "relay crashed"
 set -euo pipefail

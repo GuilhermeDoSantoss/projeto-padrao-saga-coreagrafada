@@ -28,7 +28,8 @@ class ReconcilePaymentsUseCaseTest {
     private final AtomicLong ids = new AtomicLong();
 
     private ReconcilePaymentsUseCase reconcile(int limit) {
-        return new ReconcilePaymentsUseCase(finalized, provider, clock, Duration.ofMinutes(1), WINDOW, limit);
+        return new ReconcilePaymentsUseCase(
+                finalized, provider, clock, Duration.ofMinutes(1), WINDOW, limit, Duration.ZERO);
     }
 
     @Test
@@ -67,24 +68,64 @@ class ReconcilePaymentsUseCaseTest {
                         payments.stream().map(id -> "status:" + id.value()).toList());
     }
 
+    /** A-F4: a payment the provider does not answer is asked again later and does not hold back the others. */
     @Test
-    void anUnansweredPaymentIsAskedAgainAndNothingAfterItIsSkipped() {
+    void anUnansweredPaymentIsAskedAgainWithoutHoldingBackTheOthers() {
         ReconcilePaymentsUseCase reconcile = reconcile(200);
         PaymentId answered = authorized(clock.instant().minusSeconds(30));
         PaymentId unanswered = authorized(clock.instant().minusSeconds(20));
         PaymentId later = authorized(clock.instant().minusSeconds(10));
         provider.unavailableFor.add(unanswered.value().toString());
 
-        assertThat(reconcile.run().checked()).isEqualTo(1);
+        PaymentReconciliationReport first = reconcile.run();
+        assertThat(first.checked())
+                .as("the payments after it are checked anyway")
+                .isEqualTo(2);
+        assertThat(first.unanswered()).isEqualTo(1);
         provider.unavailableFor.clear();
-        assertThat(reconcile.run().checked()).isEqualTo(2);
+        PaymentReconciliationReport second = reconcile.run();
 
+        assertThat(second.checked()).isEqualTo(1);
+        assertThat(second.unanswered()).isZero();
         assertThat(provider.providerCalls)
                 .containsExactly(
                         "status:" + answered.value(),
                         "status:" + unanswered.value(),
-                        "status:" + unanswered.value(),
-                        "status:" + later.value());
+                        "status:" + later.value(),
+                        "status:" + unanswered.value());
+    }
+
+    @Test
+    void aPaymentThatNeverAnswersIsReportedAsUnconfirmedWhenItLeavesTheWindow() {
+        ReconcilePaymentsUseCase reconcile = reconcile(200);
+        PaymentId silent = authorized(clock.instant().minusSeconds(30));
+        provider.unavailableFor.add(silent.value().toString());
+        reconcile.run();
+
+        clock.advance(WINDOW);
+        PaymentReconciliationReport report = reconcile.run();
+
+        assertThat(report.expiredUnconfirmed()).isEqualTo(1);
+        assertThat(report.unanswered()).isZero();
+    }
+
+    /** A-F4: a payment whose deciding transaction committed after the checkpoint moved is still checked. */
+    @Test
+    void onlySettledPaymentsAreReadSoALateCommitIsNotPassedOver() {
+        ReconcilePaymentsUseCase reconcile = new ReconcilePaymentsUseCase(
+                finalized, provider, clock, Duration.ofMinutes(1), WINDOW, 200, Duration.ofMinutes(1));
+        PaymentId settled = authorized(clock.instant().minusSeconds(90));
+        PaymentId fresh = authorized(clock.instant().minusSeconds(30)); // inside the settle lag
+        assertThat(reconcile.run().checked()).isEqualTo(1);
+        // decided at t-75 s but committed only now: still after the checkpoint (t-90 s)
+        PaymentId lateCommit = authorized(clock.instant().minusSeconds(75));
+
+        clock.advance(Duration.ofMinutes(1));
+        reconcile.run();
+
+        assertThat(provider.providerCalls)
+                .containsExactly(
+                        "status:" + settled.value(), "status:" + lateCommit.value(), "status:" + fresh.value());
     }
 
     @Test
@@ -108,6 +149,17 @@ class ReconcilePaymentsUseCaseTest {
 
         clock.advance(Duration.ofMinutes(31));
         assertThat(reconcile.run().mismatches()).as("out of the window").isEmpty();
+    }
+
+    /** A-F3: the same decision for another amount is a mismatch too. */
+    @Test
+    void aDecisionRecordedForAnotherAmountIsReported() {
+        ReconcilePaymentsUseCase reconcile = reconcile(200);
+        PaymentId id = authorized(clock.instant().minusSeconds(20));
+        provider.providerAmounts.put(id.value().toString(), 2_000L);
+
+        assertThat(reconcile.run().mismatches()).singleElement().satisfies(m -> assertThat(m.providerAnswer())
+                .isEqualTo("provider recorded 2000 cents, local 1000"));
     }
 
     @Test
@@ -137,7 +189,8 @@ class ReconcilePaymentsUseCaseTest {
         private final List<FinalizedPayment> rows = new ArrayList<>();
 
         PaymentId add(PaymentStatus status, Instant finalizedAt, PaymentId id) {
-            rows.add(new FinalizedPayment(id, status, id.value().toString(), finalizedAt));
+            rows.add(new FinalizedPayment(
+                    id, status, id.value().toString(), finalizedAt, InMemoryPayments.DEFAULT_AMOUNT));
             rows.sort(ORDER);
             return id;
         }
@@ -148,8 +201,10 @@ class ReconcilePaymentsUseCaseTest {
         }
 
         @Override
-        public List<FinalizedPayment> finalizedAfter(Instant afterFinalizedAt, PaymentId afterPaymentId, int limit) {
+        public List<FinalizedPayment> finalizedAfter(
+                Instant afterFinalizedAt, PaymentId afterPaymentId, Instant finalizedUntil, int limit) {
             return rows.stream()
+                    .filter(p -> !p.finalizedAt().isAfter(finalizedUntil))
                     .filter(p -> p.finalizedAt().isAfter(afterFinalizedAt)
                             || (p.finalizedAt().equals(afterFinalizedAt)
                                     && (afterPaymentId == null

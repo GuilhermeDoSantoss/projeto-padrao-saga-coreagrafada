@@ -39,8 +39,12 @@ CREATE USER IF NOT EXISTS '${PAYMENTS_DB_USERNAME}'@'%' IDENTIFIED BY '${PAYMENT
 
 -- Local development: the service user also runs Liquibase, so it needs DDL on its own schema only.
 -- Production would split a migration user (DDL) from a runtime user (DML) — see ADR-015.
-GRANT ALL PRIVILEGES ON orders_db.* TO '${ORDERS_DB_USERNAME}'@'%';
-GRANT ALL PRIVILEGES ON payments_db.* TO '${PAYMENTS_DB_USERNAME}'@'%';
+-- The privileges are listed (no ALL: no GRANT OPTION, EVENT, TRIGGER, routines, LOCK TABLES) and the
+-- underscore is escaped: in a grant "_" is a wildcard, so orders_db.* would also match orders1db.
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES
+    ON \`orders\\_db\`.* TO '${ORDERS_DB_USERNAME}'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES
+    ON \`payments\\_db\`.* TO '${PAYMENTS_DB_USERNAME}'@'%';
 FLUSH PRIVILEGES;
 SQL
 echo "[init] orders_db and payments_db created with isolated users"

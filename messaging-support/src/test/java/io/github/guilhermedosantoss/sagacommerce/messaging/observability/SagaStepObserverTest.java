@@ -55,6 +55,25 @@ class SagaStepObserverTest {
         }
     }
 
+    /**
+     * The reconciliation timer must not use a tag Prometheus owns ({@code job}, {@code instance}): a scraped
+     * {@code job} tag becomes {@code exported_job}, and the rules and dashboards that grouped by {@code job} saw
+     * only the scrape job.
+     */
+    @Test
+    void theReconciliationIsTaggedWithItsTaskAndNoReservedPrometheusLabel() {
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        ObservationRegistry registry = ObservationRegistry.create();
+        registry.observationConfig().observationHandler(new DefaultMeterObservationHandler(meters));
+
+        new SagaStepObserver(registry).reconciliation("payments", () -> "done");
+
+        var timer = meters.get(SagaStepObserver.RECONCILIATION).timer();
+        Set<String> keys = timer.getId().getTags().stream().map(Tag::getKey).collect(Collectors.toSet());
+        assertThat(keys).contains("task").doesNotContain("job", "instance");
+        assertThat(timer.getId().getTag("task")).isEqualTo("payments");
+    }
+
     @Test
     void theIdentifiersAreHighCardinalityValuesForTheSpanOnly() {
         TestObservationRegistry registry = TestObservationRegistry.create();
@@ -123,7 +142,7 @@ class SagaStepObserverTest {
         TestObservationRegistryAssert.assertThat(registry)
                 .hasObservationWithNameEqualTo(SagaStepObserver.RECONCILIATION)
                 .that()
-                .hasLowCardinalityKeyValue("job", "payments")
+                .hasLowCardinalityKeyValue("task", "payments")
                 .hasLowCardinalityKeyValue("outcome", "COMPLETED");
     }
 

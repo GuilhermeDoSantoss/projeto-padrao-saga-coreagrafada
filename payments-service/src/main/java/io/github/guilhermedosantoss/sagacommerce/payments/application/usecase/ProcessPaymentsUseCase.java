@@ -25,6 +25,12 @@ import java.util.Objects;
  */
 public final class ProcessPaymentsUseCase {
 
+    /** Recorded when the provider call failed in an unclassified way; details are in the service log only. */
+    static final String UNCLASSIFIED_PROVIDER_FAILURE = "UNCLASSIFIED_PROVIDER_FAILURE: see the service log";
+
+    /** Recorded when the provider holds a decision for this key with another amount. */
+    static final String PROVIDER_AMOUNT_MISMATCH = "PROVIDER_AMOUNT_MISMATCH: the provider recorded another amount";
+
     private final PaymentAttemptTransactions transactions;
     private final PaymentProviderPort provider;
     private final Clock clock;
@@ -98,6 +104,10 @@ public final class ProcessPaymentsUseCase {
             if (attempt.operation() == ProviderOperation.RECONCILE) {
                 ProviderStatus status = provider.status(attempt.request().idempotencyKey());
                 if (status instanceof ProviderStatus.Found found) {
+                    if (found.amountCents() != attempt.request().amount().amountCents()) {
+                        // a decision for another amount is never accepted as this payment's decision (A-F3)
+                        return new AttemptResult.Failed(PROVIDER_AMOUNT_MISMATCH);
+                    }
                     return new AttemptResult.Decided(found.decision());
                 }
             }
@@ -107,7 +117,9 @@ public final class ProcessPaymentsUseCase {
         } catch (RuntimeException unexpected) {
             // PEND-AUD-01: the provider may have decided before failing, so this is UNKNOWN (never DENIED) and is
             // reconciled with the same key; rethrowing would keep the payment PROCESSING, re-claimed every lease.
-            return new AttemptResult.Failed(unexpected.getClass().getName() + ": " + unexpected.getMessage());
+            // a code, not the exception: last_error and error_detail are served by GET /api/v1/payments (A-F2);
+            // ObservedPaymentProvider logs the stack trace
+            return new AttemptResult.Failed(UNCLASSIFIED_PROVIDER_FAILURE);
         }
     }
 }

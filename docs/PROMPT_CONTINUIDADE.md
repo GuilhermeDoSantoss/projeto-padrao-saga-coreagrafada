@@ -1,21 +1,41 @@
 # SAGA COMMERCE — CONTINUIDADE, CORREÇÕES PENDENTES E FINALIZAÇÃO DO PROJETO
 
-> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado depois do merge da **Fase 6 (Observability)** em `main` (`db544e5`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
+> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado na **PR 2 da revisão final** (base `main` `06b978b`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
 
 ---
 
 Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Processing** no repositório `GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada`. Não reinicie o projeto, não recrie serviços e não troque a arquitetura. Atue como Principal Software Engineer, Tech Lead e Product Manager, com relatórios em português brasileiro, código e commits em inglês (Conventional Commits).
 
-## 1. Estado real do repositório (2026-12-15, depois do merge da Fase 6)
+## 1. Estado real do repositório (2026-12-15, revisão final, PR 2)
 
-- **`main` = `db544e5`** (merge do #40, Fase 6). CI de push: verde (run 49501058071, 487 testes). É o branch padrão e a única fonte da verdade.
-- **Fases 0 a 6 integradas e validadas em `main`.** Baseline de `main`: 487 testes (278 + 186 + 23 E2E), conferidos no CI de push e num *worktree* limpo.
-- **Revisão final autorizada (2026-12-15), em três PRs sequenciais.** PR 1 (correções e estabilização) validada no Claude Code (gate `09ee230`: 512 testes, 0 falhas; smoke 70/70 e 33/33) no [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) contra `main`; veja `docs/testing/evidence/final-review-pr1.md`. As PRs 2 e 3 partem do `main` atualizado depois de cada merge.
-- **E2E: 19 de 20 cenários validados** (E2E-15 agora de ponta a ponta; E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
-- **Proteção de `main` ativa** (ruleset `main-protection`, id 29554232, 4 checks obrigatórios, `bypass_actors: []`, mais restritiva que a proposta). Não tente contorná-la; o proxy recusa escrita em rulesets.
-- **Branch `claude/phase-7-final-review`** (a partir de `db544e5`) guarda os registros da verificação pós-merge e o plano da Fase 7, **sem PR aberto**. Quando a Fase 7 for autorizada, continue nele (ou parta dele) para que esses registros entrem no primeiro PR da fase, sem PR só de documentação.
-- **O responsável costuma integrar PRs segundos depois de abertos**, às vezes antes do CI terminar. Depois de cada push, confira no GitHub se o PR já existe ou já foi integrado, e registre o estado real.
-- **A Fase 7 só começa com autorização explícita.**
+- **`main` = `06b978b`** (merge do [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41), PR 1 da revisão final, em 2026-12-15T10:43:14Z). CI de push verde nos 3 jobs (run 49521551100). É o branch padrão e a única fonte da verdade.
+- **Revisão final em três PRs sequenciais:**
+  - **PR 1** (correções): integrada.
+  - **PR 2** (segurança, arquitetura, dependências, performance e SLOs): branch `claude/final-review-pr2`, a partir de `06b978b`, um único PR contra `main`. Gate `ba06cf6`: **550 testes, 0 falhas** (330 unitários e de arquitetura, 196 de integração, 24 E2E); SpotBugs 0; smoke 76/76 e 34/34. Evidências em `docs/testing/evidence/final-review-pr2.md`, `performance-baseline.md` e `docs/operations/slos.md`. **Confira no GitHub se ela já foi integrada.**
+  - **PR 3** (README, roadmap visual, diagramas e apresentação): só depois da PR 2 integrada e validada em `main`.
+- **E2E: 19 de 20 cenários validados** (E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
+- **Proteção de `main` ativa** (ruleset `main-protection`, id 29554232, 4 checks obrigatórios, `bypass_actors: []`). Não tente contorná-la.
+- **O responsável costuma integrar PRs pela interface**, às vezes antes do CI terminar. Depois de cada push, confira se o PR já existe ou já foi integrado, e registre o estado real.
+- **Regra de apresentação pública (desde a PR 2):** o README, o roadmap público, os badges e as legendas não ganham mais "Fase N"; o projeto é apresentado como microtarefas incrementais. Registros internos (checklist, ADRs, evidências) mantêm a nomenclatura original. A reformulação visual é da PR 3.
+
+### 1.1 O que a PR 2 entregou (não refazer; conferir)
+- **Segurança:**
+  - porta de gerenciamento 9081 a 9083 e API em `127.0.0.1` (`management_url` em `scripts/lib.sh`);
+  - limite de corpo de 16 KB com resposta 413 (`RequestBodyLimit` no Orders e no Inventory);
+  - *grants* MySQL explícitos e escapados;
+  - mensagens do provedor sanitizadas; valor conferido na consulta de status; *settle lag* da conferência;
+  - replay só para o tópico que dá nome à DLT;
+  - CI com *actions* por SHA, `persist-credentials: false`, *digest* do gitleaks e SHA-256 do Maven;
+  - `snappy-java` e `lz4-java` corrigidos; scanner OSV em `scripts/check-dependency-vulnerabilities.sh`.
+- **Arquitetura:** ArchUnit dos *listeners* do Orders e do `ops-cli`; INV-14 (`CANCELLATION_PENDING`, migration orders 0008); contratos do lado consumidor no Orders; `state-machines.md` alinhado.
+- **Observabilidade:**
+  - SLIs, *burn rate*, 37 regras e `alerts-test.yml` (`scripts/check-alert-rules.sh` no CI);
+  - *tag* `task` na reconciliação;
+  - idade do outbox medida na fotografia;
+  - Jaeger limitado a 2.000 traces (`observability/jaeger.yaml`).
+- **Performance:**
+  - `scripts/benchmark/` (k6 e o *runner*);
+  - o worker de pagamento agora drena o backlog (antes limitava a saga a ~10 pagamentos/s: p95 de 66 s caiu para 2,1 s a 20 pedidos/s).
 
 ## 2. Arquitetura aprovada (inegociável)
 
@@ -46,7 +66,7 @@ Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Proc
 ### 3.2 O que a Fase 6 entregou (não refazer; conferir)
 - `messaging-support`: `MessageTracing`/`MicrometerMessageTracing`/`W3cTraceContext` (contexto gravado no outbox e publicado num span filho), `OutboxRelayMetrics`, `ConsumerLagMetrics`, `KafkaMessageContextInterceptor` (MDC), `SagaStepObserver` (`saga.step`, `saga.reconciliation`), `ObservabilityAutoConfiguration`.
 - Orders: `order.create` e `saga.duration{outcome}` (timestamps duráveis); Inventory: `stock.reserve/confirm/release`; Payments: `payments.traceparent` (migration 0007), porta `PaymentTracing`, `ObservedPaymentProvider`.
-- Compose `observability`: Collector 0.167.0, **Jaeger 2.20.0** (fixado: a 2.21+ removeu a API usada pelo Grafana), Loki 3.7.11, Prometheus v3.17.0, Grafana 13.4.0 (512 MiB; 256 era morto por OOM). 4 dashboards gerados por `generate_dashboards.py`, 14 alertas.
+- Compose `observability`: Collector 0.167.0, **Jaeger 2.20.0** (fixado: a 2.21+ removeu a API usada pelo Grafana), Loki 3.7.11, Prometheus v3.17.0, Grafana 13.4.0 (512 MiB; 256 era morto por OOM). 4 dashboards gerados por `generate_dashboards.py`; as 14 regras de alerta foram substituídas na PR 2 (seção 1.1).
 - Validação: `scripts/observability-smoke.sh` (pipeline real), `SagaObservabilityIT`, capturas em `docs/testing/evidence/img/phase-6-*`. Guia: `docs/operations/observability.md`. Evidências e defeitos F6-D01–D08: `docs/testing/evidence/phase-6.md`.
 - Pendências abertas pela fase: PEND-F6-08 (teste do appender OTel/Logback `2.34.0-alpha` no CI; hoje só o smoke de observabilidade o exercita), PEND-F6-02 (`traceId` no Problem Details), PEND-F6-03 (porta de gerência), PEND-F6-04 (SLOs no lugar dos limiares *DEMO*), PEND-F6-05/06 (Jaeger persistente, *tail sampling*, voltar ao Jaeger mais novo), PEND-F6-07 (timing do portão de prontidão sob carga).
 
@@ -62,14 +82,9 @@ O plano completo, com critérios de aceite verificáveis, está em `docs/PROJECT
   - **P7-05 / PEND-F6-02:** `traceId` no Problem Details.
   - **P7-06 / PEND-F6-08:** teste do appender no CI.
   - **P7-07 / PEND-F1-04:** módulo `test-support`, com a mesma contagem de testes.
-- **7B (revisões):**
-  - **P7-08:** *baseline* de performance medida (PEND-F2-06, F3-06, F4-04).
-  - **P7-09:** SLOs no lugar dos limiares *DEMO* (PEND-F6-04).
-  - **P7-10:** segurança, com a decisão sobre a PEND-F6-03.
-  - **P7-11:** arquitetura.
-  - **P7-12:** dependências.
-  - **P7-13:** licença PEND-GOV-04 e limpeza de branches PEND-GOV-07, ambas decisões do responsável.
-  - **P7-14:** consistência da documentação.
+- **7B (revisões): ✅ feita na PR 2** (P7-08 a P7-12 e P7-14; seção 1.1). Continuam abertas:
+  - **P7-13:** licença PEND-GOV-04 (recomendação: Apache-2.0) e limpeza de branches PEND-GOV-07. As duas são decisões do responsável: não adicione licença e não apague branch sem autorização.
+  - **PEND-F7-02 a PEND-F7-06:** achados de baixa severidade registrados no checklist (verificações de "mesmo fato", *outcomes* do Payments como *strings*, `causationId` de `orders.created`, métrica de atraso de consumo, CVEs das imagens de terceiros).
 - **7C (apresentação):** P7-15 a P7-20 (seção 3.4).
 - **Entrega:** recomendados três PRs em sequência (7A, 7B, 7C), cada um com o gate completo; a decisão é do responsável (D-NEXT-7).
 
@@ -84,11 +99,12 @@ O plano completo, com critérios de aceite verificáveis, está em `docs/PROJECT
 
 1. **Docker:** se `docker info` falhar, inicie com `nohup dockerd > <scratchpad>/dockerd.log 2>&1 &`.
 2. **`./mvnw clean verify`** completo: Spotless, SpotBugs 0, JaCoCo, ArchUnit, Testcontainers e E2E. Para medir `main` sem contaminar, use um `git worktree` limpo.
-3. **Stack Compose:** `scripts/infra-up.sh`, `scripts/start-services.sh` e `scripts/smoke-test.sh --with-services`.
-4. **`actionlint`** e **`shellcheck`** (imagens `rhysd/actionlint`, `koalaman/shellcheck`).
-5. **Segredos:** `scripts/check-secrets.sh` **encadeado com `&&`** antes de cada commit. O `set -e` não bloqueia na ferramenta de shell desta sessão.
-6. **Defeito real:** teste que falha antes, correção, teste verde, regressão completa.
-7. **Registros:** atualizar `docs/PROJECT_CHECKLIST.md`, `docs/testing/E2E_SCENARIOS.md`, README e READMEs dos módulos (PT-BR), ADRs, diagramas e evidências em `docs/testing/evidence/`.
+3. **Stack Compose:** `scripts/infra-up.sh core observability`, `SPRING_PROFILES_ACTIVE=demo,observability scripts/start-services.sh`, `scripts/smoke-test.sh --with-services` e `scripts/observability-smoke.sh`. Observação: `scripts/stop-services.sh` para os **três** serviços (ignora argumentos).
+4. **Regras de alerta:** `scripts/check-alert-rules.sh`; dependências: `scripts/check-dependency-vulnerabilities.sh`.
+5. **`actionlint`** e **`shellcheck`** (imagens `rhysd/actionlint`, `koalaman/shellcheck`).
+6. **Segredos:** `scripts/check-secrets.sh` **encadeado com `&&`** antes de cada commit. O `set -e` não bloqueia na ferramenta de shell desta sessão.
+7. **Defeito real:** teste que falha antes, correção, teste verde, regressão completa.
+8. **Registros:** atualizar `docs/PROJECT_CHECKLIST.md`, `docs/testing/E2E_SCENARIOS.md`, README e READMEs dos módulos (PT-BR), ADRs, diagramas e evidências em `docs/testing/evidence/`.
 
 ## 5. Git e PR
 

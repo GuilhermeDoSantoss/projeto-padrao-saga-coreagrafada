@@ -28,6 +28,24 @@ class ObservabilityComponentsTest {
         assertThat(filter.test("saga.step", new Observation.Context())).isTrue();
     }
 
+    /** A-F7: a raw URI that starts with /actuator but is dispatched to the API stays observed. */
+    @Test
+    void theFilterLooksAtTheDispatchedPathNotTheRawUri() {
+        MockHttpServletRequest evasive = new MockHttpServletRequest("GET", "/actuator/..;/api/v1/orders/1");
+        evasive.setServletPath("/api/v1/orders/1");
+        MockHttpServletRequest scrape = new MockHttpServletRequest("GET", "/actuator/prometheus");
+        scrape.setServletPath("/actuator/prometheus");
+
+        assertThat(filter.test(
+                        "http.server.requests",
+                        new ServerRequestObservationContext(evasive, new MockHttpServletResponse())))
+                .isTrue();
+        assertThat(filter.test(
+                        "http.server.requests",
+                        new ServerRequestObservationContext(scrape, new MockHttpServletResponse())))
+                .isFalse();
+    }
+
     private static ServerRequestObservationContext request(String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
         return new ServerRequestObservationContext(request, new MockHttpServletResponse());

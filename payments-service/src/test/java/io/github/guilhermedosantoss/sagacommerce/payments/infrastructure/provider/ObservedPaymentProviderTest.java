@@ -59,7 +59,7 @@ class ObservedPaymentProviderTest {
 
     @Test
     void aStatusQueryRecordsWhatTheProviderKnows() {
-        delegate.answers.add(new ProviderStatus.Found(new PaymentDecision.Declined(DenialReason.CARD_DECLINED)));
+        delegate.answers.add(new ProviderStatus.Found(new PaymentDecision.Declined(DenialReason.CARD_DECLINED), 1_000));
         delegate.answers.add(new ProviderStatus.NotFound());
 
         assertThat(provider.status("key-1")).isInstanceOf(ProviderStatus.Found.class);
