@@ -169,6 +169,16 @@ class InventoryServiceFoundationIT {
     }
 
     @Test
+    void apiDocsAreOffOutsideTheDemoProfile() {
+        // PEND-F2-03: no profile is active here; only demo (and the test classpath) turn the docs on
+        assertThat(environment.getActiveProfiles()).isEmpty();
+        RestClient client = RestClient.create("http://localhost:" + port);
+
+        assertThat(get(client, "/v3/api-docs").getStatusCode().value()).isEqualTo(404);
+        assertThat(get(client, "/swagger-ui.html").getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
     void kafkaClientsUseReliableDefaults() {
         assertThat(producerFactory.getConfigurationProperties())
                 .containsEntry("acks", "all")

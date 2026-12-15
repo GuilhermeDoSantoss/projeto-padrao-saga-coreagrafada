@@ -24,6 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
@@ -43,6 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
             "saga.messaging.consumer.retry.jitter=0ms",
             "saga.messaging.consumer.retry.max-deliveries=3"
         })
+@ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)
 public abstract class InventoryIntegrationTest {
 
