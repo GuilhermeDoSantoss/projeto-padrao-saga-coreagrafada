@@ -25,7 +25,7 @@ case "$service" in
         fi
         updated="$(compose exec -T -e MYSQL_PWD="$password" mysql mysql -h 127.0.0.1 -u"$user" -N -B "$database" -e "
             UPDATE outbox_events
-               SET status = 'PENDING', attempts = 0, next_attempt_at = UTC_TIMESTAMP(6),
+               SET status = 'PENDING', attempts = 0, unclassified_failures = 0, next_attempt_at = UTC_TIMESTAMP(6),
                    last_error = 'requeued by $operator: $reason'
              WHERE id = UUID_TO_BIN('$event_id') AND status = 'PARKED';
             SELECT ROW_COUNT();")"
@@ -35,7 +35,7 @@ case "$service" in
             -v reason="requeued by $operator: $reason" -v id="$event_id" <<'SQL'
 WITH requeued AS (
     UPDATE outbox_events
-       SET status = 'PENDING', attempts = 0, next_attempt_at = now(), last_error = left(:'reason', 1000)
+       SET status = 'PENDING', attempts = 0, unclassified_failures = 0, next_attempt_at = now(), last_error = left(:'reason', 1000)
      WHERE id = :'id'::uuid AND status = 'PARKED'
     RETURNING 1)
 SELECT count(*) FROM requeued;

@@ -1,10 +1,10 @@
 package io.github.guilhermedosantoss.sagacommerce.payments;
 
+import static io.github.guilhermedosantoss.sagacommerce.payments.PaymentsIntegrationTest.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import java.nio.ByteBuffer;
 import java.sql.Connection;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -83,7 +83,9 @@ class PaymentsServiceFoundationIT {
                         "payments-0004-create-payment-attempts",
                         "payments-0005-create-simulated-provider",
                         "payments-0006-add-outbox-purge-index",
-                        "payments-0007-add-payment-traceparent");
+                        "payments-0007-add-payment-traceparent",
+                        "payments-0008-add-finalized-payments-index",
+                        "payments-0009-add-outbox-unclassified-failures");
     }
 
     @Test
@@ -233,12 +235,5 @@ class PaymentsServiceFoundationIT {
         Map<String, Map<String, Object>> components =
                 (Map<String, Map<String, Object>>) health.getBody().get("components");
         return components.get(component).get("status");
-    }
-
-    private static byte[] bytes(UUID uuid) {
-        return ByteBuffer.allocate(16)
-                .putLong(uuid.getMostSignificantBits())
-                .putLong(uuid.getLeastSignificantBits())
-                .array();
     }
 }

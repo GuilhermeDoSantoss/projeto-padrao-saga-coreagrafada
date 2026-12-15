@@ -34,6 +34,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Reliability scenarios across the three real services (Phase 5): an outage longer than the retry budget parks the
@@ -262,6 +263,11 @@ class ReliabilityIT extends SagaEndToEndTest {
                         uuid(paymentRow(second).get("id")).toString()))
                 .as("one charge across the crash")
                 .isEqualTo(1);
+        assertThat(attemptResults(uuid(paymentRow(second).get("id"))))
+                .as(
+                        "the attempt the crash interrupted is UNKNOWN; the next one reconciles by status, never re-authorizes")
+                .last()
+                .isEqualTo("RECONCILE:AUTHORIZED");
         awaitBalances(product, SAGA, 2, 0, 2);
     }
 
@@ -331,12 +337,63 @@ class ReliabilityIT extends SagaEndToEndTest {
             for (UUID order : orders) {
                 assertThat(paymentCount(order)).as("one payment for " + order).isEqualTo(1);
                 assertThat(charges(order)).as("one charge for " + order).isEqualTo(1);
+                // the two counts above hold by construction (unique keys); this is what proves that no payment was
+                // claimed or sent to the provider by both JVMs
+                assertThat(attemptResults(uuid(paymentRow(order).get("id"))))
+                        .as("one attempt, no FENCED or RECONCILE: exactly one JVM processed " + order)
+                        .containsExactly("AUTHORIZE:AUTHORIZED");
             }
             assertThat(orphanProviderCharges()).isZero();
         } finally {
             second.stop();
             stack.awaitConsumersAssigned(Duration.ofSeconds(120));
         }
+    }
+
+    /**
+     * E2E-15 in one test through the real relay: Orders' relay dies after the broker acknowledged orders.created and
+     * before marking it SENT. The test leaves the outbox row in exactly that state (IN_FLIGHT, a lease owned by a
+     * relay that no longer exists and has expired, the event already in Kafka) instead of killing the JVM at that
+     * instant, which nothing outside the relay could time deterministically; no fault-injection hook is added to
+     * production code. The live relay reclaims the row and publishes the same event again; the saga ignores the
+     * duplicate. The crash of a real relay process at that point is covered by
+     * MySqlOutboxRelayIT.republishesWithTheSameEventIdAfterACrashAndFencesTheStaleRelay.
+     */
+    @Test
+    void aRelayThatDiedAfterTheBrokerAckRepublishesAndTheSagaIgnoresTheDuplicate() throws Exception {
+        UUID product = createProduct(5_000, 3);
+        UUID order = placeOrder("demo-customer-r15", product, 1, "PIX");
+        awaitOrderStatus(order, "CONFIRMED", SAGA);
+        awaitBalances(product, SAGA, 2, 0, 1);
+        await().atMost(SAGA).until(() -> outboxSettled(Set.of(order)));
+        Map<String, Object> before = effects(product, Set.of(order), true);
+        String eventId = sagaEvents(order, 4)
+                .get("orders.created")
+                .getFirst()
+                .get("eventId")
+                .asString();
+
+        assertThat(execute(
+                        ordersDb(),
+                        "UPDATE outbox_events SET status = 'IN_FLIGHT', published_at = NULL,"
+                                + " lease_owner = 'orders-relay-died-after-ack',"
+                                + " lease_until = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND"
+                                + " WHERE event_type = 'orders.created' AND message_key = ? AND status = 'SENT'",
+                        order.toString()))
+                .isEqualTo(1);
+        await().atMost(SAGA).until(() -> outbox(ordersDb(), order).contains("orders.created:SENT"));
+
+        List<JsonNode> published = sagaEvents(order, 5).get("orders.created");
+        assertThat(published)
+                .as("published twice by the outbox, with the same eventId: at-least-once")
+                .hasSize(2)
+                .allSatisfy(event -> assertThat(event.get("eventId").asString()).isEqualTo(eventId));
+        Map<TopicPartition, Long> partitions = firstOffsets("orders.created", Set.of(order));
+        endOffsets(partitions.keySet())
+                .forEach((partition, end) -> awaitConsumed("inventory-service.orders.created", partition, end));
+        assertThat(effects(product, Set.of(order), true))
+                .as("the Inbox discarded the duplicate: same states, balances, payments, charges and events")
+                .isEqualTo(before);
     }
 
     @Test

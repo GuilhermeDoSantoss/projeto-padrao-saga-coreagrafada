@@ -1,5 +1,6 @@
 package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.jdbc.DatabaseCredentialsGuard;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ConsumerRetryProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
@@ -39,6 +40,13 @@ import org.springframework.kafka.listener.MessageListenerContainer;
 @ConditionalOnBean(KafkaAdmin.class)
 @EnableConfigurationProperties({TopicsProperties.class, KafkaClientProperties.class, ConsumerRetryProperties.class})
 public class MessagingSupportAutoConfiguration {
+
+    /** PEND-F1-03: a missing database password stops the service before the pool connects. */
+    @Bean
+    @ConditionalOnClass(name = "com.zaxxer.hikari.HikariDataSource")
+    static DatabaseCredentialsGuard databaseCredentialsGuard() {
+        return new DatabaseCredentialsGuard();
+    }
 
     @Bean(destroyMethod = "close")
     Admin sagaKafkaAdminClient(KafkaAdmin kafkaAdmin, KafkaClientProperties properties) {

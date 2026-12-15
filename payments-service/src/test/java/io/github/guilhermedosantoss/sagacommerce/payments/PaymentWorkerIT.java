@@ -40,7 +40,8 @@ import org.springframework.test.context.TestPropertySource;
  * The worker against real MySQL with the scheduled worker switched off, so the test drives every step: concurrent
  * workers, a crash after the provider answered, and a worker fenced out after its lease expired.
  */
-@TestPropertySource(properties = "saga.payments.worker.enabled=false")
+// worker off; the scheduled reconciliation pushed out so that only the test moves its checkpoint
+@TestPropertySource(properties = {"saga.payments.worker.enabled=false", "saga.payments.reconciliation.interval=1h"})
 class PaymentWorkerIT extends PaymentsIntegrationTest {
 
     @Autowired
@@ -177,6 +178,9 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
         assertThat(worker.runOnce(10, "next-worker", Duration.ofSeconds(30)))
                 .containsEntry(AttemptFinish.AUTHORIZED, 1);
         assertThat(providerRecords(paymentId)).isEqualTo(1);
+        assertThat(attemptResults(paymentId))
+                .as("the skipped attempt is closed (FENCED), not left looking like it is still running")
+                .containsExactly("AUTHORIZE:FENCED", "RECONCILE:AUTHORIZED");
     }
 
     @Test
@@ -239,6 +243,14 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
         assertThat(paymentStatus(unknown))
                 .as("UNKNOWN is never turned into DENIED")
                 .isEqualTo("UNKNOWN");
+        PaymentReconciliationReport again = reconcile.run();
+        assertThat(again.checked())
+                .as("PEND-F5-01: a finalized payment is asked once (keyset checkpoint on MySQL)")
+                .isZero();
+        assertThat(again.mismatches())
+                .as("a mismatch stays reported while inside the window")
+                .extracting(m -> m.payment().paymentId().value())
+                .contains(authorizedId, contradictedId);
         worker.runOnce(10, "rec-worker", Duration.ofSeconds(30)); // leave nothing due for the other tests
     }
 

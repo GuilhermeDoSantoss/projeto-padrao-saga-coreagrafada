@@ -58,6 +58,9 @@ class InventoryApiIT extends InventoryIntegrationTest {
                         response -> assertThat(response.getStatusCode().value()).isEqualTo(400));
         assertThat(noPrice.getHeaders().getContentType()).hasToString("application/problem+json");
         assertThat(noPrice.getBody().get("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(noPrice.getBody().get("traceId").asString())
+                .as("PEND-F6-02: also on validation errors")
+                .matches("[0-9a-f]{32}");
         assertThat(noPrice.getBody().get("type").asString()).isEqualTo("urn:saga-commerce:problem:validation-failed");
         assertThat(floatPrice.getBody().get("code").asString()).isEqualTo("MALFORMED_REQUEST");
     }
@@ -105,6 +108,7 @@ class InventoryApiIT extends InventoryIntegrationTest {
 
         assertThat(product.getStatusCode().value()).isEqualTo(404);
         assertThat(product.getBody().get("code").asString()).isEqualTo("PRODUCT_NOT_FOUND");
+        assertThat(product.getBody().get("traceId").asString()).as("PEND-F6-02").matches("[0-9a-f]{32}");
         assertThat(reservation.getStatusCode().value()).isEqualTo(404);
         assertThat(reservation.getBody().get("code").asString()).isEqualTo("RESERVATION_NOT_FOUND");
         assertThat(get("/api/v1/products/not-a-uuid").getStatusCode().value()).isEqualTo(400);

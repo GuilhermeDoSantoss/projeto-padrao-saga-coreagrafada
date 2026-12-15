@@ -7,6 +7,7 @@ import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.P
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.ProviderOperation;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -49,13 +50,15 @@ public final class ProcessPaymentsUseCase {
      * Runs one cycle and returns how each claimed attempt ended.
      *
      * <p>The batch shares one lease but is processed one attempt at a time: an attempt whose lease already ran out
-     * is skipped without calling the provider (another worker may own it now), and an unexpected failure of one
-     * attempt does not hold back the others. That attempt keeps its claim until the lease expires and is then
-     * reconciled; the first failure is rethrown after the batch, with the others suppressed, so it is never lost.
+     * is skipped without calling the provider (another worker may own it now). A failure of the provider call is an
+     * outcome of that attempt ({@link #callProvider}); a failure to store the result (database) does not hold back
+     * the others: that attempt keeps its claim until the lease expires and is then reconciled, and the first such
+     * failure is rethrown after the batch, with the others suppressed, so it is never lost. It is wrapped in an
+     * {@link AttemptsFailedException} that carries how the other attempts ended, so they are still reported.
      */
     public Map<AttemptFinish, Integer> runOnce(int batchSize, String workerId, Duration lease) {
         Map<AttemptFinish, Integer> summary = new EnumMap<>(AttemptFinish.class);
-        RuntimeException failure = null;
+        RuntimeException failure = null; // first failure; the others are suppressed on it
         for (ClaimedAttempt attempt : transactions.claim(clock.instant(), batchSize, workerId, lease)) {
             try {
                 summary.merge(process(attempt), 1, Integer::sum);
@@ -68,13 +71,17 @@ public final class ProcessPaymentsUseCase {
             }
         }
         if (failure != null) {
-            throw failure;
+            throw new AttemptsFailedException(summary, failure);
         }
         return summary;
     }
 
     private AttemptFinish process(ClaimedAttempt attempt) {
-        if (!clock.instant().isBefore(attempt.leaseUntil())) {
+        Instant now = clock.instant();
+        if (!now.isBefore(attempt.leaseUntil())) {
+            // closes the attempt row (it would otherwise look like an attempt still running); the payment keeps
+            // its claim and is reconciled by whoever claims it next
+            transactions.skipExpired(attempt, now);
             return AttemptFinish.LEASE_EXPIRED;
         }
         // the provider call and the transaction that stores its result (and the outbox event) share the attempt's span
@@ -97,6 +104,10 @@ public final class ProcessPaymentsUseCase {
             return new AttemptResult.Decided(provider.authorize(attempt.request()));
         } catch (ProviderCallException uncertain) {
             return new AttemptResult.Uncertain(uncertain.getMessage());
+        } catch (RuntimeException unexpected) {
+            // PEND-AUD-01: the provider may have decided before failing, so this is UNKNOWN (never DENIED) and is
+            // reconciled with the same key; rethrowing would keep the payment PROCESSING, re-claimed every lease.
+            return new AttemptResult.Failed(unexpected.getClass().getName() + ": " + unexpected.getMessage());
         }
     }
 }

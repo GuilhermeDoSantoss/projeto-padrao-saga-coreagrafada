@@ -21,10 +21,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** In-memory ports for use-case tests; locking, fencing in SQL and transactions are covered by the ITs. */
 final class InMemoryPayments
@@ -38,6 +40,10 @@ final class InMemoryPayments
     final List<String> providerCalls = new ArrayList<>();
     final Map<String, PaymentDecision> providerRecords = new HashMap<>();
     final Deque<Object> scriptedAuthorize = new ArrayDeque<>();
+    /** Payments whose result cannot be stored (simulates a database failure inside {@code finish}). */
+    final Set<PaymentId> failingSaves = new HashSet<>();
+    /** Idempotency keys whose status query fails as unavailable (no answer). */
+    final Set<String> unavailableFor = new HashSet<>();
 
     @Override
     public void register(EventReceipt receipt, OrderId orderId) {
@@ -93,6 +99,9 @@ final class InMemoryPayments
 
     @Override
     public void saveResult(Payment payment) {
+        if (failingSaves.contains(payment.id())) {
+            throw new IllegalStateException("database unavailable while storing the result");
+        }
         payments.put(payment.id(), copy(payment));
         leases.remove(payment.id());
     }
@@ -130,6 +139,10 @@ final class InMemoryPayments
             providerRecords.put(request.idempotencyKey(), lost.decision());
             throw new ProviderCallException("timeout after the provider decided");
         }
+        if (next instanceof FailedAfterDeciding failed) {
+            providerRecords.put(request.idempotencyKey(), failed.decision());
+            throw new IllegalStateException("unexpected response format after the provider decided");
+        }
         if (next instanceof RuntimeException failure) {
             throw failure;
         }
@@ -141,6 +154,9 @@ final class InMemoryPayments
     @Override
     public ProviderStatus status(String idempotencyKey) {
         providerCalls.add("status:" + idempotencyKey);
+        if (unavailableFor.contains(idempotencyKey)) {
+            throw new ProviderCallException("provider unavailable");
+        }
         PaymentDecision recorded = providerRecords.get(idempotencyKey);
         return recorded == null ? new ProviderStatus.NotFound() : new ProviderStatus.Found(recorded);
     }
@@ -155,6 +171,9 @@ final class InMemoryPayments
 
     /** The provider decides, then the answer is lost (timeout on our side). */
     record LostResponse(PaymentDecision decision) {}
+
+    /** The provider decides, then the adapter fails in an unclassified way (a bug, an unexpected response). */
+    record FailedAfterDeciding(PaymentDecision decision) {}
 
     private static Payment copy(Payment payment) {
         return Payment.restore(payment.snapshot());

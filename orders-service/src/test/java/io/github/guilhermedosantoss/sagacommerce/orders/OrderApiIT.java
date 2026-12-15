@@ -1,12 +1,13 @@
 package io.github.guilhermedosantoss.sagacommerce.orders;
 
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.bytes;
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.config.IdempotencyKeyPurgeJob;
 import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.messaging.OrdersCreatedContractTest;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -156,6 +157,9 @@ class OrderApiIT {
         assertThat(conflict.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .isTrue();
         assertThat(conflict.getBody().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(conflict.getBody().get("traceId").asString())
+                .as("PEND-F6-02: the key to the request's trace and logs")
+                .matches("[0-9a-f]{32}");
         assertThat(ordersOf(customer)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT quantity FROM orders WHERE customer_id = ?", Integer.class, customer))
                 .isEqualTo(1);
@@ -425,17 +429,5 @@ class OrderApiIT {
     private static String header(ConsumerRecord<String, String> record, String name) {
         var header = record.headers().lastHeader(name);
         return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
-    }
-
-    private static byte[] bytes(UUID uuid) {
-        return ByteBuffer.allocate(16)
-                .putLong(uuid.getMostSignificantBits())
-                .putLong(uuid.getLeastSignificantBits())
-                .array();
-    }
-
-    private static UUID uuid(byte[] bytes) {
-        ByteBuffer buffer = ByteBuffer.wrap(bytes);
-        return new UUID(buffer.getLong(), buffer.getLong());
     }
 }

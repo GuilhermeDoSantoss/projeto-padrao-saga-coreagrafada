@@ -24,7 +24,8 @@ public record OutboxProperties(@DefaultValue Relay relay) {
      * @param initialBackoff first retry delay after a failed publication
      * @param maxBackoff retry delay cap
      * @param jitterRatio random extra delay as a fraction of the backoff (0 disables jitter)
-     * @param maxUnclassifiedAttempts attempts after which an unclassified failure parks the event
+     * @param maxUnclassifiedAttempts unclassified publish failures after which the event is parked (counted apart
+     *     from {@code attempts}, which also counts retriable failures and lease reclaims)
      * @param instanceId lease owner name; defaults to the application name plus a random suffix
      */
     public record Relay(

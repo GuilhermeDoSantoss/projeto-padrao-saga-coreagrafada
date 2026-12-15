@@ -1,10 +1,10 @@
 package io.github.guilhermedosantoss.sagacommerce.orders;
 
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import java.nio.ByteBuffer;
 import java.sql.Connection;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -76,7 +76,8 @@ class OrdersServiceFoundationIT {
                         "orders-0003-create-orders",
                         "orders-0004-create-order-idempotency-keys",
                         "orders-0005-add-order-reservation",
-                        "orders-0006-add-reliability-indexes");
+                        "orders-0006-add-reliability-indexes",
+                        "orders-0007-add-outbox-unclassified-failures");
     }
 
     @Test
@@ -249,12 +250,5 @@ class OrdersServiceFoundationIT {
         Map<String, Map<String, Object>> components =
                 (Map<String, Map<String, Object>>) health.getBody().get("components");
         return components.get(component).get("status");
-    }
-
-    private static byte[] bytes(UUID uuid) {
-        return ByteBuffer.allocate(16)
-                .putLong(uuid.getMostSignificantBits())
-                .putLong(uuid.getLeastSignificantBits())
-                .array();
     }
 }

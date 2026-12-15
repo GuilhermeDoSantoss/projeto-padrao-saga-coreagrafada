@@ -113,6 +113,14 @@ public abstract class PaymentsIntegrationTest {
         return jdbc.queryForObject(sql, Integer.class, args);
     }
 
+    /** {@code operation:result} of every provider attempt of the payment, in order. */
+    protected java.util.List<String> attemptResults(UUID paymentId) {
+        return jdbc.queryForList(
+                "SELECT CONCAT(operation, ':', result) FROM payment_attempts WHERE payment_id = ? ORDER BY attempt_number",
+                String.class,
+                bytes(paymentId));
+    }
+
     /**
      * Charges the provider holds for this payment. The key is the simulator's primary key, so on its own this can
      * only be 0 or 1; the check that makes "one charge" meaningful is that no charge exists under a key that is not

@@ -246,7 +246,7 @@ flowchart LR
     end
     subgraph Payments
         P1[UNKNOWN / revisão manual 30 min] --> P2[gauges + WARN<br/>nunca vira DENIED]
-        P3[decisões finais da última hora] --> P4[consulta ao provedor<br/>com a mesma chave]
+        P3[decisões finais novas<br/>desde o checkpoint] --> P4[consulta ao provedor<br/>com a mesma chave]
         P4 --> P5[divergência → ERROR + gauge<br/>nada é cobrado nem compensado]
     end
     DLT[(8 DLTs)] -.->|replay manual auditado| Orders

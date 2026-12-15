@@ -1,5 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.orders;
 
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.bytes;
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -119,8 +121,8 @@ class OrderSagaEventsIT {
         Map<String, Object> row = orderRow(order);
         assertThat(row.get("payment_outcome")).isEqualTo("AUTHORIZED");
         assertThat(row.get("total_amount_cents")).isEqualTo(TOTAL);
-        assertThat(uuid(row.get("payment_id"))).isEqualTo(payment);
-        assertThat(uuid(row.get("reservation_id"))).isEqualTo(reservation);
+        assertThat(uuid((byte[]) row.get("payment_id"))).isEqualTo(payment);
+        assertThat(uuid((byte[]) row.get("reservation_id"))).isEqualTo(reservation);
         assertThat(row.get("confirmed_at")).isNotNull();
 
         ConsumerRecord<String, String> confirmed =
@@ -277,6 +279,57 @@ class OrderSagaEventsIT {
                                 "SELECT stalled_since FROM orders WHERE id = ?", java.sql.Timestamp.class, bytes(id))
                         .toInstant())
                 .isEqualTo(marked);
+    }
+
+    /**
+     * Review finding M2: the reconciliation used to lock every stalled candidate for the whole run (one sorted
+     * {@code FOR UPDATE} over all of them), so a consumer applying an event to one of them waited. It now locks one
+     * order at a time, by id, with {@code SKIP LOCKED}: an order a consumer holds is skipped, not waited on, and is
+     * marked on the next run.
+     */
+    @Test
+    void reconciliationSkipsAnOrderAConsumerHoldsAndLocksNothingBetweenRows() throws Exception {
+        UUID held = placeOrder();
+        UUID other = placeOrder();
+        java.time.LocalDateTime longAgo =
+                java.time.LocalDateTime.ofInstant(Instant.now().minus(Duration.ofHours(2)), java.time.ZoneOffset.UTC);
+        for (UUID order : List.of(held, other)) {
+            jdbc.update("UPDATE orders SET updated_at = ? WHERE id = ?", longAgo, bytes(order));
+        }
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread consumer = Thread.ofVirtual()
+                .start(() -> new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                        .executeWithoutResult(tx -> {
+                            jdbc.queryForList("SELECT id FROM orders WHERE id = ? FOR UPDATE", bytes(held));
+                            locked.countDown();
+                            try {
+                                release.await();
+                            } catch (InterruptedException ex) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }));
+        try {
+            assertThat(locked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            long start = System.nanoTime();
+
+            List<StalledOrder> marked = stalledOrders.markStalled(Instant.now().minusSeconds(60), Instant.now(), 100);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - start))
+                    .as("the run never waits for the order a consumer holds")
+                    .isLessThan(Duration.ofSeconds(2));
+            assertThat(marked)
+                    .extracting(o -> o.orderId().value())
+                    .contains(other)
+                    .doesNotContain(held);
+        } finally {
+            release.countDown();
+            consumer.join(10_000);
+        }
+        assertThat(stalledOrders.markStalled(Instant.now().minusSeconds(60), Instant.now(), 100))
+                .as("marked on the next run, once the consumer committed")
+                .extracting(o -> o.orderId().value())
+                .contains(held);
     }
 
     @Test
@@ -589,17 +642,5 @@ class OrderSagaEventsIT {
         } catch (IOException ex) {
             throw new IllegalStateException("cannot read " + schema.toAbsolutePath(), ex);
         }
-    }
-
-    private static UUID uuid(Object binary) {
-        var buffer = java.nio.ByteBuffer.wrap((byte[]) binary);
-        return new UUID(buffer.getLong(), buffer.getLong());
-    }
-
-    private static byte[] bytes(UUID uuid) {
-        return java.nio.ByteBuffer.allocate(16)
-                .putLong(uuid.getMostSignificantBits())
-                .putLong(uuid.getLeastSignificantBits())
-                .array();
     }
 }

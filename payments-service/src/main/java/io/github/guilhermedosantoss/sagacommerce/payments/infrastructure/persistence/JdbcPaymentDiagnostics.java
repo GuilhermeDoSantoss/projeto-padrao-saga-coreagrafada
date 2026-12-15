@@ -1,5 +1,6 @@
 package io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence;
 
+import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.MySqlCodec.bytes;
 import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.MySqlCodec.instant;
 import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.MySqlCodec.utc;
 import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.MySqlCodec.uuid;
@@ -45,12 +46,15 @@ class JdbcPaymentDiagnostics implements PaymentDiagnostics {
     }
 
     @Override
-    public List<FinalizedPayment> finalizedSince(Instant since, int limit) {
+    public List<FinalizedPayment> finalizedAfter(Instant afterFinalizedAt, PaymentId afterPaymentId, int limit) {
+        // a null position id starts at afterFinalizedAt inclusive: no UUID sorts below sixteen zero bytes
+        byte[] afterId = afterPaymentId == null ? new byte[16] : bytes(afterPaymentId.value());
         return jdbc.query(
                 """
                 SELECT id, status, provider_idempotency_key, finalized_at FROM payments
-                 WHERE status IN ('AUTHORIZED', 'DENIED') AND finalized_at >= ?
-                 ORDER BY finalized_at
+                 WHERE status IN ('AUTHORIZED', 'DENIED')
+                   AND (finalized_at > ? OR (finalized_at = ? AND id > ?))
+                 ORDER BY finalized_at, id
                  LIMIT ?
                 """,
                 (rs, row) -> new FinalizedPayment(
@@ -58,7 +62,9 @@ class JdbcPaymentDiagnostics implements PaymentDiagnostics {
                         PaymentStatus.valueOf(rs.getString("status")),
                         rs.getString("provider_idempotency_key"),
                         instant(rs, "finalized_at")),
-                utc(since),
+                utc(afterFinalizedAt),
+                utc(afterFinalizedAt),
+                afterId,
                 limit);
     }
 }

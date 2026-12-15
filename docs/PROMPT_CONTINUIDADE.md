@@ -1,19 +1,20 @@
 # SAGA COMMERCE — CONTINUIDADE, CORREÇÕES PENDENTES E FINALIZAÇÃO DO PROJETO
 
-> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado ao fim da **Fase 6 (Observability)**, a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
+> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado depois do merge da **Fase 6 (Observability)** em `main` (`db544e5`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
 
 ---
 
 Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Processing** no repositório `GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada`. Não reinicie o projeto, não recrie serviços e não troque a arquitetura. Atue como Principal Software Engineer, Tech Lead e Product Manager, com relatórios em português brasileiro, código e commits em inglês (Conventional Commits).
 
-## 1. Estado real do repositório (2026-12-15, fim da Fase 6)
+## 1. Estado real do repositório (2026-12-15, depois do merge da Fase 6)
 
-- **`main` = `0bf5a4a`** (merge do #39), CI verde. É o branch padrão e a única fonte da verdade.
-- **Fases 0 a 5 integradas e validadas em `main`.** Baseline de `main`: 426 testes (234 + 174 + 18 E2E).
-- **Fase 6 (Observability) implementada e validada no Claude Code** no branch `claude/phase-6-observability`, com um PR aberto contra `main`. Gate: `./mvnw clean verify` com 487 testes, 0 falhas (278 + 186 + 23 E2E), SpotBugs 0; smoke de observabilidade 33/33; smoke funcional 70/70. Confira se o PR já foi integrado antes de qualquer coisa.
-- **E2E: 18 de 20 cenários validados** (E2E-15 aguarda decisão, PEND-AUD-02; E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
+- **`main` = `db544e5`** (merge do #40, Fase 6). CI de push: verde (run 49501058071, 487 testes). É o branch padrão e a única fonte da verdade.
+- **Fases 0 a 6 integradas e validadas em `main`.** Baseline de `main`: 487 testes (278 + 186 + 23 E2E), conferidos no CI de push e num *worktree* limpo.
+- **Revisão final autorizada (2026-12-15), em três PRs sequenciais.** PR 1 (correções e estabilização) validada no Claude Code (gate `09ee230`: 512 testes, 0 falhas; smoke 70/70 e 33/33) no [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) contra `main`; veja `docs/testing/evidence/final-review-pr1.md`. As PRs 2 e 3 partem do `main` atualizado depois de cada merge.
+- **E2E: 19 de 20 cenários validados** (E2E-15 agora de ponta a ponta; E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
 - **Proteção de `main` ativa** (ruleset `main-protection`, id 29554232, 4 checks obrigatórios, `bypass_actors: []`, mais restritiva que a proposta). Não tente contorná-la; o proxy recusa escrita em rulesets.
-- **O responsável costuma integrar PRs segundos depois de abertos**, antes do CI terminar. Depois de cada push, confira no GitHub se o PR já existe ou já foi integrado, e registre o estado real.
+- **Branch `claude/phase-7-final-review`** (a partir de `db544e5`) guarda os registros da verificação pós-merge e o plano da Fase 7, **sem PR aberto**. Quando a Fase 7 for autorizada, continue nele (ou parta dele) para que esses registros entrem no primeiro PR da fase, sem PR só de documentação.
+- **O responsável costuma integrar PRs segundos depois de abertos**, às vezes antes do CI terminar. Depois de cada push, confira no GitHub se o PR já existe ou já foi integrado, e registre o estado real.
 - **A Fase 7 só começa com autorização explícita.**
 
 ## 2. Arquitetura aprovada (inegociável)
@@ -39,26 +40,38 @@ Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Proc
 
 ## 3. O que falta, em ordem
 
-### 3.1 Fechamento da Fase 6
-1. Confirmar o merge do PR da Fase 6, os 4 checks no último SHA (PEND-F6-01) e o CI de push de `main`.
-2. Atualizar o checklist com o merge (seção 9.1, identificação, PEND-F6-01).
+### 3.1 Fechamento da Fase 6 (feito em 2026-12-15)
+- Merge do #40 conferido (`db544e5`, árvore idêntica ao head `0df688a`); os 4 checks do PR verdes; CI de push de `main` e gate repetido no código integrado registrados no checklist e em `docs/testing/evidence/phase-6.md §10`.
 
 ### 3.2 O que a Fase 6 entregou (não refazer; conferir)
 - `messaging-support`: `MessageTracing`/`MicrometerMessageTracing`/`W3cTraceContext` (contexto gravado no outbox e publicado num span filho), `OutboxRelayMetrics`, `ConsumerLagMetrics`, `KafkaMessageContextInterceptor` (MDC), `SagaStepObserver` (`saga.step`, `saga.reconciliation`), `ObservabilityAutoConfiguration`.
 - Orders: `order.create` e `saga.duration{outcome}` (timestamps duráveis); Inventory: `stock.reserve/confirm/release`; Payments: `payments.traceparent` (migration 0007), porta `PaymentTracing`, `ObservedPaymentProvider`.
 - Compose `observability`: Collector 0.167.0, **Jaeger 2.20.0** (fixado: a 2.21+ removeu a API usada pelo Grafana), Loki 3.7.11, Prometheus v3.17.0, Grafana 13.4.0 (512 MiB; 256 era morto por OOM). 4 dashboards gerados por `generate_dashboards.py`, 14 alertas.
 - Validação: `scripts/observability-smoke.sh` (pipeline real), `SagaObservabilityIT`, capturas em `docs/testing/evidence/img/phase-6-*`. Guia: `docs/operations/observability.md`. Evidências e defeitos F6-D01–D08: `docs/testing/evidence/phase-6.md`.
-- Pendências abertas pela fase: PEND-F6-02 (`traceId` no Problem Details), PEND-F6-03 (porta de gerência), PEND-F6-04 (SLOs no lugar dos limiares *DEMO*), PEND-F6-05/06 (Jaeger persistente, *tail sampling*, voltar ao Jaeger mais novo), PEND-F6-07 (timing do portão de prontidão sob carga).
+- Pendências abertas pela fase: PEND-F6-08 (teste do appender OTel/Logback `2.34.0-alpha` no CI; hoje só o smoke de observabilidade o exercita), PEND-F6-02 (`traceId` no Problem Details), PEND-F6-03 (porta de gerência), PEND-F6-04 (SLOs no lugar dos limiares *DEMO*), PEND-F6-05/06 (Jaeger persistente, *tail sampling*, voltar ao Jaeger mais novo), PEND-F6-07 (timing do portão de prontidão sob carga).
 
 ### 3.3 Fase 7 — Revisão final e portfólio (nenhuma destas pode ser esquecida)
-- **PEND-AUD-01:** o worker de pagamento retoma para sempre um pagamento em `PROCESSING` quando a exceção não é `ProviderCallException`. Limitar as retomadas e marcar para revisão manual, com teste de falha.
-- **PEND-AUD-02 / E2E-15:** decidir o ponto de falha injetável no relay, ou aceitar a prova por composição já existente.
-- **PEND-F5-01:** janela incremental na conferência com o provedor.
-- **PEND-F1-03:** falha rápida sem senha do banco. **PEND-F1-04:** helpers de teste duplicados.
-- **PEND-GOV-04:** licença do repositório (recomendada Apache-2.0; a decisão é do responsável).
-- **Material de vídeo** (seção 3.4).
-- **PEND-F6-02 e PEND-F6-04** (seção 3.2).
-- Revisão completa (arquitetura, segurança, dependências, performance com baseline medida) e E2E 20/20, com o E2E-20 não aplicável.
+
+O plano completo, com critérios de aceite verificáveis, está em `docs/PROJECT_CHECKLIST.md`, seção 5, "Fase 7" (P7-01 a P7-20). Resumo, na ordem recomendada:
+
+- **7A (código): ✅ feita na PR 1** (P7-01 a P7-07, mais 9 achados da revisão independente).
+  - **P7-01 / PEND-AUD-01:** o worker retoma para sempre um pagamento `PROCESSING` quando a exceção não é `ProviderCallException`. Limitar as retomadas, marcar para revisão manual, nunca virar `DENIED`; teste vermelho antes.
+  - **P7-02 / PEND-F5-01:** conferência incremental com o provedor.
+  - **P7-03 / PEND-AUD-02 / E2E-15:** decisão do responsável antes de codificar.
+  - **P7-04 / PEND-F1-03:** falha rápida sem senha do banco.
+  - **P7-05 / PEND-F6-02:** `traceId` no Problem Details.
+  - **P7-06 / PEND-F6-08:** teste do appender no CI.
+  - **P7-07 / PEND-F1-04:** módulo `test-support`, com a mesma contagem de testes.
+- **7B (revisões):**
+  - **P7-08:** *baseline* de performance medida (PEND-F2-06, F3-06, F4-04).
+  - **P7-09:** SLOs no lugar dos limiares *DEMO* (PEND-F6-04).
+  - **P7-10:** segurança, com a decisão sobre a PEND-F6-03.
+  - **P7-11:** arquitetura.
+  - **P7-12:** dependências.
+  - **P7-13:** licença PEND-GOV-04 e limpeza de branches PEND-GOV-07, ambas decisões do responsável.
+  - **P7-14:** consistência da documentação.
+- **7C (apresentação):** P7-15 a P7-20 (seção 3.4).
+- **Entrega:** recomendados três PRs em sequência (7A, 7B, 7C), cada um com o gate completo; a decisão é do responsável (D-NEXT-7).
 
 ### 3.4 Documentação e vídeo (até 28/02/2027)
 - Guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais.

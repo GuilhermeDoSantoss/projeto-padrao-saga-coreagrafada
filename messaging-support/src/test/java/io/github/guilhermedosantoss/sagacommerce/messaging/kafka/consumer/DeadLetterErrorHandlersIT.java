@@ -117,6 +117,30 @@ class DeadLetterErrorHandlersIT {
         assertThat(deliveries.get("contract")).hasValue(1);
     }
 
+    /**
+     * Review finding L3: a CHECK or NOT NULL violation is deterministic, so retrying it only blocked the partition for
+     * the whole backoff and then parked it as TECHNICAL (offered for replay). A duplicate key is different: it is the
+     * loser of a concurrent insert, and the retry finds the winner's row (Inventory's ReservationAlreadyExists).
+     */
+    @Test
+    void anIntegrityViolationIsSemanticAtOnceButADuplicateKeyIsRetried() throws Exception {
+        start(true);
+        template.send(topic, "order-1", "integrity").get(10, TimeUnit.SECONDS);
+        template.send(topic, "order-2", "duplicate").get(10, TimeUnit.SECONDS);
+
+        List<ConsumerRecord<String, String>> dead = readAll(DeadLetterErrorHandlers.deadLetterTopic(topic, SERVICE), 2);
+
+        assertThat(dead)
+                .extracting(ConsumerRecord::value, r -> header(r, DeadLetterErrorHandlers.ERROR_CATEGORY_HEADER))
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("integrity", "SEMANTIC"),
+                        org.assertj.core.groups.Tuple.tuple("duplicate", "TECHNICAL"));
+        assertThat(deliveries.get("integrity")).as("never retried").hasValue(1);
+        assertThat(deliveries.get("duplicate"))
+                .as("retried like any technical error")
+                .hasValue(3);
+    }
+
     @Test
     void theOffsetIsNotCommittedWhileTheDeadLetterTopicCannotBeWritten() throws Exception {
         start(false); // the DLT does not exist and the broker will not create it
@@ -162,6 +186,12 @@ class DeadLetterErrorHandlersIT {
             switch (record.value()) {
                 case "technical" -> throw new IllegalStateException("database unavailable");
                 case "contract" -> throw new ContractViolation();
+                case "integrity" ->
+                    throw new org.springframework.dao.DataIntegrityViolationException("CHECK constraint violated");
+                case "duplicate" ->
+                    throw new IllegalStateException(
+                            "reservation already exists",
+                            new org.springframework.dao.DuplicateKeyException("uk_stock_reservations_order"));
                 default -> processed.add(record.value());
             }
         });
@@ -182,6 +212,19 @@ class DeadLetterErrorHandlersIT {
                 .get(10, TimeUnit.SECONDS)
                 .get(new TopicPartition(topic, 0));
         return committed == null ? null : committed.offset();
+    }
+
+    private static List<ConsumerRecord<String, String>> readAll(String deadLetterTopic, int expected) {
+        List<ConsumerRecord<String, String>> records = new java.util.ArrayList<>();
+        try (var consumer = new KafkaConsumer<String, String>(consumerConfig("reader-" + UUID.randomUUID()))) {
+            consumer.subscribe(Set.of(deadLetterTopic));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (records.size() < expected && System.nanoTime() < deadline) {
+                consumer.poll(Duration.ofMillis(500)).forEach(records::add);
+            }
+        }
+        assertThat(records).as("records on " + deadLetterTopic).hasSize(expected);
+        return records;
     }
 
     private static ConsumerRecord<String, String> readOne(String deadLetterTopic) {

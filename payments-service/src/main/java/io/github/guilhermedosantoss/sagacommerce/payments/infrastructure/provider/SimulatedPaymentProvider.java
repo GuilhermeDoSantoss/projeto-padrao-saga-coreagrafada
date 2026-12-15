@@ -31,7 +31,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>{@code sim-decline-}: declined ({@code CARD_DECLINED});
  *   <li>{@code sim-timeout-decline-}: declined, but the answer is lost (timeout on our side);
  *   <li>{@code sim-timeout-}: approved, but the answer is lost;
- *   <li>{@code sim-unavailable-}: the first calls fail <em>without</em> recording anything, then normal rules.
+ *   <li>{@code sim-unavailable-}: the first calls fail <em>without</em> recording anything, then normal rules;
+ *   <li>{@code sim-bug-}: approved and recorded, then the call fails with an unclassified exception (a bug or an
+ *       unexpected response after the provider decided; PEND-AUD-01).
  * </ul>
  */
 public final class SimulatedPaymentProvider implements PaymentProviderPort {
@@ -40,6 +42,7 @@ public final class SimulatedPaymentProvider implements PaymentProviderPort {
     static final String TIMEOUT_DECLINE = "sim-timeout-decline-";
     static final String TIMEOUT = "sim-timeout-";
     static final String UNAVAILABLE = "sim-unavailable-";
+    static final String BUG = "sim-bug-";
 
     private final JdbcClient jdbc;
     private final TransactionTemplate ownTransaction;
@@ -71,6 +74,9 @@ public final class SimulatedPaymentProvider implements PaymentProviderPort {
         PaymentDecision recorded = record(key, decision, request.amount().amountCents());
         if (scenario(customer, TIMEOUT_DECLINE) || scenario(customer, TIMEOUT)) {
             throw new ProviderCallException("simulated timeout: the provider decided, the answer was lost");
+        }
+        if (scenario(customer, BUG)) {
+            throw new IllegalStateException("simulated unclassified failure after the provider decided");
         }
         return recorded;
     }

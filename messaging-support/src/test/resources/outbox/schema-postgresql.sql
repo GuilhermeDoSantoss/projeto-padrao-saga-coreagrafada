@@ -13,6 +13,7 @@ CREATE TABLE outbox_events (
     tracestate      varchar(512)  NULL,
     status          varchar(20)   NOT NULL,
     attempts        integer       NOT NULL DEFAULT 0,
+    unclassified_failures integer NOT NULL DEFAULT 0,
     next_attempt_at timestamptz   NOT NULL,
     lease_owner     varchar(100)  NULL,
     lease_until     timestamptz   NULL,
@@ -22,6 +23,7 @@ CREATE TABLE outbox_events (
     CONSTRAINT pk_outbox_events PRIMARY KEY (id),
     CONSTRAINT ck_outbox_events_status CHECK (status IN ('PENDING', 'IN_FLIGHT', 'SENT', 'PARKED')),
     CONSTRAINT ck_outbox_events_attempts CHECK (attempts >= 0),
+    CONSTRAINT ck_outbox_events_unclassified_failures CHECK (unclassified_failures >= 0),
     CONSTRAINT ck_outbox_events_schema_version CHECK (schema_version >= 1),
     CONSTRAINT ck_outbox_events_sent_has_timestamp CHECK (status <> 'SENT' OR published_at IS NOT NULL),
     CONSTRAINT ck_outbox_events_in_flight_has_lease CHECK (

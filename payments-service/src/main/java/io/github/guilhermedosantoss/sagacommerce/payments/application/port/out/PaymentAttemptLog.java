@@ -10,7 +10,8 @@ public interface PaymentAttemptLog {
     void started(PaymentId paymentId, int attemptNumber, ProviderOperation operation, Instant startedAt);
 
     /**
-     * @param result {@code AUTHORIZED}, {@code DENIED}, {@code UNKNOWN} or {@code FENCED}
+     * @param result {@code AUTHORIZED}, {@code DENIED}, {@code UNKNOWN} or {@code FENCED} (result discarded, or not
+     *     obtained because the lease ran out); only an attempt without a result is updated
      * @param detail error or provider detail, {@code null} when not applicable
      */
     void finished(PaymentId paymentId, int attemptNumber, String result, String detail, Instant finishedAt);

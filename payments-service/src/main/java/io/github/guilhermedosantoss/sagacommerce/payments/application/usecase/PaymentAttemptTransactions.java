@@ -85,18 +85,37 @@ public class PaymentAttemptTransactions {
         AttemptFinish finish =
                 switch (result) {
                     case AttemptResult.Decided decided -> decide(payment, decided.decision(), now);
-                    case AttemptResult.Uncertain uncertain -> {
-                        Instant retryAt = now.plus(retryPolicy.delayAfter(payment.attemptCount()));
-                        payment.markUnknown(uncertain.error(), retryAt, now);
-                        if (retryPolicy.needsManualReview(payment.createdAt(), now)) {
-                            payment.flagForManualReview(now);
-                        }
-                        yield AttemptFinish.UNKNOWN;
-                    }
+                    case AttemptResult.Uncertain uncertain -> unknown(payment, uncertain.error(), false, now);
+                    case AttemptResult.Failed failed -> unknown(payment, failed.error(), true, now);
                 };
         payments.saveResult(payment);
         attempts.finished(payment.id(), attempt.attemptNumber(), finish.name(), describe(result), now);
         return finish;
+    }
+
+    /**
+     * Records that an attempt was abandoned because its lease ran out before the provider was called: {@code FENCED}
+     * (the schema's value for an attempt whose result does not count), with the reason in the detail. Only the attempt
+     * row changes, and only if it has no result yet; the payment is left to whoever claims it next.
+     */
+    @Transactional
+    public void skipExpired(ClaimedAttempt attempt, Instant now) {
+        attempts.finished(
+                attempt.paymentId(),
+                attempt.attemptNumber(),
+                "FENCED",
+                "lease ran out before the provider call; not sent",
+                now);
+    }
+
+    /** No reliable answer: reconcile later with the same key, and ask a human when the policy (or the error) says so. */
+    private AttemptFinish unknown(Payment payment, String error, boolean unclassified, Instant now) {
+        Instant retryAt = now.plus(retryPolicy.delayAfter(payment.attemptCount()));
+        payment.markUnknown(error, retryAt, now);
+        if (unclassified || retryPolicy.needsManualReview(payment.createdAt(), now)) {
+            payment.flagForManualReview(now);
+        }
+        return AttemptFinish.UNKNOWN;
     }
 
     private AttemptFinish decide(Payment payment, PaymentDecision decision, Instant now) {
@@ -130,6 +149,7 @@ public class PaymentAttemptTransactions {
                     case PaymentDecision.Declined declined -> declined.reason().name();
                 };
             case AttemptResult.Uncertain uncertain -> uncertain.error();
+            case AttemptResult.Failed failed -> "UNEXPECTED " + failed.error();
         };
     }
 }

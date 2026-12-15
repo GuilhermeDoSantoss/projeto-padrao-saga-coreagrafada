@@ -20,3 +20,9 @@ databaseChangeLog:
   - include:
       file: changes/0007-add-payment-traceparent.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0008-add-finalized-payments-index.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0009-add-outbox-unclassified-failures.sql
+      relativeToChangelogFile: true

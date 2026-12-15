@@ -117,7 +117,7 @@ public final class OutboxRelay {
         this.backoff = new ExponentialBackoff(settings.initialBackoff(), settings.maxBackoff());
         String columns = """
                 SELECT o.id, o.topic, o.message_key, o.payload, o.event_type, o.schema_version,
-                       o.traceparent, o.tracestate, o.attempts, o.created_at
+                       o.traceparent, o.tracestate, o.attempts, o.unclassified_failures, o.created_at
                   FROM outbox_events o
                 """;
         // An older unsent event of the same aggregate blocks this one: per-aggregate publication order.
@@ -293,6 +293,7 @@ public final class OutboxRelay {
                         rs.getString("traceparent"),
                         rs.getString("tracestate"),
                         rs.getInt("attempts") + 1,
+                        rs.getInt("unclassified_failures"),
                         dialect.readInstant(rs, "created_at")),
                 dialect.bindInstant(now),
                 limit);
@@ -331,27 +332,32 @@ public final class OutboxRelay {
 
     Outcome markFailed(ClaimedEvent event, Throwable failure) {
         Kind kind = classifier.classify(failure);
+        // only unclassified failures count towards their limit: attempts also counts retriable failures and lease
+        // reclaims, so after a long outage it would park an event on its first unclassified failure (review M1)
+        int unclassified = event.unclassifiedFailures() + (kind == Kind.UNCLASSIFIED ? 1 : 0);
         boolean park = kind == Kind.NON_RETRIABLE
-                || (kind == Kind.UNCLASSIFIED && event.attempts() >= settings.maxUnclassifiedAttempts());
+                || (kind == Kind.UNCLASSIFIED && unclassified >= settings.maxUnclassifiedAttempts());
         String error = describe(failure);
         int updated;
         if (park) {
             updated = jdbc.update("""
                             UPDATE outbox_events
-                               SET status = 'PARKED', lease_owner = NULL, lease_until = NULL, last_error = ?
+                               SET status = 'PARKED', lease_owner = NULL, lease_until = NULL, last_error = ?,
+                                   unclassified_failures = ?
                              WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
-                            """, error, dialect.bindUuid(event.id()), instanceId, event.attempts());
+                            """, error, unclassified, dialect.bindUuid(event.id()), instanceId, event.attempts());
         } else {
             Instant nextAttempt = clock.instant().plus(retryDelay(event.attempts()));
             updated = jdbc.update(
                     """
                             UPDATE outbox_events
                                SET status = 'PENDING', next_attempt_at = ?, lease_owner = NULL, lease_until = NULL,
-                                   last_error = ?
+                                   last_error = ?, unclassified_failures = ?
                              WHERE id = ? AND status = 'IN_FLIGHT' AND lease_owner = ? AND attempts = ?
                             """,
                     dialect.bindInstant(nextAttempt),
                     error,
+                    unclassified,
                     dialect.bindUuid(event.id()),
                     instanceId,
                     event.attempts());
@@ -405,6 +411,7 @@ public final class OutboxRelay {
             String traceparent,
             String tracestate,
             int attempts,
+            int unclassifiedFailures,
             Instant createdAt) {}
 
     /** Result of finalizing one claimed row. */

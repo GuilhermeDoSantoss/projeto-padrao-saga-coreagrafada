@@ -21,6 +21,7 @@ Como simular um provedor externo de modo realista e testável, sem manter transa
    - `sim-decline-*` → `DENIED (CARD_DECLINED)`;
    - `sim-timeout-*` → o provedor **registra a aprovação** e lança timeout (resposta perdida);
    - `sim-unavailable-*` → as N primeiras chamadas falham **sem registro**, depois aprova.
+   - `sim-bug-*` → aprova e registra, depois a chamada falha com uma exceção **não classificada** (revisão final, PEND-AUD-01).
 8. Nenhum resultado aleatório nos testes automatizados.
 
 ## Alternativas consideradas
@@ -52,3 +53,13 @@ A decisão foi implementada sem mudança de direção. Detalhes e diagramas: [pa
 - **Revisão independente (achados R4-02, R4-03, R4-07, R4-08 e R4-10):** o claim deixou de priorizar `PENDING` sobre `UNKNOWN` (fila única por `next_attempt_at`, para não deixar `UNKNOWN` sem vez); o worker não chama o provedor se o lease do item já venceu e isola a falha de um item do resto do lote; as gravações exigem o estado e o `attempt_count` esperados no próprio `UPDATE`; uma resposta atrasada que contradiz a decisão final é reportada como anomalia; e o simulador recusa a mesma chave com outro valor, como um provedor real.
 - **Timeout do provedor (ADR-014, item 4):** o simulador roda no mesmo processo e não tem latência de rede, então o "timeout de 2s" é representado pela exceção de chamada incerta (`ProviderCallException`). Um adapter HTTP real precisaria configurar o timeout do cliente.
 - **Evidência:** `PaymentFlowIT` (9), `PaymentWorkerIT` (4), `PaymentTest` e `PaymentUseCasesTest`, e de ponta a ponta `SagaResilienceIT` (`e2e10…`, provedor indisponível) — ver [phase-4.md](../testing/evidence/phase-4.md).
+
+## Nota da revisão final (2026-12-15)
+
+- **Falha não classificada do provedor (PEND-AUD-01):** antes, uma exceção que não fosse `ProviderCallException` (um defeito, uma resposta inesperada) escapava do worker. O pagamento ficava `PROCESSING` e era retomado a cada *lease* de 30 s, para sempre, sem *backoff* e sem revisão manual.
+  - Como o provedor pode ter decidido antes de falhar, o resultado agora é `AttemptResult.Failed`: o pagamento vai para `UNKNOWN` (nunca `DENIED`) e é **marcado para revisão manual na hora**.
+  - Ele segue o *backoff* de qualquer `UNKNOWN` e é reconciliado pela consulta de status com a **mesma chave**, então nunca há segunda autorização.
+  - O critério P7-01 pedia "no máximo N retomadas, depois revisão manual". A correção é mais estrita: nenhuma retomada antes da revisão, e *backoff* exponencial em vez de uma tentativa por *lease*.
+  - Testes: `PaymentUseCasesTest` (dois falhavam antes) e `PaymentFlowIT` com o cenário `sim-bug-`.
+- **Lote do worker (achado F5):** uma falha ao gravar o resultado de um *attempt* fazia o worker perder o resumo dos outros, inclusive o contador `saga.anomalies` de um `CONTRADICTED`. A falha agora é uma `AttemptsFailedException` que carrega os *attempts* concluídos.
+- **Attempt pulado por *lease* vencido (achado F9):** agora é fechado como `FENCED`, com o motivo no detalhe, em vez de ficar com `result` nulo.

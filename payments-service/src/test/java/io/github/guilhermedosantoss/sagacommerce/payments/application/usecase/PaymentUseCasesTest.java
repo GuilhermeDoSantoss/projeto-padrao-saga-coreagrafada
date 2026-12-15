@@ -9,6 +9,7 @@ import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.Custome
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.DenialReason;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.Money;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.OrderId;
+import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.Payment;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.PaymentDecision;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.PaymentId;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.PaymentStatus;
@@ -106,19 +107,91 @@ class PaymentUseCasesTest {
     }
 
     @Test
-    void anUnexpectedFailureOfOneAttemptDoesNotHoldBackTheRestOfTheBatch() {
+    void aFailureToStoreOneResultDoesNotHoldBackTheRestOfTheBatch() {
+        PaymentId failing = requested();
+        PaymentId healthy = requested();
+        store.failingSaves.add(failing);
+
+        assertThatThrownBy(() -> worker.runOnce(10, "w1", LEASE))
+                .as("the failure is rethrown after the batch, never swallowed")
+                .isInstanceOf(AttemptsFailedException.class)
+                .hasRootCauseMessage("database unavailable while storing the result")
+                .satisfies(ex -> assertThat(((AttemptsFailedException) ex).completed())
+                        .as("and carries how the rest of the batch ended, so it is still reported")
+                        .isEqualTo(Map.of(AttemptFinish.AUTHORIZED, 1)));
+        assertThat(store.status(failing))
+                .as("keeps its claim until the lease expires, then reconciles with the same key")
+                .isEqualTo(PaymentStatus.PROCESSING);
+        assertThat(store.status(healthy)).isEqualTo(PaymentStatus.AUTHORIZED);
+    }
+
+    /** PEND-AUD-01: an unclassified provider failure used to keep the payment PROCESSING, re-claimed every lease. */
+    @Test
+    void anUnexpectedProviderFailureIsUnknownFlaggedForReviewAndReconciledWithTheSameKey() {
         store.scriptedAuthorize.add(new IllegalStateException("provider bug"));
         PaymentId failing = requested();
         PaymentId healthy = requested();
 
-        assertThatThrownBy(() -> worker.runOnce(10, "w1", LEASE))
-                .as("the failure is rethrown after the batch, never swallowed")
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("provider bug");
-        assertThat(store.status(failing))
-                .as("keeps its claim until the lease expires")
-                .isEqualTo(PaymentStatus.PROCESSING);
-        assertThat(store.status(healthy)).isEqualTo(PaymentStatus.AUTHORIZED);
+        assertThat(worker.runOnce(10, "w1", LEASE))
+                .as("the failure is an outcome of the attempt, and the rest of the batch goes on")
+                .isEqualTo(Map.of(AttemptFinish.UNKNOWN, 1, AttemptFinish.AUTHORIZED, 1));
+        Payment.Snapshot failed = store.payment(failing).snapshot();
+        assertThat(failed.status())
+                .as("the outcome is not known: never DENIED, never left PROCESSING")
+                .isEqualTo(PaymentStatus.UNKNOWN);
+        assertThat(failed.requiresManualReview())
+                .as("an unclassified failure needs a human at once")
+                .isTrue();
+        assertThat(failed.lastError()).contains("IllegalStateException").contains("provider bug");
+        assertThat(store.events).singleElement().asString().startsWith("payments.authorized");
+        assertThat(worker.runOnce(10, "w1", LEASE))
+                .as("backoff, not a retry every lease")
+                .isEmpty();
+
+        clock.advance(Duration.ofSeconds(5));
+        worker.runOnce(10, "w1", LEASE);
+
+        assertThat(store.status(failing)).isEqualTo(PaymentStatus.AUTHORIZED);
+        assertThat(store.payment(failing).snapshot().requiresManualReview())
+                .as("the decision resolves the review")
+                .isFalse();
+        assertThat(store.providerCalls)
+                .as("the reconciliation asks the status of the same key before authorizing again")
+                .containsExactly(
+                        "authorize:" + failing.value(),
+                        "authorize:" + healthy.value(),
+                        "status:" + failing.value(),
+                        "authorize:" + failing.value());
+    }
+
+    @Test
+    void anUnexpectedFailureAfterTheProviderDecidedIsRecoveredWithoutASecondAuthorization() {
+        store.scriptedAuthorize.add(new InMemoryPayments.FailedAfterDeciding(new PaymentDecision.Approved("sim-88")));
+        PaymentId id = requested();
+
+        worker.runOnce(10, "w1", LEASE);
+        assertThat(store.status(id)).isEqualTo(PaymentStatus.UNKNOWN);
+        clock.advance(Duration.ofSeconds(5));
+        worker.runOnce(10, "w1", LEASE);
+
+        assertThat(store.status(id)).isEqualTo(PaymentStatus.AUTHORIZED);
+        assertThat(store.providerCalls)
+                .as("one authorization only: the decision is recovered by the status query")
+                .containsExactly("authorize:" + id.value(), "status:" + id.value());
+        assertThat(store.events).singleElement().asString().startsWith("payments.authorized");
+    }
+
+    @Test
+    void anAttemptWhoseLeaseRanOutBeforeTheCallIsClosedWithoutCallingTheProvider() {
+        PaymentId id = requested();
+
+        assertThat(worker.runOnce(10, "slow", Duration.ZERO)).isEqualTo(Map.of(AttemptFinish.LEASE_EXPIRED, 1));
+
+        assertThat(store.providerCalls).isEmpty();
+        assertThat(store.attemptLog)
+                .as("the attempt row gets a result instead of looking like it is still running")
+                .containsExactly("1:AUTHORIZE", "1:FENCED");
+        assertThat(store.status(id)).isEqualTo(PaymentStatus.PROCESSING);
     }
 
     @Test

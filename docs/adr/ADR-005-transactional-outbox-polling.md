@@ -14,7 +14,7 @@ Como garantir que toda mudança de negócio confirmada gere o evento corresponde
    - **claim** em transação curta (`FOR UPDATE SKIP LOCKED`, `IN_FLIGHT` e lease de 60s);
    - **publicação fora da transação** (`delivery.timeout.ms` de 30s, menor que o lease);
    - **finalização condicional** `WHERE id=? AND status='IN_FLIGHT' AND attempts=?`, que funciona como *fencing*.
-3. Erros **retriáveis**: backoff exponencial com jitter e teto de 60s, **sem limite de tentativas**. Erros **não retriáveis**: `PARKED`. Erros **não classificados**: 10 tentativas e depois `PARKED`.
+3. Erros **retriáveis**: backoff exponencial com jitter e teto de 60s, **sem limite de tentativas**. Erros **não retriáveis**: `PARKED`. Erros **não classificados**: 10 falhas **não classificadas** e depois `PARKED` (contadas em `unclassified_failures`, separadas de `attempts`; ver a nota da revisão final).
 4. `PARKED` é visível (métrica e alerta) e reenfileirável por runbook. Nunca é apagado.
 5. Purga apenas de `SENT` com mais de 7 dias.
 6. `traceparent` e `tracestate` são gravados no momento do fato.
@@ -71,3 +71,11 @@ fidelissauro.dev/saga-pattern ("Problemas de Dual Write", "Outbox Pattern e CDC"
 - **Item 5 (purga de `SENT`), PEND-F2-04:** `OutboxMaintenance.purgeSentBefore` apaga, em lotes de 500 a cada 1 h, só linhas `SENT` com `published_at` anterior à retenção (`saga.messaging.outbox.maintenance.sent-retention`, 7 dias). `PENDING`, `IN_FLIGHT` e `PARKED` nunca são apagadas; o teste `thePurgeDeletesOnlyOldSentRowsAndNeverAnUnpublishedOrParkedEvent` roda em MySQL e PostgreSQL. A purga não enfraquece a deduplicação: quem deduplica é a Inbox do consumidor (ADR-006), não o outbox do produtor.
 - **Item 4 (`PARKED` reenfileirável), PEND-F2-05:** `scripts/outbox-requeue.sh <serviço> <event-id> "<motivo>"` muda só uma linha `PARKED` para `PENDING`, com o motivo validado e registrado em `last_error`. O relay republica com o **mesmo** `eventId`. Procedimento em [dlt-runbook.md §4](../operations/dlt-runbook.md#4-evento-parked-no-outbox).
 - **Sinais:** *gauges* `saga.outbox.events{status}` e `saga.outbox.oldest.pending.age`, e WARN quando houver `PARKED`. A exposição por Prometheus e os alertas ficam na Fase 6.
+
+## Nota da revisão final (2026-12-15)
+
+- **Limite das falhas não classificadas (achado M1):** o relay comparava o limite com `attempts`, que também conta falhas retriáveis e retomadas de *lease*. Depois de uma queda do broker de poucos minutos, a primeira falha não classificada (um *producer* fechado, por exemplo) já estacionava o evento como `PARKED`. Pela regra de ordem por agregado, isso bloqueava os eventos seguintes do mesmo pedido até a intervenção de um operador.
+  - A coluna `unclassified_failures` (migrations orders 0007, inventory 0008, payments 0009) conta só as falhas não classificadas, e é ela que o limite compara.
+  - O `scripts/outbox-requeue.sh` zera a coluna junto com `attempts`.
+  - Teste: `AbstractOutboxRelayIT.anUnclassifiedFailureAfterALongOutageIsRetriedUntilItsOwnLimit`, em MySQL e PostgreSQL. Ele falhava antes da correção.
+- **E2E-15 de ponta a ponta:** `ReliabilityIT.aRelayThatDiedAfterTheBrokerAckRepublishesAndTheSagaIgnoresTheDuplicate` deixa a linha do outbox no estado exato de um relay morto depois do *ack* e antes do `SENT`: `IN_FLIGHT`, *lease* de outro dono vencido, evento já no Kafka. O relay vivo republica com o mesmo `eventId`, e a Inbox descarta a duplicata. Nenhum ponto de falha injetável foi adicionado ao código de produção.
