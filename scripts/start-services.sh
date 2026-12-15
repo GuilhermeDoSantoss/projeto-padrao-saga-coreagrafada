@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the three services from their executable jars (build first with ./mvnw -DskipTests package)
-# and waits for each readiness probe. Logs: .run/<service>.log
+# and waits for each readiness probe. Logs: .run/<service>.log. Profile: demo unless SPRING_PROFILES_ACTIVE is set.
 # Usage: scripts/start-services.sh [service ...]   (default: all three)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -9,6 +9,9 @@ mkdir -p "$RUN_DIR"
 
 targets=("$@")
 [[ ${#targets[@]} -eq 0 ]] && targets=("${SERVICES[@]}")
+# The local stack is the demonstration environment: API docs and the simulated provider's scenarios (decision
+# D11). Override with SPRING_PROFILES_ACTIVE= (empty) to run with the production-like defaults.
+export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE-demo}"
 read -r -a java_opts <<<"${SERVICE_JAVA_OPTS:--Xmx256m -XX:+UseSerialGC}"
 
 for service in "${targets[@]}"; do
