@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -32,6 +34,11 @@ final class SagaStack {
     static final String MYSQL_IMAGE = "mysql:8.4.13";
     static final String POSTGRES_IMAGE = "postgres:18.7";
     static final String KAFKA_IMAGE = "apache/kafka:4.3.2";
+    /** Trace backend of the E2E suite (Phase 6): the services export OTLP straight to it, sampling every trace. */
+    static final String JAEGER_IMAGE = "jaegertracing/jaeger:2.20.0";
+
+    static final int JAEGER_OTLP_HTTP = 4318;
+    static final int JAEGER_QUERY = 16686;
 
     /** Every consumer group of the saga; the stack is ready when all of them own their partitions. */
     static final List<String> CONSUMER_GROUPS = List.of(
@@ -52,6 +59,7 @@ final class SagaStack {
     final MySQLContainer mysql;
     final PostgreSQLContainer postgres;
     final KafkaContainer kafka;
+    final GenericContainer<?> jaeger;
     private final Map<String, ServiceProcess> services = new LinkedHashMap<>();
 
     private SagaStack() {
@@ -72,6 +80,9 @@ final class SagaStack {
                         MountableFile.forHostPath(init.resolve("postgres/init/01-create-inventory-database.sh"), 0755),
                         "/docker-entrypoint-initdb.d/01-create-inventory-database.sh");
         kafka = new KafkaContainer(KAFKA_IMAGE).withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
+        jaeger = new GenericContainer<>(JAEGER_IMAGE)
+                .withExposedPorts(JAEGER_OTLP_HTTP, JAEGER_QUERY)
+                .waitingFor(Wait.forHttp("/").forPort(JAEGER_QUERY));
     }
 
     /** Starts the stack on first use; later calls return the running stack. */
@@ -88,6 +99,7 @@ final class SagaStack {
         mysql.start();
         postgres.start();
         kafka.start();
+        jaeger.start();
         Path logs = Path.of("target", "e2e-logs");
         // Same policies as production, shorter numbers: a technical consumer error reaches the DLT after 4
         // deliveries (~1.4s of backoff) instead of 8 (~91s), and a query on a frozen database fails after 5s, so a
@@ -107,7 +119,14 @@ final class SagaStack {
                 // A frozen database must turn into a bounded 503. Not ..._HIKARI_CONNECTION_TIMEOUT: relaxed binding
                 // also reads it as "connection.timeout" and calls HikariDataSource.getConnection() to bind it, which
                 // starts the pool before it is configured.
-                Map.entry("SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT", "1000"));
+                Map.entry("SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT", "1000"),
+                // Observability (Phase 6): every trace sampled and exported to Jaeger with a short batch delay, so a
+                // test can read the trace a few seconds after the saga ends. Logs are not exported (no Loki here).
+                Map.entry("MANAGEMENT_TRACING_SAMPLING_PROBABILITY", "1.0"),
+                Map.entry(
+                        "MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT",
+                        "http://" + jaeger.getHost() + ":" + jaeger.getMappedPort(JAEGER_OTLP_HTTP) + "/v1/traces"),
+                Map.entry("MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_SCHEDULE_DELAY", "500ms"));
         services.put(
                 "orders-service", newService("orders-service", "ORDERS", mysqlUrl("orders_db"), orders, common, logs));
         services.put(
@@ -123,6 +142,7 @@ final class SagaStack {
         } catch (RuntimeException startupFailure) {
             // leave nothing running behind a failed start (the containers are removed by Testcontainers' Ryuk)
             stopServices();
+            jaeger.stop();
             kafka.stop();
             postgres.stop();
             mysql.stop();
@@ -151,6 +171,11 @@ final class SagaStack {
                 .getDockerClient()
                 .unpauseContainerCmd(container.getContainerId())
                 .exec();
+    }
+
+    /** Base URL of Jaeger's query API (traces by id). */
+    String jaegerQueryUrl() {
+        return "http://" + jaeger.getHost() + ":" + jaeger.getMappedPort(JAEGER_QUERY);
     }
 
     String mysqlUrl(String database) {

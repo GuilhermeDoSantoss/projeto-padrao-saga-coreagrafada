@@ -49,6 +49,11 @@ final class ServiceProcess {
         return name;
     }
 
+    /** File that receives this JVM's console output (structured JSON logs). */
+    Path log() {
+        return log;
+    }
+
     URI uri(String path) {
         return URI.create("http://localhost:" + port + path);
     }
