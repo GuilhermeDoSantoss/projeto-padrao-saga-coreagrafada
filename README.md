@@ -259,7 +259,7 @@ Cada número abaixo vem de uma execução registrada, com o commit testado.
 
 | Verificação | Resultado | Onde |
 |---|---|---|
-| `./mvnw clean verify` (commit `ba06cf6`, 15/12/2026) | **550 testes, 0 falhas**: 330 unitários e de arquitetura, 196 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-review-pr2.md#7-gate-executado) |
+| `./mvnw clean verify` (commit `ba06cf6`, 15/12/2026; repetido em `6823442` com o mesmo resultado) | **550 testes, 0 falhas**: 330 unitários e de arquitetura, 196 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-review-pr2.md#7-gate-executado) |
 | Cenários de ponta a ponta | **19 de 20 validados**; o 20º (Redis) não se aplica, porque Redis não faz parte da v1 | [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
 | Smoke na stack Docker | Funcional **76/76** · observabilidade **34/34** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
 | Análise estática | SpotBugs sem achados, Spotless, ArchUnit; cobertura JaCoCo informativa (76 % a 95 % das linhas, conforme o módulo) | [`ci.yml`](.github/workflows/ci.yml) |
