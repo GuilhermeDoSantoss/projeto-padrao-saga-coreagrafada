@@ -23,3 +23,8 @@ target/
 
 # Runtime artifacts produced by scripts
 .run/
+
+# Presentation video: rendered files and raw captures are generated, not versioned (docs/presentation/video/README.md)
+docs/presentation/video/out/
+docs/presentation/video/capture/
+__pycache__/
