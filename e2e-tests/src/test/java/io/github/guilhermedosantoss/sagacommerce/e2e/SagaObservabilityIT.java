@@ -201,7 +201,7 @@ class SagaObservabilityIT extends SagaEndToEndTest {
     }
 
     @Test
-    void metricsAreExposedWithBoundedLabelsOnly() {
+    void metricsAreExposedWithBoundedLabelsOnly() throws IOException {
         UUID product = createProduct(3_000, 5);
         UUID order = placeOrder("demo-customer-607", product, 1, "PIX");
         awaitOrderStatus(order, "CONFIRMED", SAGA);
