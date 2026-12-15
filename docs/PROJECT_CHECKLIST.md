@@ -11,7 +11,7 @@
 | Última atualização | 2026-12-15 (revisão final, PR 1: correções e estabilização) |
 | Branch de referência | `main` |
 | Commit de referência | [`db544e5`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/db544e5) (`main`: Fases 0 a 6; merge do [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) em 2026-12-15T08:48:33Z; CI de push verde no run [49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071)) |
-| Branch de trabalho atual | `claude/phase-7-final-review` (a partir de `main` `db544e5`): revisão final, **PR 1 de 3** (correções e estabilização), aberto contra `main`. Os PRs 2 (segurança, arquitetura e performance) e 3 (README e apresentação) partem do `main` atualizado depois de cada merge |
+| Branch de trabalho atual | `claude/phase-7-final-review` (a partir de `main` `db544e5`): revisão final, **PR 1 de 3** (correções e estabilização): [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) contra `main` (aberto pelo responsável pela interface às 09:11:47Z). Os PRs 2 (segurança, arquitetura e performance) e 3 (README e apresentação) partem do `main` atualizado depois de cada merge |
 | Branch padrão no GitHub | **`main`** (API `default_branch=main`, conferido de novo no início da Fase 5) |
 | Status global | **Fases 0 a 6 integradas e validadas em `main`** (`db544e5`, 487 testes verdes no CI de push) · **Revisão final autorizada** (2026-12-15; três PRs sequenciais): PR 1 **validada no Claude Code** (gate `09ee230`: **512 testes, 0 falhas**, SpotBugs 0, smoke 70/70 e 33/33) e aberta contra `main` · E2E **19 de 20** validados + 5 de observabilidade · **`main` protegida** (ruleset `main-protection`, sem bypass) |
 | Prazo-alvo | **28/02/2027** |
@@ -233,7 +233,7 @@ Código escrito não é código funcional. Teste existente não é teste executa
 | 4 — Payments & Saga | fim de jan/2027 (antecipada para dez/2026) | **Validada** ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) em `main`; CI do PR com os 4 jobs verdes) | 39 / 39 | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) integrado; `main` `cf248f0` (CI de push vermelho por 429, PEND-CI-06) |
 | 5 — Reliability | início de fev/2027 (antecipada para dez/2026) | **Validada** ([#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) em `main`; CI do PR com os 4 jobs verdes) | 32 / 32 | [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) integrado; `main` `a1a4bd6` |
 | 6 — Observability | fev/2027 (antecipada para dez/2026) | **Validada** ([#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) em `main`; CI do PR com os 4 jobs verdes) | 14 / 14 grupos (seção 5) | [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) integrado; `main` `db544e5` |
-| 7 — Revisão final & Portfólio | até 28/02/2027 | **Em andamento** (autorizada em 2026-12-15): 7A validada no Claude Code e em PR; 7B e 7C pendentes | 7 / 20 (P7-01 a P7-07) | PR 1 da revisão final → `main` |
+| 7 — Revisão final & Portfólio | até 28/02/2027 | **Em andamento** (autorizada em 2026-12-15): 7A validada no Claude Code e em PR; 7B e 7C pendentes | 7 / 20 (P7-01 a P7-07) | [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) → `main` (aberto) |
 | Final — Documentação didática & vídeo | após a Fase 7 | Não iniciada | 0 / 13 | — |
 
 ## 5. Checklist detalhado por fase
@@ -523,7 +523,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 
 #### 7A — Correções de código (PR 1)
 
-**Estado (2026-12-15):** P7-01 a P7-07 ✅ **validados no Claude Code** (gate `09ee230`: 512 testes, 0 falhas; smoke 70/70 e 33/33). PR aberto contra `main`, aguardando os 4 checks e o merge. Mais 9 achados da revisão independente corrigidos ou registrados ([final-review-pr1.md](testing/evidence/final-review-pr1.md)).
+**Estado (2026-12-15):** P7-01 a P7-07 ✅ **validados no Claude Code** (gate `09ee230`: 512 testes, 0 falhas; smoke 70/70 e 33/33). PR [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) aberto contra `main`, aguardando os 4 checks e o merge. Mais 9 achados da revisão independente corrigidos ou registrados ([final-review-pr1.md](testing/evidence/final-review-pr1.md)).
 
 | ID | Escopo | Origem | Prioridade | Critério de aceite (verificável) | Evidência esperada |
 |---|---|---|---|---|---|
@@ -705,6 +705,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38) Auditoria geral: correções e cobertura E2E | `claude/audit-consolidation` → `main` | Integrado (2026-12-15T04:42:21Z, head `c292946`, antes do fim do job de integração do PR); os 4 checks terminaram verdes | `3672149` |
 | [#39](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/39) Registros antes da Fase 6 (baseline 426, proteção, requisitos) | `claude/main-baseline-records` → `main` | Integrado (2026-12-15T05:18:09Z, head `fd45074`); push de `main` verde ([49469894557](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49469894557)) | `0bf5a4a` |
 | [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) Fase 6 — Observability Engineering | `claude/phase-6-observability` → `main` | Integrado pelo responsável (2026-12-15T08:48:33Z, head `0df688a`) **depois** dos 4 checks verdes (runs 49494672223 e 49494776209); push de `main` verde ([49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071)) | `db544e5` |
+| [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) Revisão final, PR 1: correções e estabilização (aberto pelo responsável pela interface às 09:11:47Z) | `claude/phase-7-final-review` → `main` | **Aberto**; gate local verde (`09ee230`: 512 testes); aguardando os 4 checks no último SHA. Não integrado | — |
 
 ### 9.2. PRs do Dependabot — análise
 
@@ -788,7 +789,7 @@ Abertos depois que o `dependabot.yml` corrigido chegou ao branch padrão (#19). 
 
 ## 12. Próxima ação
 
-1. **Responsável:** revisar e integrar a PR 1 da revisão final depois dos 4 checks verdes. Escolher a licença (PEND-GOV-04) e autorizar ou não a limpeza de branches (PEND-GOV-07).
+1. **Responsável:** revisar e integrar o [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) (PR 1 da revisão final) depois dos 4 checks verdes. Escolher a licença (PEND-GOV-04) e autorizar ou não a limpeza de branches (PEND-GOV-07).
 2. **Fase 7 (só com autorização):** seguir a ordem da seção 5.
    - 7A: P7-01 (PEND-AUD-01) primeiro, por mexer no fluxo de dinheiro; depois P7-02 a P7-07.
    - 7B: *baseline* de performance antes dos SLOs, depois revisões.
