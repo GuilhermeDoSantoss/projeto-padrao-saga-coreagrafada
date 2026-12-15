@@ -29,6 +29,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -59,6 +60,9 @@ class OrderApiIT {
 
     @LocalServerPort
     private int port;
+
+    @LocalManagementPort
+    private int managementPort;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -251,7 +255,12 @@ class OrderApiIT {
 
     @Test
     void livenessIncludesTheOutboxRelay() {
-        ResponseEntity<JsonNode> liveness = get("/actuator/health/liveness");
+        ResponseEntity<JsonNode> liveness = RestClient.create("http://localhost:" + managementPort)
+                .get()
+                .uri("/actuator/health/liveness")
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {})
+                .toEntity(JsonNode.class);
 
         assertThat(liveness.getStatusCode().value()).isEqualTo(200);
         assertThat(liveness.getBody().at("/components/outboxRelay/status").asString())

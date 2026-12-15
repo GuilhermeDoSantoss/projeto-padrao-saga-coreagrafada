@@ -10,6 +10,7 @@ load_env
 
 orders="http://localhost:${SERVICE_PORT[orders-service]}/api/v1/orders"
 inventory="http://localhost:${SERVICE_PORT[inventory-service]}"
+inventory_ready="$(management_url inventory-service /actuator/health/readiness)"
 dlt="orders.created.inventory-service.dlt"
 postgres="$(compose ps -q postgres)"
 [[ -n "$postgres" ]] || die "the postgres container is not running (scripts/infra-up.sh)"
@@ -43,13 +44,13 @@ echo "parked after $(( SECONDS - started )) s"
 step "4. PostgreSQL is back: nothing reprocesses the parked event by itself"
 docker unpause "$postgres" >/dev/null
 trap - EXIT
-until curl -fsS "$inventory/actuator/health/readiness" >/dev/null 2>&1; do sleep 1; done
+until curl -fsS "$inventory_ready" >/dev/null 2>&1; do sleep 1; done
 sleep 10
 echo "Inventory readiness: UP; order $order is still $(order_status "$order")"
 
 step "5. audited replay with the readiness gate"
 "$REPO_ROOT/scripts/ops-cli.sh" replay "$dlt" --operator "demo-operator" --reason "postgres is back" \
-    --ready-url "$inventory/actuator/health/readiness"
+    --ready-url "$inventory_ready"
 
 step "6. the saga completes"
 for _ in $(seq 1 60); do
@@ -61,4 +62,4 @@ echo "order $order: $(order_status "$order")"
 
 step "7. a second replay run publishes nothing"
 "$REPO_ROOT/scripts/ops-cli.sh" replay "$dlt" --operator "demo-operator" --reason "again" \
-    --ready-url "$inventory/actuator/health/readiness" | tail -1
+    --ready-url "$inventory_ready" | tail -1

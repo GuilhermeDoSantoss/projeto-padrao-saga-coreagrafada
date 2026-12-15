@@ -24,25 +24,32 @@ final class ServiceProcess {
 
     private final String name;
     private final int port;
+    private final int managementPort;
     private final Map<String, String> environment;
     private final Path log;
     private Process process;
     private boolean logStarted;
 
-    /** @param log file that receives the JVM's output (a restart appends to it) */
-    ServiceProcess(String name, int port, Map<String, String> environment, Path log) {
+    /**
+     * @param managementPort actuator port (health, prometheus); the API port serves no actuator endpoint
+     * @param log file that receives the JVM's output (a restart appends to it)
+     */
+    ServiceProcess(String name, int port, int managementPort, Map<String, String> environment, Path log) {
         this.name = name;
         this.port = port;
+        this.managementPort = managementPort;
         this.environment = Map.copyOf(environment);
         this.log = log;
     }
 
-    /** A second JVM of this service on {@code newPort}, logging next to the first one. */
-    ServiceProcess anotherInstance(int newPort) {
+    /** A second JVM of this service on {@code newPort} and {@code newManagementPort}, logging next to the first one. */
+    ServiceProcess anotherInstance(int newPort, int newManagementPort) {
         Map<String, String> env = new java.util.HashMap<>(environment);
-        env.replaceAll((key, value) -> key.endsWith("_SERVICE_PORT") ? Integer.toString(newPort) : value);
+        env.replaceAll((key, value) -> key.endsWith("_SERVICE_PORT")
+                ? Integer.toString(newPort)
+                : key.endsWith("_MANAGEMENT_PORT") ? Integer.toString(newManagementPort) : value);
         Path secondLog = log.resolveSibling(name + "-" + newPort + ".log");
-        return new ServiceProcess(name, newPort, env, secondLog);
+        return new ServiceProcess(name, newPort, newManagementPort, env, secondLog);
     }
 
     String name() {
@@ -56,6 +63,11 @@ final class ServiceProcess {
 
     URI uri(String path) {
         return URI.create("http://localhost:" + port + path);
+    }
+
+    /** Actuator URI (health, prometheus) on the management port (PEND-F6-03). */
+    URI managementUri(String path) {
+        return URI.create("http://localhost:" + managementPort + path);
     }
 
     /** Starts the JVM and waits until the readiness probe answers 200. */
@@ -125,7 +137,7 @@ final class ServiceProcess {
     private int readinessStatus() {
         try {
             return HTTP.send(
-                            HttpRequest.newBuilder(uri("/actuator/health/readiness"))
+                            HttpRequest.newBuilder(managementUri("/actuator/health/readiness"))
                                     .timeout(Duration.ofSeconds(2))
                                     .build(),
                             HttpResponse.BodyHandlers.discarding())

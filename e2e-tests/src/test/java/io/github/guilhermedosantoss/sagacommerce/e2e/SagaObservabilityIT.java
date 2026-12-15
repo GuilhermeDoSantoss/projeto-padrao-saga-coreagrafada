@@ -238,8 +238,11 @@ class SagaObservabilityIT extends SagaEndToEndTest {
                     .map(line -> line.contains(" # ") ? line.substring(0, line.indexOf(" # ")) : line)
                     .forEach(series -> assertThat(series).doesNotContain(trace));
         }
-        assertThat(get("orders-service", "/actuator/env").status())
-                .as("only health, info and prometheus are exposed")
+        assertThat(http404(stack.service("orders-service").managementUri("/actuator/env")))
+                .as("only health, info and prometheus are exposed, on the management port")
+                .isTrue();
+        assertThat(get("orders-service", "/actuator/prometheus").status())
+                .as("PEND-F6-03: the API port serves no actuator endpoint")
                 .isEqualTo(404);
     }
 
@@ -427,7 +430,18 @@ class SagaObservabilityIT extends SagaEndToEndTest {
     }
 
     private static String scrape(String service) throws IOException {
-        return http(stack.service(service).uri("/actuator/prometheus"));
+        return http(stack.service(service).managementUri("/actuator/prometheus"));
+    }
+
+    private static boolean http404(URI uri) throws IOException {
+        try {
+            return HTTP.send(HttpRequest.newBuilder(uri).build(), HttpResponse.BodyHandlers.discarding())
+                            .statusCode()
+                    == 404;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
     private static String http(URI uri) throws IOException {

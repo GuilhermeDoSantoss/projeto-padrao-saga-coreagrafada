@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatusCode;
@@ -60,6 +61,9 @@ class InventoryKafkaOutageIT {
 
     @LocalServerPort
     private int port;
+
+    @LocalManagementPort
+    private int managementPort;
 
     @Autowired
     private ReserveStockUseCase reserveStock;
@@ -108,7 +112,8 @@ class InventoryKafkaOutageIT {
                 "PIX"));
 
         assertThat(outcome.result()).isEqualTo(TransitionResult.APPLIED);
-        assertThat(status(client, "/actuator/health/readiness")).isEqualTo(200);
+        assertThat(status(RestClient.create("http://localhost:" + managementPort), "/actuator/health/readiness"))
+                .isEqualTo(200);
         assertThat(status(client, "/api/v1/products/" + productId)).isEqualTo(200);
         await().atMost(Duration.ofSeconds(90)).untilAsserted(() -> {
             Map<String, Object> row = outboxRow(order);

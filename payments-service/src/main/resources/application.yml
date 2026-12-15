@@ -2,6 +2,8 @@
 # Secrets are never defaulted: PAYMENTS_DB_PASSWORD must come from the environment (see .env.example).
 server:
   port: ${PAYMENTS_SERVICE_PORT:8083}
+  # Loopback by default (ADR-015): the API is not reachable from the network unless SERVER_ADDRESS says so.
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
 spring:
   application:
@@ -156,6 +158,12 @@ springdoc:
   paths-to-match: /api/**
 
 management:
+  server:
+    # Actuator (health, info, prometheus) on its own port, never on the API port (PEND-F6-03). Bind it where the
+    # scraper can reach it and nothing else: scripts/start-services.sh uses the Docker bridge gateway on Linux, the
+    # address that the Prometheus container reaches as host.docker.internal; elsewhere loopback.
+    port: ${PAYMENTS_MANAGEMENT_PORT:9083}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
@@ -173,6 +181,17 @@ management:
         spring.kafka.template: true
         payment.provider: true
         saga.reconciliation: true
+      # Micrometer caps timer histograms at 30 s by default: anything slower lands in +Inf and histogram_quantile can
+      # never report more than 30 s, so an alert on a slow saga could never fire (final review, N1). The ceilings
+      # cover an outage-length wait; the SLO buckets give exact counters for the SLIs (docs/operations/slos.md).
+      maximum-expected-value:
+        saga.duration: 30m
+        saga.outbox.publish.delay: 1h
+        saga.step: 5m
+      slo:
+        http.server.requests: 250ms,500ms,1s
+        saga.duration: 2s,5s,10s,30s
+        saga.outbox.publish.delay: 1s,2s,5s
   observations:
     enable:
       # one span per poll of every @Scheduled job would bury the saga traces; the jobs that matter open their own

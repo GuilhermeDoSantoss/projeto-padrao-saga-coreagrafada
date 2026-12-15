@@ -62,10 +62,22 @@ inventory_db_owned_by_service_role() {
 
 health_components_up() {
     local body
-    body="$(curl -fsS "http://localhost:$1/actuator/health")"
+    body="$(curl -fsS "$(management_url "$1" /actuator/health)")"
     for component in db kafkaBroker kafkaTopics; do
         grep -q "\"$component\":{\"status\":\"UP\"}" <<<"$body" || return 1
     done
+}
+
+# PEND-F6-03: actuator answers only on the management port; the API port knows nothing about it
+actuator_not_on_api_port() {
+    [[ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:${SERVICE_PORT[$1]}/actuator/health")" == "404" ]]
+}
+
+# ADR-015: the API listens on loopback only
+api_listens_on_loopback_only() {
+    local listeners
+    listeners="$(ss -ltnH "sport = :${SERVICE_PORT[$1]}" | awk '{print $4}')"
+    [[ -n "$listeners" ]] && ! grep -qvE '^(127\.0\.0\.1|\[::1\]):' <<<"$listeners"
 }
 
 mysql_changesets_applied() {
@@ -342,10 +354,11 @@ if [[ "${1:-}" == "--with-services" ]]; then
     SMOKE_DLT_BASELINE="$(dlt_total)"
     info "services"
     for service in "${SERVICES[@]}"; do
-        port="${SERVICE_PORT[$service]}"
-        check "$service readiness is UP" curl -fsS "http://localhost:$port/actuator/health/readiness"
-        check "$service liveness is UP" curl -fsS "http://localhost:$port/actuator/health/liveness"
-        check "$service components db, kafkaBroker, kafkaTopics are UP" health_components_up "$port"
+        check "$service readiness is UP (management port)" curl -fsS "$(management_url "$service" /actuator/health/readiness)"
+        check "$service liveness is UP (management port)" curl -fsS "$(management_url "$service" /actuator/health/liveness)"
+        check "$service components db, kafkaBroker, kafkaTopics are UP" health_components_up "$service"
+        check "$service serves no actuator endpoint on its API port" actuator_not_on_api_port "$service"
+        check "$service API listens on loopback only" api_listens_on_loopback_only "$service"
     done
 
     info "Liquibase"
