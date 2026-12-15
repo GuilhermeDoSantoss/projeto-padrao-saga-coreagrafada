@@ -233,13 +233,15 @@ class PaymentFlowIT extends PaymentsIntegrationTest {
 
         JsonNode body =
                 client.get().uri("/api/v1/payments?orderId=" + order).retrieve().body(JsonNode.class);
-        int missing = client.get()
+        var notFound = client.get()
                 .uri("/api/v1/payments?orderId=" + UUID.randomUUID())
                 .retrieve()
                 .onStatus(HttpStatusCode::isError, (req, res) -> {})
-                .toBodilessEntity()
-                .getStatusCode()
-                .value();
+                .toEntity(JsonNode.class);
+        int missing = notFound.getStatusCode().value();
+        assertThat(notFound.getBody().get("traceId").asString())
+                .as("PEND-F6-02")
+                .matches("[0-9a-f]{32}");
 
         assertThat(body.get("status").asString()).isEqualTo("AUTHORIZED");
         assertThat(body.get("attempts")).hasSize(2);

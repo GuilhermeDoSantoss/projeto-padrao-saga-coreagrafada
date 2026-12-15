@@ -5,6 +5,8 @@ import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.P
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReservationNotFoundException;
 import io.github.guilhermedosantoss.sagacommerce.inventory.domain.shared.DomainValidationException;
 import io.github.guilhermedosantoss.sagacommerce.inventory.domain.stock.InsufficientStockException;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.MessageTracing;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.W3cTraceContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Instant;
@@ -14,6 +16,8 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +47,38 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private static final String RETRY_AFTER_SECONDS = "5";
+
+    private final MessageTracing tracing;
+
+    /** Without tracing (unit tests): no {@code traceId} member. */
+    ApiExceptionHandler() {
+        this(MessageTracing.NOOP);
+    }
+
+    @Autowired
+    ApiExceptionHandler(ObjectProvider<MessageTracing> tracing) {
+        this(tracing.getIfAvailable(() -> MessageTracing.NOOP));
+    }
+
+    ApiExceptionHandler(MessageTracing tracing) {
+        this.tracing = tracing;
+    }
+
+    /**
+     * PEND-F6-02: the trace id of the request as an RFC 9457 extension member, so a client reporting an error hands
+     * over the key to its trace (Jaeger) and logs (Loki). An opaque correlation value, not a secret. Left out when there
+     * is no trace context; a telemetry failure never changes the error response.
+     */
+    private void addTraceId(ProblemDetail problem) {
+        try {
+            W3cTraceContext context = tracing.current();
+            if (context.isPresent()) {
+                problem.setProperty("traceId", context.traceId());
+            }
+        } catch (RuntimeException ex) {
+            log.debug("Could not add the trace id to the error response", ex);
+        }
+    }
 
     @ExceptionHandler(DomainValidationException.class)
     ResponseEntity<Object> handleDomainValidation(DomainValidationException ex, HttpServletRequest request) {
@@ -173,6 +209,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             problem.setType(type(code));
             problem.setProperty("code", code);
             problem.setProperty("timestamp", Instant.now());
+            addTraceId(problem);
             problem.setInstance(URI.create(path(request)));
         }
         return response;
@@ -183,18 +220,19 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return properties == null || !properties.containsKey("code");
     }
 
-    private static ResponseEntity<Object> problem(
+    private ResponseEntity<Object> problem(
             HttpStatus status, String code, String title, String detail, HttpServletRequest request) {
         return ResponseEntity.status(status).body(build(status, code, title, detail, request.getRequestURI()));
     }
 
-    private static ProblemDetail build(HttpStatus status, String code, String title, String detail, String path) {
+    private ProblemDetail build(HttpStatus status, String code, String title, String detail, String path) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setType(type(code));
         problem.setTitle(title);
         problem.setInstance(URI.create(path));
         problem.setProperty("code", code);
         problem.setProperty("timestamp", Instant.now());
+        addTraceId(problem);
         return problem;
     }
 

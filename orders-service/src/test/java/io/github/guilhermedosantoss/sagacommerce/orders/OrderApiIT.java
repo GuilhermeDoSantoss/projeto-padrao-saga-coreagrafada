@@ -156,6 +156,9 @@ class OrderApiIT {
         assertThat(conflict.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .isTrue();
         assertThat(conflict.getBody().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(conflict.getBody().get("traceId").asString())
+                .as("PEND-F6-02: the key to the request's trace and logs")
+                .matches("[0-9a-f]{32}");
         assertThat(ordersOf(customer)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT quantity FROM orders WHERE customer_id = ?", Integer.class, customer))
                 .isEqualTo(1);
