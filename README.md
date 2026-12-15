@@ -332,7 +332,13 @@ sleep 3 && curl -s http://localhost:8081/api/v1/orders/$ORDER | jq .status
 
 O pedido chega a `CONFIRMED`. Para ver os outros desfechos com o mesmo produto: `quantity` maior que o estoque leva a `CANCELLED` sem pagamento, e um `customerId` começando com `sim-decline-` faz o provedor simulado recusar e devolver o estoque. Reservas e pagamentos: `GET :8082/api/v1/stock-reservations?orderId=…` e `GET :8083/api/v1/payments?orderId=…`.
 
-**8. Demonstrações.** Falha prolongada → DLT → replay auditado (congela o PostgreSQL por cerca de dois minutos):
+**8. Demonstrações.** Os três desfechos em sequência, conferindo pedido, reserva, pagamento e saldos de cada um:
+
+```bash
+scripts/demo-saga-flows.sh
+```
+
+Falha prolongada → DLT → replay auditado (congela o PostgreSQL por cerca de dois minutos):
 
 ```bash
 scripts/demo-long-outage.sh
@@ -369,7 +375,7 @@ Topologia do Kafka, bancos e solução de problemas: [runbook de execução](doc
 | Tema | Documentos |
 |---|---|
 | Decisões e desenho | [ADRs 001–017](docs/adr/README.md) · [blueprint de System Design](docs/architecture/phase-0-blueprint.md) · [diagramas](docs/architecture/diagrams.md) · [máquinas de estado](docs/architecture/state-machines.md) |
-| Serviços | [Orders](docs/architecture/orders-service.md) · [Inventory](docs/architecture/inventory-service.md) · [Payments](docs/architecture/payments-service.md) |
+| Serviços | READMEs de [Orders](orders-service/README.md), [Inventory](inventory-service/README.md), [Payments](payments-service/README.md) e [messaging-support](messaging-support/README.md) · registros da implementação de [Orders](docs/architecture/orders-service.md), [Inventory](docs/architecture/inventory-service.md) e [Payments](docs/architecture/payments-service.md) |
 | Eventos | [catálogo de eventos](docs/events/event-catalog.md) · [contratos JSON Schema](contracts/README.md) |
 | Operação | [runbook de execução](docs/operations/phase-1-runbook.md) · [runbook de DLT e reconciliação](docs/operations/dlt-runbook.md) · [observabilidade](docs/operations/observability.md) · [SLOs e alertas](docs/operations/slos.md) · [proteção de `main`](docs/operations/main-protection.md) |
 | Qualidade | [estratégia de testes](docs/testing/test-strategy.md) · [cenários E2E](docs/testing/E2E_SCENARIOS.md) · [baseline de performance](docs/testing/evidence/performance-baseline.md) · [revisões finais](docs/testing/evidence/final-review-pr2.md) |
