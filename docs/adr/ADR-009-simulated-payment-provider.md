@@ -63,3 +63,15 @@ A decisão foi implementada sem mudança de direção. Detalhes e diagramas: [pa
   - Testes: `PaymentUseCasesTest` (dois falhavam antes) e `PaymentFlowIT` com o cenário `sim-bug-`.
 - **Lote do worker (achado F5):** uma falha ao gravar o resultado de um *attempt* fazia o worker perder o resumo dos outros, inclusive o contador `saga.anomalies` de um `CONTRADICTED`. A falha agora é uma `AttemptsFailedException` que carrega os *attempts* concluídos.
 - **Attempt pulado por *lease* vencido (achado F9):** agora é fechado como `FENCED`, com o motivo no detalhe, em vez de ficar com `result` nulo.
+
+## Nota da revisão final, PR 2 (2026-12-15)
+
+- **Valor na consulta de status (achado A-F3):** a consulta ao provedor devolve também o valor que ele registrou.
+  - Na reconciliação de um `UNKNOWN`, uma decisão gravada com **outro valor** nunca é aceita. O pagamento vira `Failed(PROVIDER_AMOUNT_MISMATCH)` e vai para revisão manual.
+  - A reconciliação de decisões finais reporta os dois valores.
+  - Antes, um pagamento autorizado com outro valor passaria como confirmado.
+- **Checkpoint da conferência (achado A-F4):** só lê pagamentos finalizados há mais de `settle-lag` (padrão 1 min), para que uma decisão com commit tardio não fique para trás.
+  - Um pagamento que o provedor não responde é consultado de novo nas execuções seguintes, sem segurar o *checkpoint*.
+  - Ele é reportado (`saga.payments.provider.unanswered`, WARN) quando sai da janela de conferência.
+- **Mensagens sanitizadas (achado A-F2):** o `last_error` público usa códigos estáveis; o detalhe fica só no log.
+- **Alerta:** `PaymentProviderUnclassifiedFailure` (`docs/operations/slos.md`).
