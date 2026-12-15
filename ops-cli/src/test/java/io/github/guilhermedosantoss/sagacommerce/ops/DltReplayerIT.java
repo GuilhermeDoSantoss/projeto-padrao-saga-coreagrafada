@@ -166,11 +166,23 @@ class DltReplayerIT {
                 }))
                 .as("a replay without a reason is refused")
                 .isEqualTo(1);
+        long before = endOffset(topic);
+        assertThat(cli.run(new String[] {
+                    "--bootstrap",
+                    KAFKA.getBootstrapServers(),
+                    "replay",
+                    topic + ".svc.dlt",
+                    "--operator",
+                    "x",
+                    "--reason",
+                    "y"
+                }))
+                .as("a replay without --ready-url must say so explicitly with --skip-ready-check (audit D6)")
+                .isEqualTo(1);
+        assertThat(output.toString(StandardCharsets.UTF_8)).contains("--skip-ready-check");
+        assertThat(endOffset(topic)).as("nothing republished").isEqualTo(before);
     }
 
-    // ---- helpers --------------------------------------------------------------------------------------------
-
-    /** A fresh original topic and its dead-letter topic, as the services provision them. */
     @Test
     void aReplayLeftInDoubtIsNeverRepublishedBlindlyAndIsSettledFromTheOriginalTopic() {
         // not published: the run died between STARTED and the send
@@ -244,6 +256,9 @@ class DltReplayerIT {
         }
     }
 
+    // ---- helpers --------------------------------------------------------------------------------------------
+
+    /** A fresh original topic and its dead-letter topic, as the services provision them. */
     private static String topics() {
         String topic = "it-" + UUID.randomUUID().toString().substring(0, 8);
         try (Admin admin =
