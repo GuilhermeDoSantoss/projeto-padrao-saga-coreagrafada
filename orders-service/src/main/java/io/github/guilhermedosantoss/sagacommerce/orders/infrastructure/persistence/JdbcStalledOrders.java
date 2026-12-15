@@ -9,18 +9,26 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@link StalledOrders} with plain JDBC: {@code stalled_since} is not written by the order aggregate (the JPA column
- * is not updatable), only by this reconciliation. The candidate rows are locked with {@code SKIP LOCKED}, so a
- * consumer applying an event to the same order is never blocked and the mark is decided on committed state.
+ * is not updatable), only by this reconciliation.
+ *
+ * <p>Locking (review finding M2). The candidates are read <em>without</em> locks, one index-ordered query per status
+ * ({@code ix_orders_status_updated}). Each one is then locked by id with {@code SKIP LOCKED}, re-checked and marked in
+ * its own short transaction. A single {@code status IN (...) ORDER BY updated_at ... FOR UPDATE} could not use the
+ * index for the order: MySQL 8.4 sorted, and locked every qualifying row, not just the batch, for the whole run
+ * (measured: 100 rows returned, 2,881 locked), so consumers applying events to those orders waited on it. Now a
+ * consumer never waits for more than one single-row update, and a row a consumer holds is simply skipped.
  *
  * <p>An order is stalled while {@code stalled_since >= updated_at}: once it moves on (a transition writes a newer
  * {@code updated_at}) the old mark stops counting, and if it stalls again it is marked and reported again.
@@ -28,44 +36,62 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 class JdbcStalledOrders implements StalledOrders {
 
-    private final JdbcTemplate jdbc;
+    private static final String STILL_STALLED =
+            " AND updated_at < ? AND (stalled_since IS NULL OR stalled_since < updated_at)";
 
-    JdbcStalledOrders(JdbcTemplate jdbc) {
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate oneRow;
+
+    JdbcStalledOrders(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
+        this.oneRow = new TransactionTemplate(transactionManager);
     }
 
     @Override
-    @Transactional
     public List<StalledOrder> markStalled(Instant updatedBefore, Instant now, int limit) {
-        List<StalledOrder> candidates = jdbc.query(
-                """
-                SELECT id, status, payment_id, updated_at FROM orders
-                 WHERE status IN ('PENDING', 'CANCELLATION_PENDING') AND updated_at < ?
-                   AND (stalled_since IS NULL OR stalled_since < updated_at)
-                 ORDER BY updated_at
-                 LIMIT ?
-                 FOR UPDATE SKIP LOCKED
-                """,
-                (rs, row) -> new StalledOrder(
-                        new OrderId(uuid(rs.getBytes("id"))),
-                        OrderStatus.valueOf(rs.getString("status")),
-                        rs.getBytes("payment_id") != null,
-                        rs.getObject("updated_at", LocalDateTime.class).toInstant(ZoneOffset.UTC)),
-                utc(updatedBefore),
-                limit);
-        List<StalledOrder> marked = new ArrayList<>(candidates.size());
-        for (StalledOrder order : candidates) {
-            int updated = jdbc.update(
-                    "UPDATE orders SET stalled_since = ? WHERE id = ?"
-                            + " AND (stalled_since IS NULL OR stalled_since < updated_at)"
-                            + " AND status IN ('PENDING', 'CANCELLATION_PENDING')",
-                    utc(now),
-                    bytes(order.orderId().value()));
-            if (updated == 1) {
+        List<StalledOrder> candidates = new ArrayList<>();
+        for (OrderStatus status : List.of(OrderStatus.PENDING, OrderStatus.CANCELLATION_PENDING)) {
+            candidates.addAll(jdbc.query(
+                    "SELECT id, status, payment_id, updated_at FROM orders WHERE status = ?" + STILL_STALLED
+                            + " ORDER BY updated_at LIMIT ?",
+                    JdbcStalledOrders::map,
+                    status.name(),
+                    utc(updatedBefore),
+                    limit));
+        }
+        candidates.sort(Comparator.comparing(StalledOrder::updatedAt));
+        List<StalledOrder> marked = new ArrayList<>(Math.min(limit, candidates.size()));
+        for (StalledOrder candidate : candidates.subList(0, Math.min(limit, candidates.size()))) {
+            StalledOrder order = oneRow.execute(tx -> mark(candidate.orderId(), updatedBefore, now));
+            if (order != null) {
                 marked.add(order);
             }
         }
         return marked;
+    }
+
+    /** Locks one order (skipped if a consumer holds it), re-checks it on committed state and marks it; or null. */
+    private StalledOrder mark(OrderId orderId, Instant updatedBefore, Instant now) {
+        List<StalledOrder> locked = jdbc.query(
+                "SELECT id, status, payment_id, updated_at FROM orders WHERE id = ?"
+                        + " AND status IN ('PENDING', 'CANCELLATION_PENDING')" + STILL_STALLED
+                        + " FOR UPDATE SKIP LOCKED",
+                JdbcStalledOrders::map,
+                bytes(orderId.value()),
+                utc(updatedBefore));
+        if (locked.isEmpty()) {
+            return null; // moved on, already marked, or a consumer is applying an event to it right now
+        }
+        jdbc.update("UPDATE orders SET stalled_since = ? WHERE id = ?", utc(now), bytes(orderId.value()));
+        return locked.getFirst();
+    }
+
+    private static StalledOrder map(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        return new StalledOrder(
+                new OrderId(uuid(rs.getBytes("id"))),
+                OrderStatus.valueOf(rs.getString("status")),
+                rs.getBytes("payment_id") != null,
+                rs.getObject("updated_at", LocalDateTime.class).toInstant(ZoneOffset.UTC));
     }
 
     @Override

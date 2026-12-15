@@ -279,6 +279,57 @@ class OrderSagaEventsIT {
                 .isEqualTo(marked);
     }
 
+    /**
+     * Review finding M2: the reconciliation used to lock every stalled candidate for the whole run (one sorted
+     * {@code FOR UPDATE} over all of them), so a consumer applying an event to one of them waited. It now locks one
+     * order at a time, by id, with {@code SKIP LOCKED}: an order a consumer holds is skipped, not waited on, and is
+     * marked on the next run.
+     */
+    @Test
+    void reconciliationSkipsAnOrderAConsumerHoldsAndLocksNothingBetweenRows() throws Exception {
+        UUID held = placeOrder();
+        UUID other = placeOrder();
+        java.time.LocalDateTime longAgo =
+                java.time.LocalDateTime.ofInstant(Instant.now().minus(Duration.ofHours(2)), java.time.ZoneOffset.UTC);
+        for (UUID order : List.of(held, other)) {
+            jdbc.update("UPDATE orders SET updated_at = ? WHERE id = ?", longAgo, bytes(order));
+        }
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread consumer = Thread.ofVirtual()
+                .start(() -> new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                        .executeWithoutResult(tx -> {
+                            jdbc.queryForList("SELECT id FROM orders WHERE id = ? FOR UPDATE", bytes(held));
+                            locked.countDown();
+                            try {
+                                release.await();
+                            } catch (InterruptedException ex) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }));
+        try {
+            assertThat(locked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            long start = System.nanoTime();
+
+            List<StalledOrder> marked = stalledOrders.markStalled(Instant.now().minusSeconds(60), Instant.now(), 100);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - start))
+                    .as("the run never waits for the order a consumer holds")
+                    .isLessThan(Duration.ofSeconds(2));
+            assertThat(marked)
+                    .extracting(o -> o.orderId().value())
+                    .contains(other)
+                    .doesNotContain(held);
+        } finally {
+            release.countDown();
+            consumer.join(10_000);
+        }
+        assertThat(stalledOrders.markStalled(Instant.now().minusSeconds(60), Instant.now(), 100))
+                .as("marked on the next run, once the consumer committed")
+                .extracting(o -> o.orderId().value())
+                .contains(held);
+    }
+
     @Test
     void reconciliationMarksStalledOrdersWithoutEverChangingTheirStatus() {
         UUID stalledPending = placeOrder();
