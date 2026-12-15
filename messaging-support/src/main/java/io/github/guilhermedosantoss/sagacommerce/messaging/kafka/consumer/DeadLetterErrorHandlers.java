@@ -16,6 +16,8 @@ import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
@@ -107,6 +109,8 @@ public final class DeadLetterErrorHandlers {
         @SuppressWarnings("unchecked")
         Class<? extends Exception>[] notRetryable = categories.keySet().toArray(new Class[0]);
         handler.addNotRetryableExceptions(notRetryable);
+        // the loser of a concurrent insert: the retry finds the winner's row (more specific than the integrity rule)
+        handler.addRetryableExceptions(DuplicateKeyException.class);
         return handler;
     }
 
@@ -170,9 +174,16 @@ public final class DeadLetterErrorHandlers {
         return backOff;
     }
 
-    /** First classified type found in the cause chain; anything else is technical. */
+    /**
+     * First classified type found in the cause chain; anything else is technical. A {@link DuplicateKeyException}
+     * stays technical even though it is a {@link DataIntegrityViolationException}: it is a concurrent insert that
+     * the retry resolves, not a deterministic violation.
+     */
     static ErrorCategory categorize(Throwable failure, Map<Class<? extends Exception>, ErrorCategory> categories) {
         for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof DuplicateKeyException) {
+                return ErrorCategory.TECHNICAL;
+            }
             for (Map.Entry<Class<? extends Exception>, ErrorCategory> entry : categories.entrySet()) {
                 if (entry.getKey().isInstance(current)) {
                     return entry.getValue();
@@ -196,6 +207,9 @@ public final class DeadLetterErrorHandlers {
                 categories.putIfAbsent(type.asSubclass(Exception.class), ErrorCategory.CONTRACT);
             }
         }
+        // a CHECK, NOT NULL or foreign key violation is deterministic: retrying only blocks the partition, and the
+        // record must not be offered for replay as TECHNICAL (review finding L3; sql-error-codes.xml maps MySQL 3819)
+        categories.putIfAbsent(DataIntegrityViolationException.class, ErrorCategory.SEMANTIC);
         return Collections.unmodifiableMap(categories); // iteration order = classification precedence
     }
 
