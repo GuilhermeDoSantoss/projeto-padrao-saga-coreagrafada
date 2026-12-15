@@ -1,0 +1,321 @@
+1
+00:00:00,400 --> 00:00:05,924
+Esse é um projeto que desenvolvi para
+rodar localmente, com Docker Compose.
+
+2
+00:00:06,474 --> 00:00:11,180
+Estou aprofundando meus conhecimentos
+em System Design e resolvi
+
+3
+00:00:11,230 --> 00:00:16,085
+construir o Saga Commerce para
+colocar esses conceitos em prática.
+
+4
+00:00:16,635 --> 00:00:20,301
+É uma simulação de e-commerce
+em que três serviços
+
+5
+00:00:20,351 --> 00:00:24,091
+precisam trabalhar juntos
+para processar um pedido:
+
+6
+00:00:24,141 --> 00:00:28,550
+registrar a compra, reservar o
+estoque e cobrar o pagamento.
+
+7
+00:00:29,100 --> 00:00:34,550
+O desafio é manter tudo consistente,
+mesmo quando uma dessas etapas falha.
+
+8
+00:00:35,400 --> 00:00:38,168
+Usei Java 21, Spring Boot e Apache Kafka.
+
+9
+00:00:38,718 --> 00:00:41,761
+São três microsserviços:
+Orders para pedidos,
+
+10
+00:00:41,811 --> 00:00:46,985
+Inventory para estoque e Payments para
+pagamentos, com um provedor simulado.
+
+11
+00:00:47,535 --> 00:00:49,410
+Cada um tem o próprio banco:
+
+12
+00:00:49,460 --> 00:00:53,465
+MySQL para pedidos e pagamentos,
+PostgreSQL para o estoque.
+
+13
+00:00:54,015 --> 00:00:57,195
+Por dentro, seguem DDD
+e arquitetura hexagonal.
+
+14
+00:00:57,245 --> 00:01:01,182
+Um script sobe a infraestrutura,
+outro inicia os serviços,
+
+15
+00:01:01,232 --> 00:01:04,550
+e os health checks confirmam
+que está tudo no ar.
+
+16
+00:01:05,400 --> 00:01:08,167
+Agora vamos acompanhar uma compra.
+
+17
+00:01:08,717 --> 00:01:15,379
+Uma pessoa escolhe um teclado mecânico,
+adiciona ao carrinho e finaliza o pedido.
+
+18
+00:01:15,929 --> 00:01:21,181
+Essa tela é só uma simulação
+visual, porque o projeto é backend.
+
+19
+00:01:21,231 --> 00:01:26,484
+Mas o pedido que aparece aqui foi
+enviado de verdade para a API,
+
+20
+00:01:26,534 --> 00:01:29,550
+e é ele que vamos seguir até o final.
+
+21
+00:01:30,400 --> 00:01:35,331
+O Orders recebe a requisição,
+grava o pedido como PENDING e,
+
+22
+00:01:35,381 --> 00:01:39,316
+na mesma transação,
+registra o evento na Outbox.
+
+23
+00:01:39,366 --> 00:01:43,467
+Assim, o pedido nunca fica
+salvo sem o seu evento.
+
+24
+00:01:44,017 --> 00:01:49,280
+Um relay publica esse evento no
+Kafka, no tópico orders.created.
+
+25
+00:01:49,830 --> 00:01:53,930
+O Inventory consome a
+mensagem, confere o estoque,
+
+26
+00:01:53,980 --> 00:01:59,160
+reserva uma unidade no PostgreSQL
+e publica inventory.reserved.
+
+27
+00:01:59,710 --> 00:02:06,136
+O Payments recebe a reserva, registra o
+pagamento e chama o provedor simulado.
+
+28
+00:02:06,186 --> 00:02:10,037
+Com a autorização, publica
+payments.authorized.
+
+29
+00:02:10,587 --> 00:02:15,020
+O Orders confirma o pedido
+e publica orders.confirmed,
+
+30
+00:02:15,070 --> 00:02:18,673
+e o Inventory transforma
+a reserva em venda.
+
+31
+00:02:19,223 --> 00:02:25,316
+Em nenhum momento um serviço chama a
+API de outro para coordenar a compra.
+
+32
+00:02:25,366 --> 00:02:27,309
+Cada um reage a eventos.
+
+33
+00:02:27,359 --> 00:02:29,550
+Essa é a Saga Coreografada.
+
+34
+00:02:30,400 --> 00:02:32,251
+E quando algo dá errado?
+
+35
+00:02:32,801 --> 00:02:36,553
+Se alguém pede cinco
+unidades e só existem duas,
+
+36
+00:02:36,603 --> 00:02:42,019
+o Inventory rejeita a reserva e
+publica inventory.insufficient-stock.
+
+37
+00:02:42,069 --> 00:02:46,296
+O Orders cancela o pedido,
+e nenhum pagamento é feito.
+
+38
+00:02:46,846 --> 00:02:52,658
+No segundo cenário, o estoque foi
+reservado, mas o pagamento foi recusado.
+
+39
+00:02:52,708 --> 00:02:56,301
+Aí a saga precisa desfazer
+o que já aconteceu.
+
+40
+00:02:56,851 --> 00:03:02,505
+O Inventory libera a reserva, e a
+unidade volta para o saldo disponível.
+
+41
+00:03:02,555 --> 00:03:06,703
+O Orders deixa o pedido em
+cancelamento pendente e só
+
+42
+00:03:06,753 --> 00:03:11,376
+confirma o cancelamento quando
+recebe a prova da devolução.
+
+43
+00:03:11,426 --> 00:03:13,040
+Isso é a compensação.
+
+44
+00:03:13,590 --> 00:03:19,164
+E se o provedor não responder, o
+pagamento não é tratado como recusado:
+
+45
+00:03:19,214 --> 00:03:24,550
+fica como desconhecido até a
+reconciliação confirmar a decisão real.
+
+46
+00:03:25,400 --> 00:03:29,665
+Em sistemas distribuídos, uma
+mensagem pode chegar duas vezes.
+
+47
+00:03:29,715 --> 00:03:32,449
+A Inbox registra cada evento processado,
+
+48
+00:03:32,499 --> 00:03:37,461
+então uma repetição não reserva estoque
+de novo nem gera outra cobrança.
+
+49
+00:03:38,011 --> 00:03:41,719
+Falhas temporárias têm retry
+automático, mas limitado.
+
+50
+00:03:41,769 --> 00:03:47,009
+Neste teste, o banco do estoque ficou
+fora por mais tempo que as tentativas,
+
+51
+00:03:47,059 --> 00:03:50,071
+e a mensagem foi para
+uma Dead Letter Topic.
+
+52
+00:03:50,621 --> 00:03:54,260
+Quando o banco voltou, nada
+foi reprocessado sozinho.
+
+53
+00:03:54,310 --> 00:03:59,550
+Um replay manual e auditado recuperou
+a mensagem, e o pedido foi confirmado.
+
+54
+00:04:00,400 --> 00:04:04,604
+Para enxergar tudo isso,
+integrei OpenTelemetry,
+
+55
+00:04:04,654 --> 00:04:07,705
+Jaeger, Loki, Prometheus e Grafana.
+
+56
+00:04:08,255 --> 00:04:13,965
+No Jaeger, o pedido que acompanhamos
+aparece como um único trace,
+
+57
+00:04:14,015 --> 00:04:17,687
+passando pelos três serviços e pelo Kafka.
+
+58
+00:04:18,237 --> 00:04:24,302
+No Loki, os logs dos três serviços
+são filtrados pelo mesmo trace ID.
+
+59
+00:04:24,852 --> 00:04:30,474
+E no Grafana, com as métricas do
+Prometheus, acompanho as sagas,
+
+60
+00:04:30,524 --> 00:04:34,550
+a latência, a Outbox, o
+Kafka e os pagamentos.
+
+61
+00:04:35,400 --> 00:04:38,099
+Para validar, usei JUnit, Mockito,
+
+62
+00:04:38,149 --> 00:04:42,303
+Testcontainers e ArchUnit,
+também no GitHub Actions.
+
+63
+00:04:42,353 --> 00:04:46,992
+A última execução completa
+registrou 550 testes aprovados,
+
+64
+00:04:47,042 --> 00:04:51,276
+com bancos e Kafka reais e
+cenários de ponta a ponta.
+
+65
+00:04:51,826 --> 00:04:58,406
+Esse projeto me ajudou a conectar System
+Design com problemas reais de engenharia:
+
+66
+00:04:58,456 --> 00:05:02,610
+comunicação, consistência,
+falhas e observabilidade.
+
+67
+00:05:02,660 --> 00:05:04,550
+O código está no GitHub.
