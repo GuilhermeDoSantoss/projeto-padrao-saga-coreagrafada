@@ -359,13 +359,13 @@ Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos u
 
 | Nível | Ferramentas | Estado atual |
 |---|---|---|
-| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 224 testes |
-| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 160 testes, incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes e broker pausado |
-| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL e Kafka | 9 testes: E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível |
+| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 230 testes |
+| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 173 testes, incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes, broker pausado, purga do outbox e o replay de DLT contra Kafka real |
+| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL e Kafka | 15 testes: E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível; e os 6 de confiabilidade da Fase 5 (`ReliabilityIT`: banco além do retry com replay, evento inválido, Kafka fora, MySQL fora, `kill -9` e compensação com o Inventory fora) |
 | Contrato de eventos | JSON Schema 2020-12 | **Os 7 eventos** validados contra a mensagem real produzida e na cadeia de causalidade de ponta a ponta |
-| Cenários E2E (20) | Registro | 11 validados (E2E-01 a 04, 08, 09, 10, 13, 14, 16, 17); 5 em andamento; 3 da Fase 5; 1 não aplicável. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 89,4% de linhas no `messaging-support`, 93,9% no Orders, 95,0% no Inventory, 87,8% no Payments) | No `verify` |
-| Smoke test | `scripts/smoke-test.sh` | 68 verificações (27 da Fase 1 + 7 do Orders + 13 do Inventory + 21 da saga completa) |
+| Cenários E2E (20) | Registro | 15 validados (E2E-01 a 05, 07 a 14, 16, 17); 4 em andamento (06, 15, 18, 19); 1 não aplicável. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
+| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 82,1% de linhas no `messaging-support`, 92,4% no Orders, 94,0% no Inventory, 85,7% no Payments, 75,9% no `ops-cli`) | No `verify` |
+| Smoke test | `scripts/smoke-test.sh` | 70 verificações (27 da Fase 1 + 7 do Orders + 13 do Inventory + 21 da saga completa + 2 da Fase 5) |
 
 Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
 
@@ -373,6 +373,9 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
+| Nuvem do Claude Code (branch da Fase 5, commit `8af2ab3`, 2026-12-15T02:20Z) | `./mvnw clean verify` (com Spotless, SpotBugs, JaCoCo e o E2E) | **418 testes, 0 falhas** (230 + 173 + 15 E2E); SpotBugs 0 achados (BUILD SUCCESS) |
+| Nuvem do Claude Code (mesmo branch, volumes novos) | `scripts/smoke-test.sh --with-services` | **70/70** (repetido depois da demonstração: 70/70) |
+| Nuvem do Claude Code (stack Compose, política de retry de produção) | `scripts/demo-long-outage.sh` | Evento na DLT em 171 s; nada reprocessado sozinho; replay auditado → `CONFIRMED`; segundo replay sem efeito ([phase-5.md §1.1](docs/testing/evidence/phase-5.md#11-a-mesma-falha-com-a-política-de-produção-stack-compose)) |
 | Nuvem do Claude Code (branch da Fase 4, commit `f2e94c8`, 2026-12-15T00:11Z) | `./mvnw clean verify` (com Spotless, SpotBugs, JaCoCo e o E2E) | **393 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
 | GitHub Actions (push de `f2e94c8`, attempt 2) | Build, integração com o E2E (os mesmos 393 testes) e gitleaks | **Sucesso** ([run 49425382626](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49425382626)); a attempt 1 falhou ao baixar o POM pai do Maven Central (transitório) |
 | Nuvem do Claude Code (mesmo commit, volumes novos) | `scripts/smoke-test.sh --with-services` | **68/68** |
@@ -386,7 +389,7 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 | GitHub Actions (`main`, push `401aed1`) | Build, integração e gitleaks | **Sucesso** ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); o Dependency review só roda em PRs |
 | Notebook pessoal | — | Não executado (não é requisito) |
 
-Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui memória medida), [da Fase 2](docs/testing/evidence/phase-2.md) (Orders: testes, smoke, exemplos HTTP, MySQL e Kafka reais, defeitos corrigidos) [da Fase 3](docs/testing/evidence/phase-3.md) (Inventory: concorrência, Inbox, Outbox, DLT, exemplos reais, revisão independente) e [da Fase 4](docs/testing/evidence/phase-4.md) (saga completa: os três fluxos, cadeia de eventos, resposta perdida do provedor, revisão independente).
+Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui memória medida), [da Fase 2](docs/testing/evidence/phase-2.md) (Orders: testes, smoke, exemplos HTTP, MySQL e Kafka reais, defeitos corrigidos) [da Fase 3](docs/testing/evidence/phase-3.md) (Inventory: concorrência, Inbox, Outbox, DLT, exemplos reais, revisão independente) [da Fase 4](docs/testing/evidence/phase-4.md) (saga completa: os três fluxos, cadeia de eventos, resposta perdida do provedor, revisão independente) e [da Fase 5](docs/testing/evidence/phase-5.md) (falha prolongada → DLT → replay auditado, injeção de falhas, reconciliação, revisão independente).
 
 ## 25. CI/CD
 
@@ -414,7 +417,7 @@ scripts/infra-up.sh core && ./mvnw -DskipTests package && scripts/start-services
 
 O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar defeitos (exclusões justificadas em [`config/spotbugs/exclude.xml`](config/spotbugs/exclude.xml)) ou se qualquer teste falhar. A cobertura do JaCoCo é informativa, sem meta artificial: o critério são testes que exercitam regras de negócio e falhas distribuídas.
 
-> **Estado do CI:** o PR da Fase 4 ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35)) passou com os 4 jobs verdes ([run 49426917991](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49426917991)), mas o **push de `main` em `cf248f0` está vermelho**: o Maven Central respondeu HTTP 429 a todas as tentativas de baixar o POM pai, porque o cache do repositório Maven do CI estava frio depois da mudança dos POMs. Não há defeito de código (o mesmo commit passou no PR). A correção (cache com *fallback*) está no PR de registro da Fase 4; nenhuma verificação foi desligada. **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico. Detalhes no [checklist](docs/PROJECT_CHECKLIST.md) (PEND-CI-06).
+> **Estado do CI:** `main` está **verde** em `4c6d6d6` ([run 49431538230](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49431538230)), depois do registro da Fase 4 ([#36](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/36)), que trouxe o cache do Maven com *fallback* para o limite de taxa (HTTP 429) do Maven Central. Nenhuma verificação foi desligada. O CI do PR da Fase 5 fica registrado no [checklist](docs/PROJECT_CHECKLIST.md) (PEND-F5-02). **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico.
 
 ## 26. Segurança e limitações
 
