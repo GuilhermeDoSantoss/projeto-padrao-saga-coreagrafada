@@ -334,7 +334,67 @@ abstract class AbstractOutboxRelayIT {
                 .isZero();
     }
 
+    @Test
+    void thePurgeDeletesOnlyOldSentRowsAndNeverAnUnpublishedOrParkedEvent() {
+        Instant old = Instant.now().minus(Duration.ofDays(10));
+        UUID oldSent = append(UUID.randomUUID(), "{\"n\":1}");
+        UUID recentSent = append(UUID.randomUUID(), "{\"n\":2}");
+        UUID oldPending = append(UUID.randomUUID(), "{\"n\":3}");
+        UUID oldParked = append(UUID.randomUUID(), "{\"n\":4}");
+        UUID oldInFlight = append(UUID.randomUUID(), "{\"n\":5}");
+        setStatus(oldSent, "SENT", old);
+        setStatus(recentSent, "SENT", Instant.now());
+        backdate(oldPending, old);
+        setStatus(oldParked, "PARKED", old);
+        jdbc.update(
+                "UPDATE outbox_events SET status = 'IN_FLIGHT', lease_owner = 'x', lease_until = ?, created_at = ? WHERE id = ?",
+                dialect().bindInstant(Instant.now().plusSeconds(60)),
+                dialect().bindInstant(old),
+                dialect().bindUuid(oldInFlight));
+        OutboxMaintenance maintenance = new OutboxMaintenance(jdbc, dialect());
+
+        OutboxBacklog backlog = maintenance.backlog();
+        int purged = new OutboxMaintenanceJob(
+                        maintenance,
+                        new OutboxMaintenanceProperties(
+                                true, Duration.ofDays(7), Duration.ofHours(1), 1, Duration.ofSeconds(30)),
+                        Clock.systemUTC(),
+                        null)
+                .purgeNow();
+
+        assertThat(purged).as("batch size 1, looped until no batch is full").isEqualTo(1);
+        assertThat(ids()).containsExactlyInAnyOrder(recentSent, oldPending, oldParked, oldInFlight);
+        assertThat(backlog.pending()).isEqualTo(1);
+        assertThat(backlog.inFlight()).isEqualTo(1);
+        assertThat(backlog.parked()).isEqualTo(1);
+        assertThat(backlog.oldestPendingAge(Instant.now())).isGreaterThan(Duration.ofDays(9));
+        assertThat(new OutboxMaintenance(jdbc, dialect())
+                        .purgeSentBefore(Instant.now().plusSeconds(1), 10))
+                .as("only the recent SENT row is left to purge")
+                .isEqualTo(1);
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private void setStatus(UUID id, String status, Instant at) {
+        jdbc.update(
+                "UPDATE outbox_events SET status = ?, published_at = ?, created_at = ? WHERE id = ?",
+                status,
+                "SENT".equals(status) ? dialect().bindInstant(at) : null,
+                dialect().bindInstant(at),
+                dialect().bindUuid(id));
+    }
+
+    private void backdate(UUID id, Instant at) {
+        jdbc.update(
+                "UPDATE outbox_events SET created_at = ? WHERE id = ?",
+                dialect().bindInstant(at),
+                dialect().bindUuid(id));
+    }
+
+    private List<UUID> ids() {
+        return jdbc.query("SELECT id FROM outbox_events", (rs, row) -> dialect().readUuid(rs, "id"));
+    }
 
     private UUID append(UUID aggregateId, String payload) {
         OutboxMessage message = message(aggregateId, payload);

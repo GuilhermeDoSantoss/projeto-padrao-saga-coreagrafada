@@ -3,15 +3,18 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ConsumerRetryProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.DeadLetterTopicMetrics;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioner;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioningScheduler;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicsProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.support.ExponentialBackoff;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -72,5 +75,12 @@ public class MessagingSupportAutoConfiguration {
     @Bean
     KafkaTopicsHealthIndicator kafkaTopicsHealthIndicator(TopicProvisioningScheduler sagaTopicProvisioningScheduler) {
         return new KafkaTopicsHealthIndicator(sagaTopicProvisioningScheduler);
+    }
+
+    /** Gauges per owned dead-letter topic; refreshed only when the service enables scheduling. */
+    @Bean
+    DeadLetterTopicMetrics deadLetterTopicMetrics(
+            Admin sagaKafkaAdminClient, TopicsProperties topics, ObjectProvider<MeterRegistry> meters) {
+        return new DeadLetterTopicMetrics(sagaKafkaAdminClient, topics, meters.getIfAvailable());
     }
 }

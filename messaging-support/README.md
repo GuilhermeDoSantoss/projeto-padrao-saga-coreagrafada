@@ -29,7 +29,7 @@ O relay só é criado com `saga.messaging.outbox.relay.enabled=true`; hoje, Orde
 
 ## Planejado
 
-- **Fase 5:** replay de DLT, reprocessamento de `PARKED` e reconciliações ([ADR-014](../docs/adr/ADR-014-timeouts-retries-reconciliation.md)). O retry bloqueante e a DLT já existem desde a Fase 3.
+- **Fase 5 (entregue neste módulo):** `OutboxMaintenance` e `OutboxMaintenanceJob` (purga só de `SENT` antigos, em lotes, ciente do dialeto; *gauges* `saga.outbox.events{status}` e `saga.outbox.oldest.pending.age`; WARN com `PARKED`) e `DeadLetterTopicMetrics` (*gauge* `saga.dlt.records{topic}`, WARN quando cresce). O replay de DLT fica fora deste módulo, no [`ops-cli`](../ops-cli/README.md) (ADR-017).
 - **Fase 6:** `traceparent` gravado no outbox e propagado nos headers; métricas de DLT e da Inbox expostas.
 
 ## Testes
