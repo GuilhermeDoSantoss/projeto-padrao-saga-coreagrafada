@@ -374,6 +374,12 @@ class ReliabilityIT extends SagaEndToEndTest {
         assertThat(effects(product, orders, false))
                 .as("without the inbox, the business guards alone prevent any second effect or event")
                 .isEqualTo(before);
+        for (UUID order : orders) {
+            assertThat(inboxRows(order))
+                    .as("every consumer received the old event again and recognised it as already applied")
+                    .isNotEmpty()
+                    .allMatch(row -> row.endsWith(":NO_OP"));
+        }
     }
 
     /** Places a confirmed, a payment-denied and an insufficient-stock order (5 units are left afterwards). */
@@ -500,12 +506,9 @@ class ReliabilityIT extends SagaEndToEndTest {
             effects.put(
                     order + " outbox",
                     List.of(outbox(ordersDb(), order), outbox(inventoryDb(), order), outbox(paymentsDb(), order)));
-            effects.put(
-                    order + " inbox",
-                    List.of(
-                            inbox(ordersDb(), order, true),
-                            inbox(inventoryDb(), order, false),
-                            inbox(paymentsDb(), order, true)));
+            if (withInbox) {
+                effects.put(order + " inbox", inboxRows(order));
+            }
         }
         return effects;
     }
@@ -529,6 +532,15 @@ class ReliabilityIT extends SagaEndToEndTest {
                     .members()
                     .size();
         }
+    }
+
+    /** The inbox rows of this order in the three services, as {@code consumer:outcome}. */
+    private static List<String> inboxRows(UUID order) {
+        List<String> rows = new java.util.ArrayList<>();
+        rows.addAll(inbox(ordersDb(), order, true));
+        rows.addAll(inbox(inventoryDb(), order, false));
+        rows.addAll(inbox(paymentsDb(), order, true));
+        return rows;
     }
 
     private static boolean outboxSettled(Set<UUID> orders) {
