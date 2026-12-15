@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:saga-commerce:events:orders.confirmed:v1",
   "title": "orders.confirmed v1",
-  "description": "Envelope and payload of orders.confirmed, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.7). Consumer contract fixed in Phase 3; the producer (Orders) implements it in Phase 4. Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
+  "description": "Envelope and payload of orders.confirmed, schemaVersion 1 (docs/events/event-catalog.md sections 2 and 4.7). Unknown fields are allowed for forward compatibility (ADR-013); consumers must ignore them.",
   "type": "object",
   "required": [
     "eventId",
