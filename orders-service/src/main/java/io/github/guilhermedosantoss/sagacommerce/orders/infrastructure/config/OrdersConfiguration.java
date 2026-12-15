@@ -7,6 +7,11 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.Ide
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderEventOutbox;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderIdGenerator;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderRepository;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.ProcessedEvents;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.BeginOrderCancellationUseCase;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.CancelOrderOnRejectedReservationUseCase;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.CompleteOrderCancellationUseCase;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.ConfirmOrderUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.GetOrderUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.OrderPlacementTransactions;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.PlaceOrderUseCase;
@@ -71,5 +76,29 @@ class OrdersConfiguration {
     @Bean
     GetOrderUseCase getOrderUseCase(OrderRepository orders) {
         return new GetOrderUseCase(orders);
+    }
+
+    @Bean
+    ConfirmOrderUseCase confirmOrderUseCase(
+            ProcessedEvents inbox, OrderRepository orders, OrderEventOutbox outbox, Clock clock) {
+        return new ConfirmOrderUseCase(inbox, orders, outbox, clock);
+    }
+
+    @Bean
+    BeginOrderCancellationUseCase beginOrderCancellationUseCase(
+            ProcessedEvents inbox, OrderRepository orders, OrderEventOutbox outbox, Clock clock) {
+        return new BeginOrderCancellationUseCase(inbox, orders, outbox, clock);
+    }
+
+    @Bean
+    CompleteOrderCancellationUseCase completeOrderCancellationUseCase(
+            ProcessedEvents inbox, OrderRepository orders, OrderEventOutbox outbox, Clock clock) {
+        return new CompleteOrderCancellationUseCase(inbox, orders, outbox, clock);
+    }
+
+    @Bean
+    CancelOrderOnRejectedReservationUseCase cancelOrderOnRejectedReservationUseCase(
+            ProcessedEvents inbox, OrderRepository orders, OrderEventOutbox outbox, Clock clock) {
+        return new CancelOrderOnRejectedReservationUseCase(inbox, orders, outbox, clock);
     }
 }

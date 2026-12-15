@@ -36,6 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "saga.orders.scheduling.enabled=false")
+@ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)
 class OrderApiIT {
 
@@ -278,6 +280,17 @@ class OrderApiIT {
                 .as("INV-07")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_denied_released");
+        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLATION_PENDING", null, "DENIED", null, null))
+                .as("a denial always names its payment")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_denied_has_payment");
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO orders (id, customer_id, product_id, quantity, payment_type, status, payment_outcome,
+                                    payment_id, total_amount_cents, currency, created_at, updated_at, confirmed_at)
+                VALUES (?, 'check-customer', ?, 1, 'PIX', 'CONFIRMED', 'AUTHORIZED', ?, 1000, 'BRL', NOW(6), NOW(6), NOW(6))""", bytes(id), bytes(UUID.randomUUID()), bytes(UUID.randomUUID())))
+                .as("INV-06: orders.confirmed needs the reservation")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_confirmed_reservation");
         assertThatThrownBy(() -> insertOrder(id, 1, "SHIPPED", null, null, null))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_status");
@@ -363,12 +376,29 @@ class OrderApiIT {
                  WHERE idempotency_key = ?""", key);
     }
 
+    /** A payment outcome is always recorded with its payment, as the domain does. */
     private void insertOrder(UUID id, int quantity, String status, String reason, String outcome, Timestamp released) {
+        insertOrder(id, quantity, status, reason, outcome, outcome == null ? null : UUID.randomUUID(), released);
+    }
+
+    private void insertOrder(
+            UUID id, int quantity, String status, String reason, String outcome, UUID payment, Timestamp released) {
         Timestamp now = Timestamp.from(Instant.now());
-        jdbc.update("""
+        jdbc.update(
+                """
                 INSERT INTO orders (id, customer_id, product_id, quantity, payment_type, status, cancellation_reason,
-                                    payment_outcome, stock_released_at, created_at, updated_at)
-                VALUES (?, 'check-customer', ?, ?, 'PIX', ?, ?, ?, ?, ?, ?)""", bytes(id), bytes(UUID.randomUUID()), quantity, status, reason, outcome, released, now, now);
+                                    payment_outcome, payment_id, stock_released_at, created_at, updated_at)
+                VALUES (?, 'check-customer', ?, ?, 'PIX', ?, ?, ?, ?, ?, ?, ?)""",
+                bytes(id),
+                bytes(UUID.randomUUID()),
+                quantity,
+                status,
+                reason,
+                outcome,
+                payment == null ? null : bytes(payment),
+                released,
+                now,
+                now);
     }
 
     private List<ConsumerRecord<String, String>> consumeOrdersCreated(String key, int expected) {

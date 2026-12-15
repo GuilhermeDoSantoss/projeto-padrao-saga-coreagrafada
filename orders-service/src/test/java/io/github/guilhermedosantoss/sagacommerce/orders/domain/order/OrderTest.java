@@ -18,6 +18,8 @@ class OrderTest {
     private static final Instant T0 = Instant.parse("2026-12-14T10:00:00Z");
     private static final Instant T1 = T0.plusSeconds(5);
     private static final PaymentId PAYMENT = new PaymentId(UUID.randomUUID());
+    private static final ReservationId RESERVATION = new ReservationId(UUID.randomUUID());
+    private static final PaymentId OTHER_PAYMENT = new PaymentId(UUID.randomUUID());
     private static final Money TOTAL = Money.of(5_980, "BRL");
 
     @Test
@@ -42,7 +44,7 @@ class OrderTest {
         Order order = pending();
         order.pullDomainEvents();
 
-        assertThat(order.onPaymentAuthorized(PAYMENT, TOTAL, T1)).isEqualTo(TransitionResult.APPLIED);
+        assertThat(order.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1)).isEqualTo(TransitionResult.APPLIED);
 
         OrderSnapshot s = order.snapshot();
         assertThat(s.status()).isEqualTo(OrderStatus.CONFIRMED);
@@ -56,7 +58,7 @@ class OrderTest {
     void deniedPaymentOnlyStartsTheCancellation() {
         Order order = pending();
 
-        assertThat(order.onPaymentDenied(PAYMENT, T1)).isEqualTo(TransitionResult.APPLIED);
+        assertThat(order.onPaymentDenied(PAYMENT, RESERVATION, T1)).isEqualTo(TransitionResult.APPLIED);
 
         assertThat(order.status())
                 .as("INV-07: not CANCELLED before the release")
@@ -68,12 +70,14 @@ class OrderTest {
     @Test
     void stockReleaseCompletesTheCancellationInBothArrivalOrders() {
         Order deniedFirst = pending();
-        deniedFirst.onPaymentDenied(PAYMENT, T1);
+        deniedFirst.onPaymentDenied(PAYMENT, RESERVATION, T1);
         Order releasedFirst = pending(); // inventory.released overtook payments.denied
 
-        assertThat(deniedFirst.onStockReleased(PAYMENT, T1, T1)).isEqualTo(TransitionResult.APPLIED);
-        assertThat(releasedFirst.onStockReleased(PAYMENT, T1, T1)).isEqualTo(TransitionResult.APPLIED);
-        assertThat(releasedFirst.onPaymentDenied(PAYMENT, T1)).as("late denial").isEqualTo(TransitionResult.NO_OP);
+        assertThat(deniedFirst.onStockReleased(PAYMENT, RESERVATION, T1, T1)).isEqualTo(TransitionResult.APPLIED);
+        assertThat(releasedFirst.onStockReleased(PAYMENT, RESERVATION, T1, T1)).isEqualTo(TransitionResult.APPLIED);
+        assertThat(releasedFirst.onPaymentDenied(PAYMENT, RESERVATION, T1))
+                .as("late denial")
+                .isEqualTo(TransitionResult.NO_OP);
 
         for (Order order : new Order[] {deniedFirst, releasedFirst}) {
             OrderSnapshot s = order.snapshot();
@@ -100,16 +104,16 @@ class OrderTest {
         Order order = pending();
 
         // the CHECK ck_orders_amount_positive would reject it at commit; the domain rejects it first
-        assertThatThrownBy(() -> order.onPaymentAuthorized(PAYMENT, Money.of(0, "BRL"), T1))
+        assertThatThrownBy(() -> order.onPaymentAuthorized(PAYMENT, RESERVATION, Money.of(0, "BRL"), T1))
                 .isInstanceOf(DomainValidationException.class);
         assertThat(order.status()).isEqualTo(OrderStatus.PENDING);
     }
 
     /** state-machines.md §1: every (state, event) pair outside the happy transitions. */
     static Stream<Arguments> guardedTransitions() {
-        Function<Order, TransitionResult> authorized = o -> o.onPaymentAuthorized(PAYMENT, TOTAL, T1);
-        Function<Order, TransitionResult> denied = o -> o.onPaymentDenied(PAYMENT, T1);
-        Function<Order, TransitionResult> released = o -> o.onStockReleased(PAYMENT, T1, T1);
+        Function<Order, TransitionResult> authorized = o -> o.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1);
+        Function<Order, TransitionResult> denied = o -> o.onPaymentDenied(PAYMENT, RESERVATION, T1);
+        Function<Order, TransitionResult> released = o -> o.onStockReleased(PAYMENT, RESERVATION, T1, T1);
         Function<Order, TransitionResult> rejected =
                 o -> o.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
         return Stream.of(
@@ -121,8 +125,9 @@ class OrderTest {
                 Arguments.of(OrderStatus.CANCELLATION_PENDING, "denied", denied, TransitionResult.NO_OP),
                 Arguments.of(OrderStatus.CANCELLATION_PENDING, "rejected", rejected, TransitionResult.ANOMALY),
                 Arguments.of(OrderStatus.CANCELLED, "authorized", authorized, TransitionResult.ANOMALY),
-                Arguments.of(OrderStatus.CANCELLED, "denied", denied, TransitionResult.NO_OP),
-                Arguments.of(OrderStatus.CANCELLED, "released", released, TransitionResult.NO_OP),
+                // the CANCELLED fixture is a rejected reservation: no payment could exist, so payment facts are anomalies
+                Arguments.of(OrderStatus.CANCELLED, "denied", denied, TransitionResult.ANOMALY),
+                Arguments.of(OrderStatus.CANCELLED, "released", released, TransitionResult.ANOMALY),
                 Arguments.of(OrderStatus.CANCELLED, "rejected", rejected, TransitionResult.NO_OP));
     }
 
@@ -138,6 +143,88 @@ class OrderTest {
 
         assertThat(order.snapshot()).isEqualTo(before);
         assertThat(order.pullDomainEvents()).isEmpty();
+    }
+
+    @Test
+    void factsAboutAnotherPaymentAreAnomaliesAndNeverCancel() {
+        Order cancelling = pending();
+        cancelling.onPaymentDenied(PAYMENT, RESERVATION, T1);
+        Order confirmed = pending();
+        confirmed.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1);
+
+        assertThat(cancelling.onStockReleased(OTHER_PAYMENT, RESERVATION, T1, T1))
+                .isEqualTo(TransitionResult.ANOMALY);
+        assertThat(cancelling.status()).isEqualTo(OrderStatus.CANCELLATION_PENDING);
+        assertThat(cancelling.onPaymentDenied(OTHER_PAYMENT, RESERVATION, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(confirmed.onPaymentAuthorized(OTHER_PAYMENT, RESERVATION, TOTAL, T1))
+                .isEqualTo(TransitionResult.ANOMALY);
+    }
+
+    @Test
+    void paymentFactsForAnOrderWhoseReservationWasRejectedAreAnomalies() {
+        Order rejected = pending();
+        rejected.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
+
+        assertThat(rejected.onPaymentDenied(PAYMENT, RESERVATION, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(rejected.onStockReleased(PAYMENT, RESERVATION, T1, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(rejected.snapshot().cancellationReason()).isEqualTo(CancellationReason.INSUFFICIENT_STOCK);
+    }
+
+    @Test
+    void repeatedFactsAboutACompensatedCancellationAreNoOps() {
+        Order cancelled = pending();
+        cancelled.onPaymentDenied(PAYMENT, RESERVATION, T1);
+        cancelled.onStockReleased(PAYMENT, RESERVATION, T1, T1);
+        OrderSnapshot before = cancelled.snapshot();
+
+        assertThat(cancelled.onPaymentDenied(PAYMENT, RESERVATION, T1)).isEqualTo(TransitionResult.NO_OP);
+        assertThat(cancelled.onStockReleased(PAYMENT, RESERVATION, T1, T1)).isEqualTo(TransitionResult.NO_OP);
+        assertThat(cancelled.snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void releaseOfAnotherReservationNeverCompletesTheCancellation() {
+        Order cancelling = pending();
+        cancelling.onPaymentDenied(PAYMENT, RESERVATION, T1);
+
+        assertThat(cancelling.onStockReleased(PAYMENT, new ReservationId(UUID.randomUUID()), T1, T1))
+                .isEqualTo(TransitionResult.ANOMALY);
+        assertThat(cancelling.status()).isEqualTo(OrderStatus.CANCELLATION_PENDING);
+    }
+
+    @Test
+    void confirmationRecordsTheReservationAndTransitionsKeepStalledSince() {
+        Instant stalled = T0.plusSeconds(120);
+        OrderSnapshot base = pending().snapshot();
+        Order order = Order.restore(new OrderSnapshot(
+                base.id(),
+                base.customerId(),
+                base.productId(),
+                base.quantity(),
+                base.paymentType(),
+                base.status(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                stalled,
+                base.createdAt(),
+                base.updatedAt(),
+                null,
+                null));
+
+        order.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1);
+
+        assertThat(order.snapshot().reservationId()).isEqualTo(RESERVATION);
+        assertThat(order.snapshot().stalledSince())
+                .as("owned by the reconciliation, never reset by a transition")
+                .isEqualTo(stalled);
+        assertThat(order.pullDomainEvents())
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        OrderConfirmed.class, e -> assertThat(e.reservationId()).isEqualTo(RESERVATION));
     }
 
     @Test
@@ -172,8 +259,8 @@ class OrderTest {
         Order order = pending();
         switch (state) {
             case PENDING -> {}
-            case CONFIRMED -> order.onPaymentAuthorized(PAYMENT, TOTAL, T1);
-            case CANCELLATION_PENDING -> order.onPaymentDenied(PAYMENT, T1);
+            case CONFIRMED -> order.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1);
+            case CANCELLATION_PENDING -> order.onPaymentDenied(PAYMENT, RESERVATION, T1);
             case CANCELLED -> order.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
         }
         return order;
@@ -191,8 +278,10 @@ class OrderTest {
                 reason,
                 s.paymentOutcome(),
                 s.paymentId(),
+                s.reservationId(),
                 s.totalAmount(),
                 released,
+                s.stalledSince(),
                 s.createdAt(),
                 s.updatedAt(),
                 s.confirmedAt(),

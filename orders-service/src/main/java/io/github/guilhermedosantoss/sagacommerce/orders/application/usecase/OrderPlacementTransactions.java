@@ -65,7 +65,7 @@ public class OrderPlacementTransactions {
         orders.add(order);
         idempotencyKeys.claim(new IdempotencyRecord(
                 command.idempotencyKey(), command.fingerprint(), order.id(), now, now.plus(keyRetention)));
-        order.pullDomainEvents().forEach(outbox::record);
+        order.pullDomainEvents().forEach(event -> outbox.record(event, null)); // caused by an HTTP request
         return new PlaceOrderResult(order.id(), order.status(), now, false);
     }
 }

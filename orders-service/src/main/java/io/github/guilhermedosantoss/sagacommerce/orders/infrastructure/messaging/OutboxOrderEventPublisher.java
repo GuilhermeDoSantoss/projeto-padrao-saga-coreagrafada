@@ -9,6 +9,7 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.Ord
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderConfirmed;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderDomainEvent;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderPlaced;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -21,7 +22,8 @@ public final class OutboxOrderEventPublisher implements OrderEventOutbox {
     static final String PRODUCER = "orders-service";
     static final String AGGREGATE_TYPE = "Order";
     static final String ORDERS_CREATED = "orders.created";
-    static final int ORDERS_CREATED_VERSION = 1;
+    static final String ORDERS_CONFIRMED = "orders.confirmed";
+    static final int SCHEMA_VERSION = 1;
 
     private final OutboxWriter writer;
     private final EnvelopeSerializer serializer;
@@ -34,46 +36,62 @@ public final class OutboxOrderEventPublisher implements OrderEventOutbox {
     }
 
     @Override
-    public void record(OrderDomainEvent event) {
+    public void record(OrderDomainEvent event, UUID causationId) {
         switch (event) {
-            case OrderPlaced placed -> recordOrderPlaced(placed);
-            case OrderConfirmed confirmed ->
-                throw new UnsupportedOperationException(
-                        "orders.confirmed is published from Phase 4; order " + confirmed.orderId());
+            case OrderPlaced placed ->
+                append(
+                        ORDERS_CREATED,
+                        placed.orderId().value(),
+                        causationId,
+                        placed.occurredAt(),
+                        new OrdersCreatedPayload(
+                                placed.orderId().value(),
+                                placed.customerId().value(),
+                                placed.productId().value(),
+                                placed.quantity().value(),
+                                placed.paymentType().name()));
+            case OrderConfirmed confirmed -> {
+                // the confirmation is always caused by payments.authorized (event-catalog §4.2)
+                Objects.requireNonNull(causationId, "orders.confirmed requires the causing payments.authorized");
+                append(
+                        ORDERS_CONFIRMED,
+                        confirmed.orderId().value(),
+                        causationId,
+                        confirmed.occurredAt(),
+                        new OrdersConfirmedPayload(
+                                confirmed.orderId().value(),
+                                confirmed.reservationId().value(),
+                                confirmed.paymentId().value()));
+            }
         }
     }
 
-    private void recordOrderPlaced(OrderPlaced placed) {
-        UUID orderId = placed.orderId().value();
+    /** One saga per order in v1: the aggregate, the correlation and the Kafka key are all the order id. */
+    private void append(String topic, UUID orderId, UUID causationId, Instant occurredAt, Object payload) {
         UUID eventId = eventIds.next();
         var envelope = new EventEnvelope<>(
                 eventId,
-                ORDERS_CREATED,
-                ORDERS_CREATED_VERSION,
+                topic,
+                SCHEMA_VERSION,
                 PRODUCER,
                 AGGREGATE_TYPE,
                 orderId,
                 orderId,
-                null,
-                placed.occurredAt(),
-                new OrdersCreatedPayload(
-                        orderId,
-                        placed.customerId().value(),
-                        placed.productId().value(),
-                        placed.quantity().value(),
-                        placed.paymentType().name()));
+                causationId,
+                occurredAt,
+                payload);
         // traceparent/tracestate stay null until OpenTelemetry is wired in Phase 6
         writer.append(new OutboxMessage(
                 eventId,
                 AGGREGATE_TYPE,
                 orderId,
-                ORDERS_CREATED,
-                ORDERS_CREATED,
+                topic,
+                topic,
                 orderId.toString(),
-                ORDERS_CREATED_VERSION,
+                SCHEMA_VERSION,
                 serializer.toJson(envelope),
                 orderId,
-                null,
+                causationId,
                 null,
                 null));
     }

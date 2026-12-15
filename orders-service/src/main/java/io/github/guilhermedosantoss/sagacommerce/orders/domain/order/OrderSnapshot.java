@@ -4,7 +4,8 @@ import java.time.Instant;
 
 /**
  * Complete persisted state of an {@link Order}, used to restore and store the aggregate without
- * exposing setters. Optional fields are {@code null} when not applicable.
+ * exposing setters. Optional fields are {@code null} when not applicable. {@code stalledSince} belongs to the
+ * local reconciliation (Phase 5): transitions never change it, and storing an order must preserve it.
  */
 public record OrderSnapshot(
         OrderId id,
@@ -16,8 +17,10 @@ public record OrderSnapshot(
         CancellationReason cancellationReason,
         PaymentOutcome paymentOutcome,
         PaymentId paymentId,
+        ReservationId reservationId,
         Money totalAmount,
         Instant stockReleasedAt,
+        Instant stalledSince,
         Instant createdAt,
         Instant updatedAt,
         Instant confirmedAt,
