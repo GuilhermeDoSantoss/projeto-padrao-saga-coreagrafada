@@ -1,0 +1,53 @@
+# OpenTelemetry Collector (ADR-010): the single entry point of traces and logs.
+# The services export OTLP/HTTP to 127.0.0.1:4318; the Collector batches and forwards:
+#   traces -> Jaeger (OTLP/gRPC)      logs -> Loki (native OTLP endpoint)
+# Metrics do NOT go through here: Prometheus scrapes /actuator/prometheus (decision D8).
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Refuses data before the container runs out of memory; the apps' batch exporters then drop, never block.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  batch:
+    send_batch_size: 512
+    timeout: 2s
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true # private Docker network of the local stack
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/jaeger]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/loki]
