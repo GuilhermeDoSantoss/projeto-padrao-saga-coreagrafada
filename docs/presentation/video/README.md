@@ -11,6 +11,7 @@ Projeto do vídeo de apresentação: as cenas, os dados reais que elas mostram, 
 | [`saga-commerce-storyboard.md`](saga-commerce-storyboard.md) | Cena por cena: o que aparece, o que é real e o que é ilustrativo, e a origem de cada dado. |
 | [`saga-commerce-thumbnail.png`](saga-commerce-thumbnail.png) | Miniatura 1920 × 1080. |
 | [`saga-commerce-linkedin.md`](saga-commerce-linkedin.md) | Texto para a publicação no LinkedIn. |
+| [`finalizar-video.sh`](finalizar-video.sh) | Aplica a sua narração e gera a versão de arquivo e a versão web (até 9,5 MB). |
 | [`narration.json`](narration.json) | Fonte única da narração e dos tempos das cenas. |
 | [`scenes/`](scenes/) | As cenas: uma página HTML de 1920 × 1080 em que cada quadro é uma função do tempo (`video.js`). |
 | [`data/`](data/), [`img/`](img/) | Os dados e as capturas reais usados nas cenas (ver abaixo). |
@@ -22,21 +23,31 @@ Projeto do vídeo de apresentação: as cenas, os dados reais que elas mostram, 
 
 ## Gravar e aplicar a narração
 
-1. Abra `out/saga-commerce-demo-5min-legendado.mp4` sem som e leia [`saga-commerce-narracao.md`](saga-commerce-narracao.md) acompanhando as legendas. Cada bloco cabe na janela da cena em ritmo calmo (cerca de 120 palavras por minuto).
-2. Grave em WAV ou M4A, de preferência num único arquivo de 5min05s (Audacity, GarageBand ou o gravador do sistema).
-3. Troque a faixa silenciosa pela sua voz, sem recodificar o vídeo:
+1. Abra `out/saga-commerce-demo-5min-legendado.mp4` sem som e grave a narração de [`saga-commerce-narracao.md`](saga-commerce-narracao.md) de uma vez, acompanhando as legendas (cerca de 120 palavras por minuto). Use WAV, M4A, MP3 ou FLAC.
+2. Rode [`finalizar-video.sh`](finalizar-video.sh). Ele normaliza a voz para -16 LUFS, recusa uma narração mais longa que o vídeo e valida as duas saídas. O terceiro argumento, opcional, desloca a voz em segundos.
 
 ```bash
-ffmpeg -i out/saga-commerce-demo-5min.mp4 -i minha-narracao.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart saga-commerce-final.mp4
+docs/presentation/video/finalizar-video.sh docs/presentation/video/out/saga-commerce-demo-5min.mp4 minha-narracao.wav
 ```
 
-4. Se a sua leitura ficar mais rápida ou mais lenta, ajuste os tempos em [`narration.json`](narration.json), gere de novo as legendas e, se quiser, a prévia:
+| Saída | Para quê |
+|---|---|
+| `saga-commerce-final.mp4` | Versão de arquivo: a imagem original, sem recodificar, mais a voz em AAC. |
+| `saga-commerce-web.mp4` | 1920 × 1080 em até 9,5 MB: cabe no limite de 10 MB dos anexos de vídeo do GitHub no plano gratuito. É o arquivo do README e do LinkedIn. |
+
+3. Se a sua leitura ficar mais rápida ou mais lenta que o planejado, ajuste os tempos em [`narration.json`](narration.json) e gere as legendas de novo:
 
 ```bash
 python3 docs/presentation/video/build_text.py
 ```
 
-5. No LinkedIn, envie `saga-commerce-final.mp4` e anexe [`saga-commerce-legendas.srt`](saga-commerce-legendas.srt) como legenda.
+## Publicar no README (depois de aprovar o vídeo narrado)
+
+O MP4 não entra no histórico do repositório. Ele é enviado como **anexo de vídeo do GitHub**:
+
+1. Arraste `saga-commerce-web.mp4` para a caixa de comentário de um PR ou de uma issue. O GitHub devolve uma URL `https://github.com/user-attachments/assets/…`, que funciona mesmo sem enviar o comentário.
+2. Essa URL, sozinha num parágrafo do README, vira um player embutido. O primeiro quadro do vídeo é a capa com o título.
+3. Uma única mudança no `README.md` adiciona a seção "Demonstração técnica", com o player, a legenda e um link alternativo. Ela passa por um PR comum contra `main`, porque `main` é protegida.
 
 ## Gerar de novo
 

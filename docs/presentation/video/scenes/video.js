@@ -140,17 +140,13 @@
       el.append(this.hero, this.problem, this.note);
     },
     update(t) {
-      window_(this.hero, t, 0, 12.6, 0.4);
-      this.hero.querySelectorAll('.arc').forEach((a, i) => {
-        const len = a.getTotalLength(); a.style.strokeDasharray = len;
-        a.style.strokeDashoffset = len * (1 - eio(p(t, 0.6 + i * 0.35, 1.6 + i * 0.35)));
-      });
-      this.hero.querySelectorAll('.node').forEach((n, i) => {
-        const k = eo(p(t, 0.1 + i * 0.2, 0.8 + i * 0.2));
-        n.setAttribute('r', 32 * k);
-      });
-      enter(this.hero.querySelector('h1'), t, 1.3, 0.8, 40);
-      enter(this.hero.querySelector('.sub'), t, 2.2, 0.8, 30);
+      // the first frame is the title card: it is the poster the GitHub player shows before playback
+      const hk = 1 - eio(p(t, 12.1, 12.6));
+      this.hero.style.opacity = hk;
+      this.hero.style.visibility = hk <= 0.001 ? 'hidden' : 'visible';
+      this.hero.querySelectorAll('.arc').forEach((a) => { a.style.strokeDasharray = 'none'; a.style.strokeDashoffset = 0; });
+      this.hero.querySelectorAll('.node').forEach((n, i) => n.setAttribute('r', 32 * (1 + 0.08 * Math.sin(Math.PI * p(t, 0.8 + i * 0.4, 1.6 + i * 0.4)))));
+      ['h1', '.sub'].forEach((q) => { const e = this.hero.querySelector(q); e.style.opacity = 1; e.style.transform = 'none'; });
       [...this.chips.children].forEach((c, i) => enter(c, t, 4 + i * 0.7, 0.5, 20));
       window_(this.problem, t, 12.8, 99, 0.5);
       enter(this.problem.querySelector('h2'), t, 13, 0.8, 30);
