@@ -18,6 +18,7 @@ ADRs não são imutáveis. Uma mudança gera um novo ADR que *supersede* o anter
 | [011](ADR-011-docker-for-limited-hardware.md) | Docker para hardware limitado | Aceito |
 | [012](ADR-012-redis-not-in-v1.md) | Redis fora da v1 | Aceito |
 | [013](ADR-013-event-contract-versioning.md) | Versionamento de contratos de eventos | Aceito · 1º contrato implementado (Fase 2) |
-| [014](ADR-014-timeouts-retries-reconciliation.md) | Timeouts, retries, DLT e reconciliação | Aceito |
+| [014](ADR-014-timeouts-retries-reconciliation.md) | Timeouts, retries, DLT e reconciliação | Aceito · retry e DLT (Fases 3–4), replay e reconciliação (Fase 5) |
 | [015](ADR-015-security-and-isolation.md) | Segurança e isolamento de serviços | Aceito |
 | [016](ADR-016-liquibase-license.md) | Liquibase 5 e a licença FSL-1.1-ALv2 | Aceito |
+| [017](ADR-017-dlt-replay-operations.md) | Replay manual e auditado das DLTs (`ops-cli`) | Aceito · implementado (Fase 5) |

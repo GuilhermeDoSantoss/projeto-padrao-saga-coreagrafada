@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 a 4 estão integradas em `main`. A **Fase 4 (Payments e saga completa)** também está integrada em `main` ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35)): o pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e transações locais, e termina `CONFIRMED` (pagamento autorizado, unidades vendidas) ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). Os fluxos são provados por testes de ponta a ponta com os jars reais (`e2e-tests`). Reconciliação operacional, replay de DLT (Fase 5) e observabilidade (Fase 6) ainda não existem. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 a 4 estão integradas em `main`. A **Fase 4 (Payments e saga completa)** também está integrada em `main` ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35)): o pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e transações locais, e termina `CONFIRMED` (pagamento autorizado, unidades vendidas) ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). Os fluxos são provados por testes de ponta a ponta com os jars reais (`e2e-tests`). A **Fase 5 (Reliability Engineering)** está em revisão no branch `claude/phase-5-reliability`: replay auditado das 8 DLTs (`ops-cli`), reconciliação local que só **diagnostica** (nunca cancela, libera estoque nem recusa pagamento por tempo), purga segura do outbox, timeouts de banco e injeção de falhas reais nos E2E. A observabilidade (Fase 6) ainda não existe. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -136,7 +136,7 @@ Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e
 | DDD | Bounded contexts, aggregates, invariantes | `Order` (Fase 2); `Product`, `StockLevel`, `StockReservation` e `ReservationPolicy` (Fase 3); Payments projetado |
 | Database per service | Bancos isolados com usuários próprios | Validado ([ADR-003](docs/adr/ADR-003-database-per-service-and-identifiers.md)) |
 | Máquinas de estados | Transições guardadas (`APPLIED` / `NO_OP` / `ANOMALY`) | Reserva, pedido e pagamento **validados por eventos reais**, incluindo eventos atrasados e contraditórios (Fases 3 e 4) ([ADR-008](docs/adr/ADR-008-state-machines-and-compensation.md)) |
-| Retry, DLT e reconciliação | Recuperação de falhas | Retry bloqueante e DLT por assinatura **validados** no Inventory (Fase 3); replay e reconciliação na Fase 5 ([ADR-014](docs/adr/ADR-014-timeouts-retries-reconciliation.md)) |
+| Retry, DLT e reconciliação | Recuperação de falhas | Retry bloqueante e DLT por assinatura nos três serviços; replay **manual e auditado** das DLTs e reconciliação local só de diagnóstico (Fase 5) ([ADR-014](docs/adr/ADR-014-timeouts-retries-reconciliation.md), [ADR-017](docs/adr/ADR-017-dlt-replay-operations.md)) |
 
 CQRS completo, Event Sourcing e API Gateway foram avaliados e **não são adotados na v1** ([justificativa](docs/references.md#por-que-cqrs-completo-event-sourcing-e-api-gateway-ficam-fora-da-v1)).
 
@@ -245,16 +245,20 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 | Provisionamento de tópicos com retry até o broker voltar | **Validado** |
 | Retry bloqueante com backoff (1s → 30s, 8 entregas) e DLT por assinatura; offset não confirmado se a DLT falhar | **Validado** (Fase 3: `DeadLetterErrorHandlersIT`, `InventoryEventFlowIT`) |
 | `lock_timeout` de 2s vira erro retriável, sem deixar rastro | **Validado** (`StockConcurrencyIT`) |
-| Replay da DLT | Planejado (Fase 5) |
-| Pagamento `UNKNOWN` e reconciliação | Planejado (Fases 4 e 5) |
-| Reconciliação local de sagas paradas (sem orquestrador) | Planejado (Fase 5) |
-| Nenhuma liberação de reserva por simples decurso de tempo | Decisão aprovada (D14) |
+| Timeout de socket nas conexões de banco (30 s): banco congelado vira `503` e erro retriável, não requisição pendurada | **Fase 5** (`ReliabilityIT.aShortMySqlOutageIsAbsorbedByTheRetriesWithoutAnyDeadLetter`) |
+| Falha mais longa que os ~91 s de retry: o evento fica na DLT **sem** reprocessamento automático; replay manual auditado (`ops-cli`), com portão de prontidão, no máximo 3 replays e só para erro técnico | **Fase 5** (`DltReplayerIT`, `ReliabilityIT.anOutageLongerThanTheRetryBudget…`) — [runbook](docs/operations/dlt-runbook.md) |
+| Evento inválido fica na DLT para investigação e nunca entra em replay | **Fase 5** (`ReliabilityIT.anInvalidEventIsParkedForInvestigationAndNeverReplayed`) |
+| Pagamento `UNKNOWN`: consulta ao provedor com a mesma chave, sem segunda cobrança; revisão manual após 30 min **sem** virar recusa | **Validado** (Fase 4) e sinalizado em métricas (Fase 5) |
+| Reconciliação local sem orquestrador: pedidos parados (`stalled_since`), reservas antigas, INV-13, pagamentos atrasados e divergências com o provedor — **só diagnostica** | **Fase 5** (`OrderSagaEventsIT`, `InventoryReconciliationIT`, `PaymentWorkerIT`) |
+| Compensação com o Inventory fora: o pedido espera em `CANCELLATION_PENDING` e é cancelado quando a liberação acontece, uma única vez | **Fase 5** (`ReliabilityIT.aCompensationWaitsWhileInventoryIsDown…`, E2E-11) |
+| Retenção do outbox: só linhas `SENT` com mais de 7 dias são apagadas; `PENDING`, `IN_FLIGHT` e `PARKED` nunca; `PARKED` reenfileirado por script | **Fase 5** (`AbstractOutboxRelayIT`, `scripts/outbox-requeue.sh`) |
+| Nenhuma liberação de reserva por simples decurso de tempo | Decisão aprovada (D14), mantida na reconciliação |
 
 ## 17. Observabilidade distribuída
 
 **Planejado para a Fase 6:** OpenTelemetry (trace por pedido atravessando o outbox), Jaeger, logs estruturados no Loki, métricas no Prometheus e dashboards no Grafana ([ADR-010](docs/adr/ADR-010-distributed-observability.md)).
 
-**Hoje:** health, liveness (com `outboxRelay`) e readiness via Actuator, com os componentes `db`, `kafkaBroker` e `kafkaTopics`; logs de cada evento consumido com `eventId`, resultado e `orderId`; contadores Micrometer `saga.anomalies` e `inbox.duplicates` (ainda não expostos por Prometheus).
+**Hoje:** health, liveness (com `outboxRelay`) e readiness via Actuator, com os componentes `db`, `kafkaBroker` e `kafkaTopics`; logs de cada evento consumido com `eventId`, resultado e `orderId`; contadores Micrometer `saga.anomalies` e `inbox.duplicates` e, desde a Fase 5, *gauges* de backlog do outbox, registros em DLT e da reconciliação (`saga.outbox.*`, `saga.dlt.records`, `saga.orders.stalled`, `saga.inventory.*`, `saga.payments.*`), ainda não expostos por Prometheus (Fase 6).
 
 ## 18. Estrutura do repositório
 
@@ -264,15 +268,16 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 ├── orders-service/            MySQL orders_db       · porta 8081
 ├── inventory-service/         PostgreSQL inventory_db · porta 8082
 ├── payments-service/          MySQL payments_db     · porta 8083
+├── ops-cli/                   ferramenta de operação: inventário, replay auditado e status das DLTs
 ├── e2e-tests/                 saga completa: os 3 jars reais + MySQL, PostgreSQL e Kafka (Testcontainers)
 ├── infrastructure/docker/     compose.yaml e scripts de inicialização dos bancos
-├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, verificações
+├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, ops-cli, outbox-requeue, verificações
 ├── contracts/                 JSON Schemas versionados dos eventos
 ├── docs/                      arquitetura, ADRs, eventos, testes, operação e checklist
 └── .github/                   workflow de CI e Dependabot
 ```
 
-READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [e2e-tests](e2e-tests/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
+READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [ops-cli](ops-cli/README.md) · [e2e-tests](e2e-tests/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
 
 ## 19. Pré-requisitos
 
@@ -432,7 +437,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | 2 | Orders Service | **Validada** (CI com os 4 jobs verdes) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
 | 3 | Inventory Service | **Validada** (CI do PR com os 4 jobs verdes) | [PR #34](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/34) → `main` (integrado, merge `2eb811a`) |
 | 4 | Payments e Saga completa | **Validada** (CI do PR com os 4 jobs verdes) | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) → `main` (integrado, merge `cf248f0`) |
-| 5 | Reliability Engineering | Não iniciada | — |
+| 5 | Reliability Engineering | **Em revisão** (implementada e testada no Claude Code; PR contra `main`) | Branch `claude/phase-5-reliability` |
 | 6 | Observability Engineering | Não iniciada | — |
 | 7 | Revisão final e portfólio | Não iniciada | — |
 
@@ -447,10 +452,10 @@ gantt
     Fase 1 Foundation             :done, f1, 2026-12-14, 1d
     Fase 2 Orders Service         :done, f2, 2026-12-14, 1d
     section Implementação
-    Fase 3 Inventory Service      :active, f3, 2026-12-14, 3d
-    Fase 4 Payments e Saga        :f4, after f3, 10d
+    Fase 3 Inventory Service      :done, f3, 2026-12-14, 1d
+    Fase 4 Payments e Saga        :done, f4, 2026-12-14, 2d
     section Confiabilidade e entrega
-    Fase 5 Reliability            :f5, 2027-02-01, 8d
+    Fase 5 Reliability            :active, f5, 2026-12-15, 3d
     Fase 6 Observability          :f6, after f5, 8d
     Fase 7 Revisão e portfólio    :f7, after f6, 10d
 ```
@@ -481,6 +486,7 @@ O **[docs/PROJECT_CHECKLIST.md](docs/PROJECT_CHECKLIST.md)** é a fonte de verda
 | [014](docs/adr/ADR-014-timeouts-retries-reconciliation.md) | Timeouts, retries, DLT e reconciliação |
 | [015](docs/adr/ADR-015-security-and-isolation.md) | Segurança e isolamento |
 | [016](docs/adr/ADR-016-liquibase-license.md) | Liquibase 5 e a licença FSL |
+| [017](docs/adr/ADR-017-dlt-replay-operations.md) | Replay manual e auditado das DLTs |
 
 ## 31. Material para demonstração
 
@@ -502,7 +508,7 @@ Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparaç
 | [Máquinas de estado](docs/architecture/state-machines.md) | Order, StockReservation, Payment, Outbox e Inbox |
 | [Blueprint de System Design](docs/architecture/phase-0-blueprint.md) | Requisitos, domínio, consistência, dados, APIs, riscos e revisões |
 | [Catálogo de eventos](docs/events/event-catalog.md) | Envelope, os sete eventos, consumer groups, DLTs e evolução de contrato |
-| [ADRs](docs/adr/README.md) | Decisões arquiteturais 001 a 016 |
+| [ADRs](docs/adr/README.md) | Decisões arquiteturais 001 a 017 |
 | [Evidências da Fase 1](docs/testing/evidence/phase-1.md) | Build, testes, Compose, smoke, recuperação e memória medida |
 | [Evidências da Fase 2](docs/testing/evidence/phase-2.md) | Testes do Orders e do outbox, smoke, exemplos reais (HTTP, MySQL, Kafka), defeitos corrigidos |
 | [Orders Service — arquitetura implementada](docs/architecture/orders-service.md) | Camadas, sequência HTTP → MySQL → Kafka, estados do outbox, mapa de classes para o vídeo |
@@ -512,6 +518,8 @@ Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparaç
 | [Cenários E2E](docs/testing/E2E_SCENARIOS.md) | Registro dos 20 cenários de ponta a ponta |
 | [Estratégia de testes](docs/testing/test-strategy.md) | Pirâmide de testes, injeção de falhas e evidências |
 | [Runbook da Fase 1](docs/operations/phase-1-runbook.md) | Execução, topologia do Kafka, bancos e troubleshooting |
+| [Runbook de confiabilidade](docs/operations/dlt-runbook.md) | Política de retry, as 8 DLTs, replay auditado, `PARKED`, sinais da reconciliação e retenção |
+| [Evidências da Fase 5](docs/testing/evidence/phase-5.md) | Falha prolongada → DLT → replay, Kafka e banco fora, crash, reconciliação, revisão independente |
 | [Infraestrutura e capacidade](docs/operations/infrastructure-and-capacity.md) | Perfis Docker, consumo de memória, CI e scripts |
 | [Fontes consultadas](docs/references.md) | Registro factual das fontes usadas no desenho |
 

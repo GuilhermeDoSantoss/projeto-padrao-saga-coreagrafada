@@ -43,3 +43,7 @@ Houver consumidores sem estado (puramente reativos), que podem dispensar a Inbox
 - `consumer_name` = consumer group `inventory-service.<tópico>`, definido como constante única no listener (`InventoryEventListeners`), que é usada tanto no `@KafkaListener(groupId)` quanto na Inbox.
 - Retenção de 30 dias com purga em lotes (`InboxPurgeJob`); a configuração recusa retenção menor ou igual aos 14 dias da DLT.
 - **Evidência:** `AbstractJdbcInboxIT` (MySQL e PostgreSQL, incluindo a segunda entrega bloqueada na PK até a primeira terminar), `StockConcurrencyIT.concurrentDeliveriesOfTheSameEventProduceOneEffect` (regressão do achado I1) e `InventoryEventFlowIT.redeliveryAfterAConsumerRestartIsAbsorbedByTheInbox`.
+
+## Nota de implementação (Fase 5, 2026-12-15)
+- A relação entre retenções foi verificada no código e registrada no [runbook §6](../operations/dlt-runbook.md#6-retenção-e-por-que-ela-não-abre-brecha-para-efeito-duplicado): Inbox 30 dias > DLT 14 dias. Assim, todo replay possível dentro da retenção da DLT ainda encontra o `eventId` na Inbox. Além da Inbox, `UNIQUE(order_id)` em reservas e pagamentos e as máquinas de estado continuam protegendo depois da purga.
+- O replay de DLT ([ADR-017](ADR-017-dlt-replay-operations.md)) depende desta decisão: ele republica o evento **original** (mesmo `eventId`), e a Inbox absorve um replay repetido. Isso foi provado de ponta a ponta em `ReliabilityIT` (um segundo replay e uma republicação duplicada não geram efeito).

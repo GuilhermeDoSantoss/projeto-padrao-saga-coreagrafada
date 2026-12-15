@@ -16,7 +16,8 @@ Dono do **pedido** e do estado da saga visto pelo cliente. Porta de desenvolvime
 | Atualização do pedido sob lock de linha (`SELECT ... FOR UPDATE`), preservando `stalled_since` (PEND-F2-08) | ✅ Validado (eventos contraditórios concorrentes) |
 | Publicação de `orders.confirmed` v1 via outbox, com `causationId` = evento `payments.authorized` | ✅ Validado (JSON Schema) |
 | Saga completa com Inventory e Payments (E2E-01/02/03) | ✅ Validado (módulo `e2e-tests`) |
-| Reconciliação de pedidos parados (`stalled_since`) | ⚪ Fase 5 |
+| Reconciliação de pedidos parados: marca `stalled_since` em `PENDING`/`CANCELLATION_PENDING` sem evidência nova e **nunca** muda o status (`ReconcileStalledOrdersUseCase`, `JdbcStalledOrders` com `SKIP LOCKED`) | 🟢 Fase 5 (`OrderSagaEventsIT.reconciliationMarksStalledOrdersWithoutEverChangingTheirStatus`) |
+| Purga do outbox (`SENT` com mais de 7 dias) e timeout de socket do MySQL (30 s → `503`, não requisição pendurada) | 🟢 Fase 5 |
 
 Arquitetura implementada, diagramas e mapa de classes: [docs/architecture/orders-service.md](../docs/architecture/orders-service.md). Evidências: [phase-2.md](../docs/testing/evidence/phase-2.md).
 
@@ -59,6 +60,9 @@ Um evento atrasado que contradiz um estado final (por exemplo, `payments.authori
 | `saga.messaging.outbox.relay.*` | Relay ligado; `send-timeout` 40 s e `lease-duration` 60 s |
 | `saga.messaging.consumer.retry.*` | Retentativas dos consumers: 1 s a 30 s, 8 entregas, depois DLT |
 | `saga.orders.inbox.retention` | Padrão `30d` (maior que a retenção das DLTs) |
+| `saga.orders.reconciliation.*` | Pedido parado depois de `stalled-after` (2 min), verificado a cada `interval` (1 min), até `batch-size` (100) por vez |
+| `saga.messaging.outbox.maintenance.*` | Purga de `SENT` (7 dias, a cada 1 h, lotes de 500) e *gauges* de backlog |
+| `ORDERS_DB_SOCKET_TIMEOUT_MS` | Timeout de socket do MySQL, padrão `30000` |
 | `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger; sem perfil, fica desligado |
 
 A liveness considera `livenessState` e `outboxRelay` (um relay parado por erro fatal da JVM derruba a liveness, e o orquestrador reinicia o processo). A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de propósito: o serviço continua aceitando pedidos com o broker indisponível, e o outbox publica quando ele volta (validado por `KafkaOutageIT` e `OrderOutboxResilienceIT`).

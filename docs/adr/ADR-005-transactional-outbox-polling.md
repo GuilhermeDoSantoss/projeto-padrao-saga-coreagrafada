@@ -66,3 +66,8 @@ A vazão exigir latência abaixo do intervalo de polling, ou o polling pesar no 
 
 ## Referências
 fidelissauro.dev/saga-pattern ("Problemas de Dual Write", "Outbox Pattern e CDC"); fidelissauro.dev/cqrs ("Pattern de Dual-Write", "Outbox Pattern").
+
+## Nota de implementação (Fase 5, 2026-12-15)
+- **Item 5 (purga de `SENT`), PEND-F2-04:** `OutboxMaintenance.purgeSentBefore` apaga, em lotes de 500 a cada 1 h, só linhas `SENT` com `published_at` anterior à retenção (`saga.messaging.outbox.maintenance.sent-retention`, 7 dias). `PENDING`, `IN_FLIGHT` e `PARKED` nunca são apagadas; o teste `thePurgeDeletesOnlyOldSentRowsAndNeverAnUnpublishedOrParkedEvent` roda em MySQL e PostgreSQL. A purga não enfraquece a deduplicação: quem deduplica é a Inbox do consumidor (ADR-006), não o outbox do produtor.
+- **Item 4 (`PARKED` reenfileirável), PEND-F2-05:** `scripts/outbox-requeue.sh <serviço> <event-id> "<motivo>"` muda só uma linha `PARKED` para `PENDING`, com o motivo validado e registrado em `last_error`. O relay republica com o **mesmo** `eventId`. Procedimento em [dlt-runbook.md §4](../operations/dlt-runbook.md#4-evento-parked-no-outbox).
+- **Sinais:** *gauges* `saga.outbox.events{status}` e `saga.outbox.oldest.pending.age`, e WARN quando houver `PARKED`. A exposição por Prometheus e os alertas ficam na Fase 6.

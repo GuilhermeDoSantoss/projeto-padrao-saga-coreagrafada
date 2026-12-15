@@ -23,6 +23,12 @@ As senhas dos bancos são geradas a cada execução e não são gravadas em nenh
 | `SagaResilienceIT` | E2E-10 resposta do provedor perdida | `UNKNOWN` → reconciliado por consulta (aprovado e recusado), uma única cobrança |
 | `SagaResilienceIT` | Provedor indisponível | Reenvio com a mesma chave, sem recusa nem cobrança dupla |
 | `SagaResilienceIT` | E2E-07 Payments parado | Pedido fica `PENDING` com estoque reservado e conclui quando o Payments volta |
+| `ReliabilityIT` | Falha do PostgreSQL mais longa que o retry (E2E-12) | Evento na DLT; continua lá depois que o banco volta; portão de prontidão recusa o replay com o banco fora; replay auditado recupera **uma vez**; segundo replay e republicação duplicada sem efeito |
+| `ReliabilityIT` | Evento inválido (E2E-16) | Fica na DLT como `MANUAL` e nunca é reprocessado |
+| `ReliabilityIT` | Kafka fora (E2E-05) | Pedido aceito, evento preservado no outbox, saga conclui quando o broker volta |
+| `ReliabilityIT` | MySQL fora por pouco tempo (E2E-12) | `503` durante a queda (não requisição pendurada); retry absorve, sem DLT |
+| `ReliabilityIT` | Crash (`kill -9`) do Inventory e do Payments (E2E-07) | Retomam do estado gravado; `UNKNOWN` vira `AUTHORIZED` com uma única cobrança |
+| `ReliabilityIT` | Inventory fora durante a compensação (E2E-11) | Pedido espera em `CANCELLATION_PENDING`; liberação aplicada uma vez quando o Inventory volta |
 
 ## Como executar
 
