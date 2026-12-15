@@ -4,11 +4,11 @@
 #   - MySQL: both databases exist and each service user is isolated from the other database (D3)
 #   - PostgreSQL: inventory_db owned by the non-superuser service role
 #   - with --with-services: health/readiness of the three services, Liquibase changesets applied,
-#     the seven saga topics provisioned with 3 partitions, and (Phase 2) the Orders flow:
+#     the seven saga topics provisioned with 3 partitions, and the Orders flow:
 #     POST -> 201 PENDING, idempotent replay, 409 on key reuse, GET, outbox SENT, orders.created on Kafka,
-#     and (Phase 3) the Inventory flow: catalog, idempotent stock adjustment, orders.created consumed from Kafka,
+#     and the Inventory flow: catalog, idempotent stock adjustment, orders.created consumed from Kafka,
 #     RESERVED / REJECTED decisions, balances, inventory.* events on Kafka and the three dead-letter topics,
-#     and (Phase 4) the whole saga: flow A (payment authorized, order CONFIRMED, units sold), flow B (insufficient
+#     and the whole saga: flow A (payment authorized, order CONFIRMED, units sold), flow B (insufficient
 #     stock, order CANCELLED, no payment) and flow C (payment denied, stock released once, order CANCELLED)
 # Exit code is non-zero if any check fails.
 set -uo pipefail
@@ -381,8 +381,8 @@ if [[ "${1:-}" == "--with-services" ]]; then
         check "topic $topic has 3 partitions" topic_has_partitions "$topic" 3
     done
 
-    info "Orders flow (Phase 2)"
-    check "orders_db has the Phase 2 changesets (orders, idempotency keys)" orders_phase2_changesets
+    info "Orders flow"
+    check "orders_db has the order changesets (orders, idempotency keys)" orders_phase2_changesets
     if order_is_accepted; then
         ok "POST /api/v1/orders returns 201 PENDING with Location ($SMOKE_ORDER_ID)"
         check "same Idempotency-Key and payload replays the same order" order_replay_is_idempotent
@@ -395,8 +395,8 @@ if [[ "${1:-}" == "--with-services" ]]; then
         failures=$((failures + 1))
     fi
 
-    info "Inventory flow (Phase 3)"
-    check "inventory_db has the Phase 3 changesets (catalog, balances, reservations, adjustments)" \
+    info "Inventory flow"
+    check "inventory_db has the inventory changesets (catalog, balances, reservations, adjustments)" \
         inventory_phase3_changesets
     for dlt in orders.created.inventory-service.dlt orders.confirmed.inventory-service.dlt \
         payments.denied.inventory-service.dlt; do
@@ -426,8 +426,8 @@ if [[ "${1:-}" == "--with-services" ]]; then
         failures=$((failures + 1))
     fi
 
-    info "Saga end to end (Phase 4)"
-    check "payments_db has the Phase 4 changesets (payments, attempts, simulated provider)" payments_phase4_changesets
+    info "Saga end to end"
+    check "payments_db has the payment changesets (payments, attempts, simulated provider)" payments_phase4_changesets
     for dlt in inventory.insufficient-stock.orders-service.dlt inventory.released.orders-service.dlt \
         payments.authorized.orders-service.dlt payments.denied.orders-service.dlt \
         inventory.reserved.payments-service.dlt; do
@@ -467,8 +467,8 @@ if [[ "${1:-}" == "--with-services" ]]; then
 fi
 
 if [[ "${1:-}" == "--with-services" ]]; then
-    info "Reliability (Phase 5)"
-    check "the three databases have the Phase 5 changesets (outbox purge and reconciliation indexes)" phase5_changesets
+    info "Reliability"
+    check "the three databases have the reliability changesets (outbox purge and reconciliation indexes)" phase5_changesets
     check "ops-cli sees the 8 dead-letter topics and flows A, B and C parked nothing" no_record_parked_during_the_smoke
 fi
 

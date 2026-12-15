@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="684" viewBox="0 0 1460 684" role="img" aria-labelledby="t d">
+<title id="t">Roadmap de capacidades do Saga Commerce</title>
+<desc id="d">Sete capacidades com estado: arquitetura, processamento de pedidos, consistência distribuída, resiliência, observabilidade e qualidade de engenharia implementadas e validadas, com itens em aperfeiçoamento ou planejados; apresentação em aperfeiçoamento, com a gravação do vídeo planejada.</desc>
+<rect x="0" y="0" width="1460" height="684" rx="18" fill="#0B1220" stroke="#0B1220" stroke-width="1.5" />
+<text x="40" y="54" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#E6EDF7" text-anchor="start" >Roadmap de capacidades</text>
+<text x="40" y="82" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8" text-anchor="start" >Desenvolvimento incremental orientado a microtarefas: cada entrega com critério de aceite, testes, revisão e evidência.</text>
+<circle cx="46" cy="112" r="6" fill="#22C55E"/>
+<text x="60" y="117" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#CBD5E1" text-anchor="start" >Implementado e validado</text>
+<circle cx="266" cy="112" r="5.5" fill="none" stroke="#F59E0B" stroke-width="2"/><path d="M266,106.5 A5.5,5.5 0 0 1 266,117.5 z" fill="#F59E0B"/>
+<text x="280" y="117" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#CBD5E1" text-anchor="start" >Em aperfeiçoamento</text>
+<circle cx="486" cy="112" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="500" y="117" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#CBD5E1" text-anchor="start" >Planejado</text>
+<rect x="40" y="140" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="40" y="140" width="6" height="236" rx="3" fill="#3B82F6"/>
+<text x="62" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Arquitetura</text>
+<rect x="62" y="186" width="180.70000000000002" height="22" rx="11" fill="#22C55E22" stroke="#22C55E" stroke-width="1" />
+<text x="152.35000000000002" y="201" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Implementado e validado</text>
+<circle cx="70" cy="230" r="6" fill="#22C55E"/>
+<text x="84" y="234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >DDD e hexagonal, verificados por ArchUnit</text>
+<circle cx="70" cy="258" r="6" fill="#22C55E"/>
+<text x="84" y="262" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >17 ADRs com alternativas e trade-offs</text>
+<circle cx="70" cy="286" r="6" fill="#22C55E"/>
+<text x="84" y="290" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Contratos JSON Schema dos 7 eventos</text>
+<circle cx="70" cy="314" r="6" fill="#22C55E"/>
+<text x="84" y="318" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >CI com 4 checks obrigatórios em main</text>
+<circle cx="70" cy="342" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="84" y="346" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >Licença do repositório (decisão pendente)</text>
+<rect x="386" y="140" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="386" y="140" width="6" height="236" rx="3" fill="#F59E0B"/>
+<text x="408" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Processamento de pedidos</text>
+<rect x="408" y="186" width="180.70000000000002" height="22" rx="11" fill="#22C55E22" stroke="#22C55E" stroke-width="1" />
+<text x="498.35" y="201" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Implementado e validado</text>
+<circle cx="416" cy="230" r="6" fill="#22C55E"/>
+<text x="430" y="234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Orders, Inventory e Payments independentes</text>
+<circle cx="416" cy="258" r="6" fill="#22C55E"/>
+<text x="430" y="262" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Saga coreografada com 3 desfechos</text>
+<circle cx="416" cy="286" r="6" fill="#22C55E"/>
+<text x="430" y="290" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Provedor de pagamento simulado</text>
+<circle cx="416" cy="314" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="430" y="318" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >Desativação de produto pela API</text>
+<rect x="732" y="140" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="732" y="140" width="6" height="236" rx="3" fill="#14B8A6"/>
+<text x="754" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Consistência distribuída</text>
+<rect x="754" y="186" width="180.70000000000002" height="22" rx="11" fill="#22C55E22" stroke="#22C55E" stroke-width="1" />
+<text x="844.35" y="201" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Implementado e validado</text>
+<circle cx="762" cy="230" r="6" fill="#22C55E"/>
+<text x="776" y="234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Transactional Outbox com lease e fencing</text>
+<circle cx="762" cy="258" r="6" fill="#22C55E"/>
+<text x="776" y="262" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Inbox transacional e Idempotency-Key</text>
+<circle cx="762" cy="286" r="6" fill="#22C55E"/>
+<text x="776" y="290" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Compensação: estoque devolvido uma vez</text>
+<circle cx="762" cy="314" r="5.5" fill="none" stroke="#F59E0B" stroke-width="2"/><path d="M762,308.5 A5.5,5.5 0 0 1 762,319.5 z" fill="#F59E0B"/>
+<text x="776" y="318" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >Checagem uniforme de fato repetido</text>
+<rect x="1078" y="140" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="1078" y="140" width="6" height="236" rx="3" fill="#EF4444"/>
+<text x="1100" y="174" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Resiliência</text>
+<rect x="1100" y="186" width="180.70000000000002" height="22" rx="11" fill="#22C55E22" stroke="#22C55E" stroke-width="1" />
+<text x="1190.35" y="201" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Implementado e validado</text>
+<circle cx="1108" cy="230" r="6" fill="#22C55E"/>
+<text x="1122" y="234" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Retry com backoff e 8 DLTs</text>
+<circle cx="1108" cy="258" r="6" fill="#22C55E"/>
+<text x="1122" y="262" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Replay manual, auditado e idempotente</text>
+<circle cx="1108" cy="286" r="6" fill="#22C55E"/>
+<text x="1122" y="290" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Reconciliação local que só diagnostica</text>
+<circle cx="1108" cy="314" r="6" fill="#22C55E"/>
+<text x="1122" y="318" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >UNKNOWN nunca vira recusa por tempo</text>
+<circle cx="1108" cy="342" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="1122" y="346" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >TTL de reserva com anulação</text>
+<rect x="213.0" y="390" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="213.0" y="390" width="6" height="236" rx="3" fill="#22C55E"/>
+<text x="235.0" y="424" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Observabilidade</text>
+<rect x="235.0" y="436" width="180.70000000000002" height="22" rx="11" fill="#22C55E22" stroke="#22C55E" stroke-width="1" />
+<text x="325.35" y="451" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Implementado e validado</text>
+<circle cx="243.0" cy="480" r="6" fill="#22C55E"/>
+<text x="257.0" y="484" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Um trace por pedido nos 3 serviços</text>
+<circle cx="243.0" cy="508" r="6" fill="#22C55E"/>
+<text x="257.0" y="512" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Jaeger, Loki, Prometheus e Grafana</text>
+<circle cx="243.0" cy="536" r="5.5" fill="none" stroke="#F59E0B" stroke-width="2"/><path d="M243.0,530.5 A5.5,5.5 0 0 1 243.0,541.5 z" fill="#F59E0B"/>
+<text x="257.0" y="540" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >SLOs candidatos: calibrar com tráfego real</text>
+<circle cx="243.0" cy="564" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="257.0" y="568" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >Jaeger persistente e tail sampling</text>
+<circle cx="243.0" cy="592" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="257.0" y="596" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >Métrica de atraso de consumo</text>
+<rect x="559.0" y="390" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="559.0" y="390" width="6" height="236" rx="3" fill="#A855F7"/>
+<text x="581.0" y="424" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Qualidade de engenharia</text>
+<rect x="581.0" y="436" width="180.70000000000002" height="22" rx="11" fill="#22C55E22" stroke="#22C55E" stroke-width="1" />
+<text x="671.35" y="451" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Implementado e validado</text>
+<circle cx="589.0" cy="480" r="6" fill="#22C55E"/>
+<text x="603.0" y="484" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Testes unitários, integração e E2E</text>
+<circle cx="589.0" cy="508" r="6" fill="#22C55E"/>
+<text x="603.0" y="512" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >SpotBugs, Spotless, JaCoCo, gitleaks, OSV</text>
+<circle cx="589.0" cy="536" r="6" fill="#22C55E"/>
+<text x="603.0" y="540" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Segurança revisada, performance medida</text>
+<circle cx="589.0" cy="564" r="5.5" fill="none" stroke="#F59E0B" stroke-width="2"/><path d="M589.0,558.5 A5.5,5.5 0 0 1 589.0,569.5 z" fill="#F59E0B"/>
+<text x="603.0" y="568" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >CVEs de imagens de terceiros (risco aceito)</text>
+<rect x="905.0" y="390" width="332" height="236" rx="14" fill="#111A2E" stroke="#26344F" stroke-width="1.5" />
+<rect x="905.0" y="390" width="6" height="236" rx="3" fill="#F472B6"/>
+<text x="927.0" y="424" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#E6EDF7" text-anchor="start" >Apresentação</text>
+<rect x="927.0" y="436" width="146.2" height="22" rx="11" fill="#F59E0B22" stroke="#F59E0B" stroke-width="1" />
+<text x="1000.1" y="451" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EDF7" text-anchor="middle" >Em aperfeiçoamento</text>
+<circle cx="935.0" cy="480" r="6" fill="#22C55E"/>
+<text x="949.0" y="484" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >README, diagramas e capturas reais</text>
+<circle cx="935.0" cy="508" r="6" fill="#22C55E"/>
+<text x="949.0" y="512" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#CBD5E1" text-anchor="start" >Roteiros de vídeo e demonstrações</text>
+<circle cx="935.0" cy="536" r="5.5" fill="none" stroke="#94A3B8" stroke-width="2"/>
+<text x="949.0" y="540" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#94A3B8" text-anchor="start" >Gravação do vídeo</text>
+<text x="40" y="662" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94A3B8" text-anchor="start" >Sem percentuais: cada estado corresponde a evidência registrada no checklist do projeto (docs/PROJECT_CHECKLIST.md). O vídeo ainda não foi gravado.</text>
+</svg>

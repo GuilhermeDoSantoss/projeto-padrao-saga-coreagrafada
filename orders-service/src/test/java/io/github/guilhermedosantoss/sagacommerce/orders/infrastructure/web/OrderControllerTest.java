@@ -31,7 +31,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 /** HTTP contract of the Orders API: status codes, headers and RFC 9457 bodies. */
 @WebMvcTest(OrderController.class)
-// the controller observes order creation (Phase 6); the slice gets a no-op observer, the use case is mocked
+// the controller observes order creation; the slice gets a no-op observer, the use case is mocked
 @Import({JsonInputConfiguration.class, OrderControllerTest.Observability.class})
 class OrderControllerTest {
 

@@ -2,7 +2,7 @@
 
 Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reserva**. Porta de desenvolvimento **8082**, banco **PostgreSQL `inventory_db`**. Arquitetura implementada, diagramas de sequência e mapa de classes: [docs/architecture/inventory-service.md](../docs/architecture/inventory-service.md).
 
-## Estado atual (Fase 3)
+## Estado atual
 
 | Item | Estado |
 |---|---|
@@ -12,14 +12,14 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 | Domínio: `Product`, `StockLevel`, `StockReservation`, `ReservationPolicy`, invariantes INV-01 a INV-04 | ✅ Validado (testes unitários) |
 | Migrations `0003`–`0006`: `products`, `stock_levels`, `stock_reservations` (`UNIQUE(order_id)`), `stock_adjustments` | ✅ Validado (Testcontainers e smoke) |
 | Consumo de `orders.created`: decisão durável `RESERVED` ou `REJECTED` por pedido | ✅ Validado com Kafka real |
-| Consumo de `orders.confirmed` (confirmação) e `payments.denied` (compensação) | ✅ Validado: na Fase 3 com eventos publicados pelos testes; na Fase 4 com os produtores reais (Orders e Payments), no módulo `e2e-tests` |
+| Consumo de `orders.confirmed` (confirmação) e `payments.denied` (compensação) | ✅ Validado: com eventos publicados pelos testes e com os produtores reais (Orders e Payments), no módulo `e2e-tests` |
 | Transactional Inbox (`processed_messages`) e Outbox (`inventory.reserved`, `inventory.insufficient-stock`, `inventory.released`) | ✅ Validado |
 | Lock pessimista em `stock_levels` com `lock_timeout` de 2s; concorrência real com até 20 threads | ✅ Validado |
 | Retry bloqueante e DLT por assinatura (`<tópico>.inventory-service.dlt`) | ✅ Validado |
 | API REST de catálogo, saldos, ajustes idempotentes e leitura de reservas (RFC 9457, OpenAPI) | ✅ Validado |
-| Reconciliação: reservas `RESERVED` antigas e verificação de INV-13 — **só diagnostica**, nunca libera estoque por idade (`ReconcileInventoryUseCase`) | 🟢 Fase 5 (`InventoryReconciliationIT`) |
-| Replay das 3 DLTs pelo `ops-cli` ([runbook](../docs/operations/dlt-runbook.md)) | 🟢 Fase 5 (`ReliabilityIT`) |
-| Métricas expostas (Prometheus) e tracing: `saga.step` para `stock.reserve`, `stock.confirm` e `stock.release` (compensação), contexto do pedido herdado pelo outbox, lag e DLT; logs JSON com `orderId`/`eventId` | 🟢 Fase 6 ([observability.md](../docs/operations/observability.md)) |
+| Reconciliação: reservas `RESERVED` antigas e verificação de INV-13 — **só diagnostica**, nunca libera estoque por idade (`ReconcileInventoryUseCase`) | ✅ Validado (`InventoryReconciliationIT`) |
+| Replay das 3 DLTs pelo `ops-cli` ([runbook](../docs/operations/dlt-runbook.md)) | ✅ Validado (`ReliabilityIT`) |
+| Métricas expostas (Prometheus) e tracing: `saga.step` para `stock.reserve`, `stock.confirm` e `stock.release` (compensação), contexto do pedido herdado pelo outbox, lag e DLT; logs JSON com `orderId`/`eventId` | ✅ Validado ([observability.md](../docs/operations/observability.md)) |
 
 ## API (`/api/v1`)
 
@@ -86,4 +86,4 @@ Contratos: [contracts/events](../contracts/README.md) e [catálogo de eventos](.
 | `InventoryKafkaOutageIT` | Decisão de reserva e **liberação da compensação** (E2E-18) tomadas com o broker pausado são publicadas uma vez quando ele volta; o saldo volta uma única vez |
 | `InventoryServiceFoundationIT`, `PostgresLeastPrivilegeIT`, `HexagonalArchitectureTest` | Migrations, tópicos e DLTs, health, menor privilégio, camadas |
 
-Documentação: [ADR-007 — concorrência do estoque](../docs/adr/ADR-007-inventory-concurrency-control.md) · [máquina de estados da reserva](../docs/architecture/state-machines.md#2-stockreservation-inventory-service) · [evidências da Fase 3](../docs/testing/evidence/phase-3.md).
+Documentação: [ADR-007 — concorrência do estoque](../docs/adr/ADR-007-inventory-concurrency-control.md) · [máquina de estados da reserva](../docs/architecture/state-machines.md#2-stockreservation-inventory-service) · [evidências de concorrência, Inbox e DLT](../docs/testing/evidence/phase-3.md).

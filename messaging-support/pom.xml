@@ -50,13 +50,13 @@
             <optional>true</optional>
         </dependency>
         <dependency>
-            <!-- optional: trace context capture and relay spans exist only when the service has a Tracer (Phase 6) -->
+            <!-- optional: trace context capture and relay spans exist only when the service has a Tracer -->
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing</artifactId>
             <optional>true</optional>
         </dependency>
         <dependency>
-            <!-- optional: the OTLP log appender is installed only when the service ships OpenTelemetry (Phase 6) -->
+            <!-- optional: the OTLP log appender is installed only when the service ships OpenTelemetry -->
             <groupId>io.opentelemetry.instrumentation</groupId>
             <artifactId>opentelemetry-logback-appender-1.0</artifactId>
             <optional>true</optional>
@@ -129,7 +129,7 @@
             <artifactId>archunit</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Phase 6: real W3C propagation through the OpenTelemetry bridge, spans read from an in-memory exporter -->
+        <!-- real W3C propagation through the OpenTelemetry bridge, spans read from an in-memory exporter -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing-bridge-otel</artifactId>

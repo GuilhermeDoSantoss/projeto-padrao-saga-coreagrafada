@@ -1,4 +1,4 @@
-# Runbook — confiabilidade, DLTs e reconciliação (Fase 5)
+# Runbook — confiabilidade, DLTs e reconciliação
 
 > Como diagnosticar e recuperar a saga depois de falhas. Decisões: [ADR-014](../adr/ADR-014-timeouts-retries-reconciliation.md) (retries, DLT, reconciliação) e [ADR-017](../adr/ADR-017-dlt-replay-operations.md) (replay auditado). Evidências: [phase-5.md](../testing/evidence/phase-5.md).
 > **Regra de ouro:** nada aqui muda o estado de negócio "por tempo". Um pedido parado não é cancelado, uma reserva antiga não é liberada e um pagamento `UNKNOWN` não vira `DENIED`. A recuperação acontece pelos eventos: entrega tardia ou replay de DLT.
@@ -15,7 +15,7 @@
 - **Os ~91 s são só a soma das esperas entre tentativas.** Com o banco parado, cada tentativa também espera o pool ou o `socketTimeout` antes de falhar: na demonstração com a política de produção, o evento chegou à DLT **171 s** depois do pedido ([phase-5.md §1](../testing/evidence/phase-5.md#1-a-lacuna-dos-91-s-demonstrada)).
 - Se a própria publicação na DLT falhar, o offset não é confirmado e o registro volta depois de 30 s. Ele nunca é descartado em silêncio.
 - Os números estão em `saga.messaging.consumer.retry.*` e são verificados por `DeadLetterErrorHandlersTest`. Os E2E usam 4 entregas, só para caber no tempo do teste.
-- Desde a Fase 5, toda conexão de banco tem **timeout de socket** (30 s) e validação de conexão de no máximo 2 s. Assim, um banco que para de responder vira erro técnico (retry, e depois DLT) no consumidor e `503` na API: em até 5 s quando a requisição espera vaga no pool, e em até cerca de 35 s quando a conexão congela no meio da consulta (`socketTimeout` de 30 s mais a espera do pool). Nunca é uma espera sem limite (F5-D01).
+- Toda conexão de banco tem **timeout de socket** (30 s) e validação de conexão de no máximo 2 s. Assim, um banco que para de responder vira erro técnico (retry, e depois DLT) no consumidor e `503` na API: em até 5 s quando a requisição espera vaga no pool, e em até cerca de 35 s quando a conexão congela no meio da consulta (`socketTimeout` de 30 s mais a espera do pool). Nunca é uma espera sem limite (F5-D01).
 
 ## 2. Inventário das 8 DLTs
 

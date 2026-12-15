@@ -1,6 +1,6 @@
-# Runbook — Fase 1 (Foundation & Infrastructure)
+# Runbook — execução local e infraestrutura
 
-> Guia de execução, topologia e troubleshooting da fundação. Todos os comandos foram executados no ambiente de nuvem do Claude Code. As evidências estão em [phase-1.md](../testing/evidence/phase-1.md).
+> Guia de execução, topologia e troubleshooting da infraestrutura local. Todos os comandos foram executados no ambiente de nuvem do Claude Code. As evidências estão em [phase-1.md](../testing/evidence/phase-1.md).
 
 ## 1. Pré-requisitos
 
@@ -66,7 +66,7 @@ Desde a revisão final, o Actuator fica numa **porta de gerenciamento** própria
 
 - `health` mostra o status de cada componente (`db`, `kafkaBroker`, `kafkaTopics`, `diskSpace`...) **sem detalhes** (`show-details=never`).
 - **Readiness = `readinessState` + `db`.** O Kafka fica fora de propósito: com o broker indisponível, o serviço continua *ready*, e o `health` geral responde 503 com `kafkaBroker` DOWN. Comportamento validado por `KafkaOutageIT` e no teste ao vivo (evidências, seção 5).
-- Endpoints expostos: `health` e `info`; desde a Fase 6, também `prometheus` ([observability.md](observability.md)).
+- Endpoints expostos: `health`, `info` e `prometheus`, só na porta de gerenciamento ([observability.md](observability.md)).
 
 ## 5. Topologia do Kafka
 
@@ -88,7 +88,7 @@ Desde a revisão final, o Actuator fica numa **porta de gerenciamento** própria
 | `inventory.reserved`, `inventory.insufficient-stock`, `inventory.released` | inventory-service |
 | `payments.authorized`, `payments.denied` | payments-service |
 
-As DLTs (`<tópico>.<serviço>.dlt`) serão declaradas pelos consumidores nas Fases 2–5, na mesma lista `owned` (com `partitions: 1` e `retention: 14d`).
+As 8 DLTs (`<tópico>.<serviço>.dlt`) são declaradas por cada serviço consumidor na mesma lista `owned`, com `partitions: 1` e `retention: 14d` ([dlt-runbook.md](dlt-runbook.md#2-inventário-das-8-dlts)).
 
 ## 6. Bancos de dados
 
@@ -100,12 +100,12 @@ As DLTs (`<tópico>.<serviço>.dlt`) serão declaradas pelos consumidores nas Fa
 
 - Para usar instâncias MySQL independentes no futuro, basta apontar `ORDERS_DB_URL` e `PAYMENTS_DB_URL` para hosts diferentes. O código não muda.
 - O isolamento é `READ COMMITTED` nos três bancos (pool Hikari e servidor MySQL).
-- Na Fase 1, o schema tem só as tabelas técnicas `outbox_events` e `processed_messages`, mais as tabelas de controle do Liquibase.
+- Cada banco tem as tabelas técnicas `outbox_events` e `processed_messages`, as tabelas do próprio domínio e as de controle do Liquibase.
 - Changesets aplicados nunca são editados. Correções sempre entram como um changeset novo, e cada changeset tem `--rollback`.
 
 ## 7. Perfil leve (notebook com ~4 GB)
 
-- Rode apenas o perfil `core` e de um a três serviços. A observabilidade (Fase 6) é um perfil separado (`observability`, ~0,5 GiB a mais, medido).
+- Rode apenas o perfil `core` e de um a três serviços. A observabilidade é um perfil separado (`observability`, ~0,5 GiB a mais, medido).
 - `SERVICE_JAVA_OPTS` padrão: `-Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k`.
 - Consumo medido em repouso (nuvem): Kafka 300 MiB, MySQL 198 MiB, PostgreSQL 42 MiB e cerca de 292 MiB de RSS por serviço, **~1,4 GiB no total**. No notebook, IDE e navegador somam a isso.
 - Testes de integração no notebook: um módulo por vez (`./mvnw -pl <módulo> -am verify`). O build completo roda no CI.

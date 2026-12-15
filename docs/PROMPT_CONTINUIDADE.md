@@ -1,22 +1,28 @@
 # SAGA COMMERCE — CONTINUIDADE, CORREÇÕES PENDENTES E FINALIZAÇÃO DO PROJETO
 
-> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado na **PR 2 da revisão final** (base `main` `06b978b`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
+> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado na **PR 3 da revisão final** (base `main` `44ecfb8`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
 
 ---
 
 Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Processing** no repositório `GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada`. Não reinicie o projeto, não recrie serviços e não troque a arquitetura. Atue como Principal Software Engineer, Tech Lead e Product Manager, com relatórios em português brasileiro, código e commits em inglês (Conventional Commits).
 
-## 1. Estado real do repositório (2026-12-15, revisão final, PR 2)
+## 1. Estado real do repositório (2026-12-15, revisão final, PR 3)
 
-- **`main` = `06b978b`** (merge do [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41), PR 1 da revisão final, em 2026-12-15T10:43:14Z). CI de push verde nos 3 jobs (run 49521551100). É o branch padrão e a única fonte da verdade.
+- **`main` = `44ecfb8`** (merge do [#42](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/42), PR 2 da revisão final, em 2026-12-15T17:55:24Z). CI de push verde nos 3 jobs (run 49608443515). É o branch padrão e a única fonte da verdade.
 - **Revisão final em três PRs sequenciais:**
   - **PR 1** (correções): integrada.
-  - **PR 2** (segurança, arquitetura, dependências, performance e SLOs): branch `claude/final-review-pr2`, a partir de `06b978b`, um único PR contra `main`. Gate `ba06cf6`: **550 testes, 0 falhas** (330 unitários e de arquitetura, 196 de integração, 24 E2E); SpotBugs 0; smoke 76/76 e 34/34. Evidências em `docs/testing/evidence/final-review-pr2.md`, `performance-baseline.md` e `docs/operations/slos.md`. **Confira no GitHub se ela já foi integrada.**
-  - **PR 3** (README, roadmap visual, diagramas e apresentação): só depois da PR 2 integrada e validada em `main`.
+  - **PR 2** (segurança, arquitetura, dependências, performance e SLOs): integrada (#42). Gate `ba06cf6`: **550 testes, 0 falhas** (330 unitários e de arquitetura, 196 de integração, 24 E2E); SpotBugs 0; smoke 76/76 e 34/34. Evidências em `docs/testing/evidence/final-review-pr2.md`, `performance-baseline.md` e `docs/operations/slos.md`.
+  - **PR 3** (README, roadmap visual, diagramas, roteiros de vídeo): branch `claude/final-portfolio-presentation`, a partir de `44ecfb8`, um único PR contra `main`. Só documentação, imagens, comentários e o script `scripts/demo-saga-flows.sh`; nenhuma mudança de comportamento. **Confira no GitHub se ela já foi integrada.**
 - **E2E: 19 de 20 cenários validados** (E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
 - **Proteção de `main` ativa** (ruleset `main-protection`, id 29554232, 4 checks obrigatórios, `bypass_actors: []`). Não tente contorná-la.
 - **O responsável costuma integrar PRs pela interface**, às vezes antes do CI terminar. Depois de cada push, confira se o PR já existe ou já foi integrado, e registre o estado real.
-- **Regra de apresentação pública (desde a PR 2):** o README, o roadmap público, os badges e as legendas não ganham mais "Fase N"; o projeto é apresentado como microtarefas incrementais. Registros internos (checklist, ADRs, evidências) mantêm a nomenclatura original. A reformulação visual é da PR 3.
+- **Regra de apresentação pública (desde a PR 2):** o README, o roadmap público, os badges e as legendas não ganham mais "Fase N"; o projeto é apresentado como microtarefas incrementais. Registros internos (checklist, ADRs, evidências, documentos de serviço marcados como "registro da implementação") mantêm a nomenclatura original. A PR 3 aplicou a regra ao README, aos READMEs de módulos, aos guias e aos comentários de código.
+
+### 1.0 O que a PR 3 entregou (não refazer; conferir)
+- README reescrito por capacidades: banner, arquitetura e roadmap em SVG gerados por `docs/assets/generate_assets.py` (rodar de novo depois de editar o script; não editar os SVGs à mão), 4 capturas reais recortadas em `docs/assets/img/`, coreografia × orquestração, três desfechos em Mermaid, guia de execução verificado.
+- `scripts/demo-saga-flows.sh` (desfechos A, B e C com conferência dos estados e saldos) e `docs/presentation/roteiros-video.md` (roteiros de 3–4 e 10–15 min). O vídeo **não** foi gravado.
+- Índice `docs/README.md` por tema; `docs/architecture/diagrams.md` §2 com a topologia real do Compose.
+- **Restam ao responsável:** licença (PEND-GOV-04; recomendação Apache-2.0), limpeza de branches (PEND-GOV-07), gravação do vídeo (P7-20). Baixa severidade: PEND-F7-02 a F7-06.
 
 ### 1.1 O que a PR 2 entregou (não refazer; conferir)
 - **Segurança:**

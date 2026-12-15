@@ -1,4 +1,6 @@
-# Inventory Service — arquitetura implementada (Fase 3)
+# Inventory Service — arquitetura implementada
+
+> **Registro da implementação.** Este documento descreve o serviço como ele foi entregue e preserva o contexto daquele momento (inclusive o que ainda não existia). Para o estado atual, veja o [README do módulo](../../inventory-service/README.md), os [diagramas](diagrams.md) e as [máquinas de estado](state-machines.md).
 
 > Descreve o **código que existe** no fim da Fase 3. O Inventory já consome `orders.created`, `orders.confirmed` e `payments.denied`, mas **os produtores de `orders.confirmed` e `payments.denied` só existem a partir da Fase 4**: até lá, esses fluxos são exercitados com eventos publicados pelos testes (e manualmente no smoke). A saga completa ainda **não** roda de ponta a ponta.
 > Decisões: [ADR-002](../adr/ADR-002-bounded-contexts-and-hexagonal.md), [ADR-005](../adr/ADR-005-transactional-outbox-polling.md), [ADR-006](../adr/ADR-006-transactional-inbox-idempotency.md), [ADR-007](../adr/ADR-007-inventory-concurrency-control.md), [ADR-013](../adr/ADR-013-event-contract-versioning.md), [ADR-014](../adr/ADR-014-timeouts-retries-reconciliation.md). Evidências: [phase-3.md](../testing/evidence/phase-3.md).

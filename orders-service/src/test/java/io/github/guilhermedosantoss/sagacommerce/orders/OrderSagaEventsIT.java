@@ -57,7 +57,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Phase 4 gate of Orders as a saga participant, against real MySQL and Kafka: the four consumed outcomes
+ * Gate of Orders as a saga participant, against real MySQL and Kafka: the four consumed outcomes
  * (blueprint §13), their interleavings and duplicates, late events against terminal states, orders.confirmed
  * through the outbox, dead-letter routing, serialization of concurrent events on the order row and the
  * preservation of {@code stalled_since} (PEND-F2-08).
@@ -252,7 +252,7 @@ class OrderSagaEventsIT {
         assertThat(jdbc.queryForObject(
                                 "SELECT stalled_since FROM orders WHERE id = ?", java.sql.Timestamp.class, bytes(order))
                         .toInstant())
-                .as("owned by the reconciliation (Phase 5), never erased by a transition")
+                .as("owned by the reconciliation, never erased by a transition")
                 .isEqualTo(stalled);
     }
 

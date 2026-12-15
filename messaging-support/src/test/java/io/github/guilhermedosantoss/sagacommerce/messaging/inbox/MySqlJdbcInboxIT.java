@@ -5,7 +5,7 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.mysql.MySQLContainer;
 
-/** Inbox against MySQL 8.4 (Orders and Payments, Phase 4). */
+/** Inbox against MySQL 8.4 (Orders and Payments). */
 class MySqlJdbcInboxIT extends AbstractJdbcInboxIT {
 
     static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.13");

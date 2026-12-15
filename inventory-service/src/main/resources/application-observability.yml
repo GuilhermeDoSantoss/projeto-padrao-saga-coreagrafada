@@ -1,4 +1,4 @@
-# Observability profile (Phase 6, ADR-010): used with the Compose profile "observability".
+# Observability profile (ADR-010): used with the Compose profile "observability".
 # Traces and logs go over OTLP/HTTP to the OpenTelemetry Collector, which forwards them to Jaeger and Loki;
 # Prometheus scrapes /actuator/prometheus. Every trace is sampled so a demonstration is reproducible.
 management:

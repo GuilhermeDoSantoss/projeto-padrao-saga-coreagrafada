@@ -23,7 +23,7 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
-        <!-- Phase 6 (ADR-010): Micrometer Tracing bridged to OpenTelemetry, OTLP export of traces and logs.
+        <!-- ADR-010: Micrometer Tracing bridged to OpenTelemetry, OTLP export of traces and logs.
              Metrics are scraped by Prometheus (D8), so the OTLP metrics registry of the starter is excluded. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

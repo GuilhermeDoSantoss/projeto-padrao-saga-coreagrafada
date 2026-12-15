@@ -1,4 +1,6 @@
-# Payments Service — arquitetura implementada (Fase 4)
+# Payments Service — arquitetura implementada
+
+> **Registro da implementação.** Este documento descreve o serviço como ele foi entregue e preserva o contexto daquele momento (inclusive o que ainda não existia). Para o estado atual, veja o [README do módulo](../../payments-service/README.md), os [diagramas](diagrams.md) e as [máquinas de estado](state-machines.md).
 
 > Descreve o **código que existe** no fim da Fase 4. O pagamento é **simulado**: nenhum dinheiro é movimentado, não há gateway, PIX ou cartão reais ([ADR-009](../adr/ADR-009-simulated-payment-provider.md)).
 > Decisões: [ADR-002](../adr/ADR-002-bounded-contexts-and-hexagonal.md), [ADR-005](../adr/ADR-005-transactional-outbox-polling.md), [ADR-006](../adr/ADR-006-transactional-inbox-idempotency.md), [ADR-009](../adr/ADR-009-simulated-payment-provider.md), [ADR-014](../adr/ADR-014-timeouts-retries-reconciliation.md). Evidências: [phase-4.md](../testing/evidence/phase-4.md).

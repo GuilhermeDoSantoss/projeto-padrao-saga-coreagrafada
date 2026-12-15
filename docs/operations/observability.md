@@ -1,4 +1,4 @@
-# Observabilidade — guia de operação (Fase 6)
+# Observabilidade — guia de operação
 
 > Decisão de arquitetura: [ADR-010](../adr/ADR-010-distributed-observability.md). Evidências da execução real:
 > [phase-6.md](../testing/evidence/phase-6.md). Roteiro de demonstração: [observability-demo-script.md](observability-demo-script.md).
@@ -53,7 +53,7 @@ Princípios que guiaram a implementação:
 scripts/init-env.sh
 ```
 
-O `.env` gerado inclui `GRAFANA_ADMIN_PASSWORD` aleatória (usuário `admin`). Se o seu `.env` é anterior à Fase 6,
+O `.env` gerado inclui `GRAFANA_ADMIN_PASSWORD` aleatória (usuário `admin`). Se o seu `.env` foi gerado antes da observabilidade,
 acrescente a variável manualmente (veja `.env.example`) ou regenere com `scripts/init-env.sh --force` (atenção: novas
 senhas de banco exigem recriar os volumes).
 
@@ -201,7 +201,7 @@ Consultas úteis (Grafana → Explore → Loki):
 Expostas em `/actuator/prometheus` (o actuator HTTP expõe somente `health`, `info` e `prometheus`). Todas recebem a
 tag `application` e o Prometheus acrescenta `service` (do alvo de scrape).
 
-### 5.1 Métricas da saga (criadas na Fase 6)
+### 5.1 Métricas da saga
 
 | Métrica Prometheus | Tipo | Labels | Significado |
 |---|---|---|---|
@@ -220,7 +220,7 @@ tag `application` e o Prometheus acrescenta `service` (do alvo de scrape).
 `saga_duration` é registrado uma única vez por saga: só a transição **aplicada** que leva a um estado terminal o
 mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).
 
-### 5.2 Métricas reutilizadas (Fase 5)
+### 5.2 Métricas da reconciliação e das DLTs
 
 | Métrica Prometheus | Significado |
 |---|---|
@@ -250,7 +250,7 @@ histogram_quantile(0.50, sum by (le, operation) (rate(payment_provider_seconds_b
 ```
 
 Os valores medidos no ambiente local são **de demonstração** (volume pequeno, uma máquina), não uma baseline de
-capacidade; a revisão de performance é pendência da Fase 7.
+capacidade. O benchmark com carga controlada está em [performance-baseline.md](../testing/evidence/performance-baseline.md).
 
 ## 6. Cardinalidade
 

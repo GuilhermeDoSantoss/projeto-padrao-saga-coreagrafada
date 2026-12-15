@@ -13,7 +13,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Phase 4 gate, Payments side: inventory.reserved from Kafka → inbox → PENDING → worker → provider (outside any
+ * Payments gate: inventory.reserved from Kafka → inbox → PENDING → worker → provider (outside any
  * transaction) → AUTHORIZED / DENIED / UNKNOWN → outbox → Kafka, with the simulator scenarios of decision D11.
  */
 class PaymentFlowIT extends PaymentsIntegrationTest {

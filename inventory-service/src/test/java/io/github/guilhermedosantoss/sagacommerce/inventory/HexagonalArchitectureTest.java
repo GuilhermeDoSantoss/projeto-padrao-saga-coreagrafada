@@ -9,7 +9,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 /**
- * Dependency rules of ADR-002. Every layer has classes since Phase 3, so an empty subject now fails the rule
+ * Dependency rules of ADR-002. Every layer has classes, so an empty subject fails the rule
  * instead of passing silently (PEND-F1-02).
  */
 class HexagonalArchitectureTest {

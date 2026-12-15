@@ -1,6 +1,6 @@
-# Roteiro de demonstração — observabilidade (Fase 6)
+# Roteiro de demonstração — observabilidade
 
-Roteiro técnico para a apresentação e o vídeo (a gravação é da Fase 7). Cada passo usa a stack real; as capturas de
+Roteiro técnico para a apresentação e o vídeo (os roteiros completos estão em [roteiros-video.md](../presentation/roteiros-video.md)). Cada passo usa a stack real; as capturas de
 referência ficam em [docs/testing/evidence/img/](../testing/evidence/img/) e foram produzidas com estes comandos.
 Duração estimada: 12 a 15 minutos.
 
@@ -65,7 +65,7 @@ Mostrar o diagrama da §1 de [observability.md](observability.md).
    continua o mesmo (o `outbox publish` aparece com o atraso real).
 2. **Telemetria fora**: `docker pause saga-commerce-jaeger-1`; criar um pedido; ele é confirmado normalmente.
    Despausar: os spans exportados durante a pausa foram descartados — o negócio não depende do backend de tracing.
-3. **DLT e replay**: `scripts/demo-long-outage.sh` (Fase 5). No Grafana, `saga_dlt_records` sobe e o alerta
+3. **DLT e replay**: `scripts/demo-long-outage.sh`. No Grafana, `saga_dlt_records` sobe e o alerta
    `DeadLetterRecordsRetained` dispara; após o replay auditado, `saga_replays_received_total` registra o reprocessamento
    e o trace do pedido ganha os spans do replay.
 

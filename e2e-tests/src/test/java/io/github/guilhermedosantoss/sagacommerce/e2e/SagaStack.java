@@ -34,7 +34,7 @@ final class SagaStack {
     static final String MYSQL_IMAGE = "mysql:8.4.13";
     static final String POSTGRES_IMAGE = "postgres:18.7";
     static final String KAFKA_IMAGE = "apache/kafka:4.3.2";
-    /** Trace backend of the E2E suite (Phase 6): the services export OTLP straight to it, sampling every trace. */
+    /** Trace backend of the E2E suite: the services export OTLP straight to it, sampling every trace. */
     static final String JAEGER_IMAGE = "jaegertracing/jaeger:2.20.0";
 
     static final int JAEGER_OTLP_HTTP = 4318;
@@ -120,7 +120,7 @@ final class SagaStack {
                 // also reads it as "connection.timeout" and calls HikariDataSource.getConnection() to bind it, which
                 // starts the pool before it is configured.
                 Map.entry("SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT", "1000"),
-                // Observability (Phase 6): every trace sampled and exported to Jaeger with a short batch delay, so a
+                // Observability: every trace sampled and exported to Jaeger with a short batch delay, so a
                 // test can read the trace a few seconds after the saga ends. Logs are not exported (no Loki here).
                 Map.entry("MANAGEMENT_TRACING_SAMPLING_PROBABILITY", "1.0"),
                 Map.entry(

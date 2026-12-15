@@ -8,7 +8,7 @@ Infraestrutura local do Saga Commerce ([ADR-011](../../docs/adr/ADR-011-docker-f
 |---|---|---|
 | `core` | `kafka` (`apache/kafka:4.3.2`, KRaft), `mysql` (`mysql:8.4.13`, `orders_db` e `payments_db`), `postgres` (`postgres:18.7`, `inventory_db`) | Sempre que algum serviço for executado |
 | `tools` | `kafka-ui` (`kafbat/kafka-ui:v1.5.1`, em `127.0.0.1:8090`) | Depuração pontual |
-| `observability` | `otel-collector` (`otel/opentelemetry-collector-contrib:0.167.0`, OTLP em `127.0.0.1:4317/4318`), `jaeger` (`jaegertracing/jaeger:2.20.0`, UI em `:16686`), `loki` (`grafana/loki:3.7.11`, `:3100`), `prometheus` (`prom/prometheus:v3.17.0`, `:9090`), `grafana` (`grafana/grafana:13.4.0`, `:3000`) | Traces, logs, métricas e dashboards (Fase 6). Suba junto com `core` e rode os serviços com `SPRING_PROFILES_ACTIVE=demo,observability`. Configuração em `observability/`; guia em [observability.md](../../docs/operations/observability.md) |
+| `observability` | `otel-collector` (`otel/opentelemetry-collector-contrib:0.167.0`, OTLP em `127.0.0.1:4317/4318`), `jaeger` (`jaegertracing/jaeger:2.20.0`, UI em `:16686`), `loki` (`grafana/loki:3.7.11`, `:3100`), `prometheus` (`prom/prometheus:v3.17.0`, `:9090`), `grafana` (`grafana/grafana:13.4.0`, `:3000`) | Traces, logs, métricas e dashboards. Suba junto com `core` e rode os serviços com `SPRING_PROFILES_ACTIVE=demo,observability`. Configuração em `observability/`; guia em [observability.md](../../docs/operations/observability.md) |
 
 Os serviços continuam rodando no host (`scripts/start-services.sh`); o Prometheus os alcança por `host.docker.internal`. Collector e Loki usam imagens *distroless* (sem shell para health check do Docker): a prontidão deles é verificada por HTTP no `scripts/observability-smoke.sh` e a disponibilidade pelo alerta `TelemetryPipelineDown`.
 
@@ -46,4 +46,4 @@ Para apagar também os volumes (Kafka, MySQL e PostgreSQL):
 scripts/infra-down.sh --volumes
 ```
 
-Guia completo e troubleshooting: [runbook da Fase 1](../../docs/operations/phase-1-runbook.md).
+Guia completo e troubleshooting: [runbook de execução](../../docs/operations/phase-1-runbook.md).
