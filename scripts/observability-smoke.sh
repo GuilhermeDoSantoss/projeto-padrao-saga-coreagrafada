@@ -153,8 +153,9 @@ check "Loki: consumer logs are searchable by orderId (MDC attribute)" eventually
 promql() { curl -fsS -G "$PROMETHEUS/api/v1/query" --data-urlencode "query=$1"; }
 prom_positive() { promql "$1" | jq -e '[.data.result[].value[1] | tonumber] | add > 0' >/dev/null; }
 prom_number() { promql "$1" | jq -e '.data.result | length > 0 and (.[0].value[1] != "NaN")' >/dev/null; }
-check "Prometheus: the three services are scraped (up == 1)" \
-    eventually 60 test "$(promql 'sum(up{job="saga-services"})' | jq -r '.data.result[0].value[1]')" == "3"
+# a function, so that eventually re-runs the query (a $(...) argument would be evaluated only once)
+services_up() { [[ "$(promql 'sum(up{job="saga-services"})' | jq -r '.data.result[0].value[1]')" == "3" ]]; }
+check "Prometheus: the three services are scraped (up == 1)" eventually 60 services_up
 check "Prometheus: sagas confirmed recorded" eventually 60 prom_positive 'sum(saga_duration_seconds_count{outcome="CONFIRMED"})'
 check "Prometheus: compensation recorded (stock.release RELEASED)" \
     eventually 60 prom_positive 'sum(saga_step_seconds_count{step="stock.release",outcome="RELEASED"})'

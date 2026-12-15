@@ -55,6 +55,10 @@ public final class OpsCli {
                 .contains(command)) {
             return usage("unknown command " + command); // before connecting to the cluster
         }
+        String problem = unexpectedArguments(command, args);
+        if (problem != null) {
+            return usage(problem); // also before connecting: a typo must never widen a replay
+        }
         try (var replayer = new DltReplayer(bootstrap, new ReplayPolicy(MAX_REPLAYS), Clock.systemUTC())) {
             return switch (command) {
                 case "inventory" -> inventory(replayer);
@@ -187,6 +191,36 @@ public final class OpsCli {
     }
 
     /** Removes {@code name value} from the arguments and returns the value. */
+    /**
+     * Rejects anything a command would not consume. Without this check, a misspelt option was left over and ignored:
+     * {@code replay dlt --recrod dlt:0:5 ...} replayed every eligible record instead of one (review finding F6).
+     *
+     * @return the problem, or {@code null} if the arguments are exactly what the command takes
+     */
+    static String unexpectedArguments(String command, List<String> args) {
+        List<String> rest = new ArrayList<>(args);
+        List<String> valued =
+                switch (command) {
+                    case "replay" -> List.of("--record", "--operator", "--reason", "--ready-url");
+                    case "resolve" -> List.of("--operator", "--reason");
+                    default -> List.of();
+                };
+        for (String name : valued) {
+            while (option(rest, name).isPresent()) {
+                // consumed; --record may repeat
+            }
+        }
+        if (command.equals("replay")) {
+            rest.remove("--skip-ready-check");
+            rest.remove("--dry-run");
+        }
+        int positional = List.of("inventory", "audit").contains(command) ? 0 : 1;
+        if (rest.size() > positional || rest.stream().anyMatch(arg -> arg.startsWith("--"))) {
+            return command + ": unexpected argument(s) in " + rest + " (check the spelling of the options)";
+        }
+        return null;
+    }
+
     static Optional<String> option(List<String> args, String name) {
         int index = args.indexOf(name);
         if (index < 0) {
