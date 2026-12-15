@@ -600,7 +600,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 
 | Estado | Tarefas |
 |---|---|
-| ✅ Concluídas e validadas | Fases 0 a 6 e a PR 1 da revisão final (em `main` `06b978b`, CI verde); PR 2 da revisão final validada no Claude Code (segurança, arquitetura, dependências, performance e SLOs); auditoria geral; branch padrão = `main`; proteção de `main` ativa; JSON Schemas 7/7; perfis Spring; *Dependency review* |
+| ✅ Concluídas e validadas | Fases 0 a 6, PR 1 e PR 2 da revisão final (em `main` `44ecfb8`, CI verde); PR 3 da revisão final validada no Claude Code (README, diagramas, demonstrações e roteiros); auditoria geral; branch padrão = `main`; proteção de `main` ativa; JSON Schemas 7/7; perfis Spring; *Dependency review* |
 | 🔵 Em andamento | Revisão final: PR 3 (apresentação) em revisão no GitHub; material de vídeo pronto, gravação pendente (evidências e capturas das Fases 2 a 6 preservadas) |
 | ⚪ Pendentes (Fase 7, plano na seção 5) | P7-20 (gravação do vídeo); PEND-F7-02 a F7-06 (baixa severidade) |
 | 🔴 Bloqueadas (decisão do responsável) | Licença (PEND-GOV-04); apagar branches antigos (PEND-GOV-07) |
@@ -664,6 +664,9 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | **Revisão final, PR 2** — `./mvnw clean verify` | Claude Code (*worktree* limpo de `ba06cf6`, término 2026-12-15T12:59:58Z, 16:35 min) | **550 testes, 0 falhas** (330 unitários e de arquitetura, 196 de integração, 24 E2E); SpotBugs 0; Spotless ok; JaCoCo de linhas entre 76,0% e 94,5% | ✅ |
 | **Revisão final, PR 2** — smokes | Claude Code (stack recriada com volumes novos, perfis `demo,observability`, código final) | Funcional **76/76**; observabilidade **34/34** (depois da correção do Jaeger; antes, 33/34 pelo OOM) | ✅ |
 | **Revisão final, PR 2** — alertas, dependências, scripts e workflows | Claude Code | `check-alert-rules.sh` (37 regras, testes `promtool` aprovados); disparo e recuperação na stack real; OSV 0 avisos; `actionlint`, `shellcheck`, `check-image-versions.sh`, `docker compose config` e gitleaks sem achados | ✅ |
+| **Revisão final, PR 3** — `./mvnw clean verify` | Claude Code (*worktree* limpo de `6823442`, término 2026-12-15T18:33:04Z; os commits seguintes só alteram Markdown) | **550 testes, 0 falhas** (330 unitários e de arquitetura, 196 de integração, 24 E2E); SpotBugs 0 nos 5 módulos; JaCoCo de linhas 76,0 % (ops-cli) a 94,5 % (Inventory); Spotless aprovado |
+| **Revisão final, PR 3** — stack real | Claude Code (volumes novos, perfis `demo,observability`) | Smoke funcional **76/76**; observabilidade **34/34**; `demo-saga-flows.sh` A/B/C conferidos (saldo `{3,0,0}` → `{2,0,1}`); `demo-long-outage.sh`: DLT em 152 s, nada reprocessa sozinho, 1 replay auditado → `CONFIRMED`, segundo replay publica 0 |
+| **Revisão final, PR 3** — estáticos e documentação | Claude Code | shellcheck e actionlint 0; `docker compose config` (núcleo e `observability`); `check-alert-rules.sh` aprovado; OSV 156 dependências, 0 avisos; gitleaks antes de cada commit; links relativos 0 quebrados; Mermaid 16 blocos renderizados, 0 falhas; SVGs gerados e renderizados para conferência |
 | **Baseline atual** — CI de push de `main` (`3672149`) | GitHub Actions | [49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514): **426 testes** (234 + 174 + 18 E2E), SpotBugs 0, gitleaks verde | ✅ |
 | **Fase 2** — CI do PR #17 | GitHub Actions (head `fa6b9f9`) | Push [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850): success em todos os jobs. PR [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137): gitleaks, build (29+55+3+3 testes) e integração (22+25+13+9) com success; *Dependency review* com failure: "Dependency graph is not enabled" | ✅ (jobs de código) · 🔴 Dependency review |
 | Smoke test (stack completa, Fase 1) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
@@ -695,6 +698,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | Execução real da Fase 6 (traces A–D, Loki, Prometheus, Grafana, smoke, testes, defeitos, revisão independente) e verificação depois do merge (`db544e5`) | [testing/evidence/phase-6.md](testing/evidence/phase-6.md) |
 | Revisão final, PR 1: revisão independente, achados, correções e gate | [final-review-pr1.md](testing/evidence/final-review-pr1.md) |
 | Revisão final, PR 2: segurança, arquitetura, dependências, performance, SLOs e gate | [final-review-pr2.md](testing/evidence/final-review-pr2.md), [performance-baseline.md](testing/evidence/performance-baseline.md), [slos.md](operations/slos.md), [benchmark/](testing/evidence/benchmark/) |
+| Revisão final, PR 3: apresentação do portfólio | [README](../README.md), [diagrams.md](architecture/diagrams.md), [roteiros-video.md](presentation/roteiros-video.md), [docs/assets/](assets/), [`scripts/demo-saga-flows.sh`](../scripts/demo-saga-flows.sh) |
 | Operação da observabilidade e roteiro de demonstração | [operations/observability.md](operations/observability.md), [operations/observability-demo-script.md](operations/observability-demo-script.md) |
 | Cenários E2E | [testing/E2E_SCENARIOS.md](testing/E2E_SCENARIOS.md) |
 
