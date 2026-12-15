@@ -174,10 +174,21 @@ class ReliabilityIT extends SagaEndToEndTest {
         stack.pause(stack.mysql);
         UUID order;
         try {
-            Response refused = placeOrder(UUID.randomUUID().toString(), "demo-customer-r4", product, 1, "PIX");
+            // bounded, not instant: the request may wait for a pool slot (5 s) and then for the socket timeout of a
+            // connection that froze mid-query (5 s here, 30 s in production)
+            long started = System.nanoTime();
+            Response refused = post(
+                    "orders-service",
+                    "/api/v1/orders",
+                    UUID.randomUUID().toString(),
+                    "{\"customerId\":\"demo-customer-r4\",\"productId\":\"%s\",\"quantity\":1,\"paymentType\":\"PIX\"}"
+                            .formatted(product),
+                    Duration.ofSeconds(25));
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
             assertThat(refused.status())
                     .as("the command is refused explicitly, with no effect")
                     .isEqualTo(503);
+            assertThat(took).as("refused within the configured bounds").isLessThan(Duration.ofSeconds(20));
         } finally {
             stack.unpause(stack.mysql);
         }
