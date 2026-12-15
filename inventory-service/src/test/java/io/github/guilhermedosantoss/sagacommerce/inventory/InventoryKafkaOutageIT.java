@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.EventReceipt;
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReleaseStockReservationUseCase;
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReservationEventCommand;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReserveStockCommand;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReserveStockUseCase;
 import io.github.guilhermedosantoss.sagacommerce.inventory.domain.product.ProductId;
 import io.github.guilhermedosantoss.sagacommerce.inventory.domain.reservation.OrderId;
+import io.github.guilhermedosantoss.sagacommerce.inventory.domain.reservation.ReservationId;
 import io.github.guilhermedosantoss.sagacommerce.inventory.domain.reservation.TransitionResult;
 import java.time.Duration;
 import java.util.Map;
@@ -60,6 +63,9 @@ class InventoryKafkaOutageIT {
 
     @Autowired
     private ReserveStockUseCase reserveStock;
+
+    @Autowired
+    private ReleaseStockReservationUseCase releaseStock;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -121,10 +127,84 @@ class InventoryKafkaOutageIT {
         assertThat(outboxRow(order).get("published_at")).isNotNull();
     }
 
+    @Test
+    void aCompensationDecidedWhileKafkaIsDownIsPublishedWhenItReturns() {
+        // E2E-18: the release of a denied payment is committed with its inventory.released in the outbox; the broker
+        // being down delays the evidence Orders waits for, it never loses it nor releases twice
+        RestClient client = RestClient.create("http://localhost:" + port);
+        UUID productId = UUID.fromString(client.post()
+                .uri("/api/v1/products")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"name\":\"Outage release\",\"unitPriceCents\":7000,\"initialQuantity\":5}")
+                .retrieve()
+                .body(JsonNode.class)
+                .get("productId")
+                .asString());
+        UUID order = UUID.randomUUID();
+        var reserved = reserveStock.execute(new ReserveStockCommand(
+                new EventReceipt("inventory-service.orders.created", UUID.randomUUID(), "orders.created", order),
+                new OrderId(order),
+                new ProductId(productId),
+                2,
+                "demo-customer-001",
+                "CREDIT_CARD"));
+        assertThat(reserved.result()).isEqualTo(TransitionResult.APPLIED);
+        await().atMost(Duration.ofSeconds(60)).until(() -> "SENT"
+                .equals(outboxRow(order, "inventory.reserved").get("status")));
+
+        DockerClientFactory.instance()
+                .client()
+                .pauseContainerCmd(KAFKA.getContainerId())
+                .exec();
+        paused = true;
+        ReservationEventCommand denial = new ReservationEventCommand(
+                new EventReceipt("inventory-service.payments.denied", UUID.randomUUID(), "payments.denied", order),
+                new OrderId(order),
+                new ReservationId(reserved.reservationId()),
+                UUID.randomUUID());
+        assertThat(releaseStock.execute(denial).result()).isEqualTo(TransitionResult.APPLIED);
+        assertThat(balances(productId)).as("released locally at once").containsExactly(5, 0, 0);
+        await().atMost(Duration.ofSeconds(90)).untilAsserted(() -> {
+            Map<String, Object> row = outboxRow(order, "inventory.released");
+            assertThat(row.get("status")).isEqualTo("PENDING");
+            assertThat((Integer) row.get("attempts")).isGreaterThanOrEqualTo(1);
+        });
+
+        DockerClientFactory.instance()
+                .client()
+                .unpauseContainerCmd(KAFKA.getContainerId())
+                .exec();
+        paused = false;
+
+        await().atMost(Duration.ofSeconds(120)).until(() -> "SENT"
+                .equals(outboxRow(order, "inventory.released").get("status")));
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM outbox_events WHERE message_key = ? AND event_type = 'inventory.released'",
+                        Integer.class,
+                        order.toString()))
+                .as("one compensation event, however long the outage")
+                .isEqualTo(1);
+        assertThat(balances(productId)).as("the units came back exactly once").containsExactly(5, 0, 0);
+    }
+
     private Map<String, Object> outboxRow(UUID order) {
+        return outboxRow(order, "inventory.reserved");
+    }
+
+    private Map<String, Object> outboxRow(UUID order, String eventType) {
         return jdbc.queryForMap(
-                "SELECT status, attempts, published_at FROM outbox_events WHERE message_key = ? AND event_type = 'inventory.reserved'",
-                order.toString());
+                "SELECT status, attempts, published_at FROM outbox_events WHERE message_key = ? AND event_type = ?",
+                order.toString(),
+                eventType);
+    }
+
+    private java.util.List<Integer> balances(UUID product) {
+        Map<String, Object> row =
+                jdbc.queryForMap("SELECT available, reserved, sold FROM stock_levels WHERE product_id = ?", product);
+        return java.util.List.of(
+                ((Number) row.get("available")).intValue(),
+                ((Number) row.get("reserved")).intValue(),
+                ((Number) row.get("sold")).intValue());
     }
 
     private static int status(RestClient client, String path) {

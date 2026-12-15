@@ -12,18 +12,26 @@ import io.github.guilhermedosantoss.sagacommerce.ops.ReplayResult;
 import io.github.guilhermedosantoss.sagacommerce.ops.ReplayStatus;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
 
@@ -299,6 +307,123 @@ class ReliabilityIT extends SagaEndToEndTest {
                 .containsExactlyInAnyOrder("inventory.reserved:SENT", "inventory.released:SENT"));
     }
 
+    @Test
+    void twoPaymentsInstancesShareTheWorkWithoutProcessingAnyPaymentTwice() throws Exception {
+        // E2E-19: two JVMs of Payments in the same consumer group and on the same database. The group splits the
+        // partitions of inventory.reserved, and both workers claim pending payments under lease and fencing.
+        ServiceProcess second = stack.anotherInstance("payments-service");
+        second.start();
+        try {
+            stack.awaitConsumersAssigned(Duration.ofSeconds(120));
+            assertThat(members("payments-service.inventory.reserved"))
+                    .as("both JVMs consume")
+                    .isEqualTo(2);
+            UUID product = createProduct(1_000, 20);
+            List<UUID> orders = java.util.stream.IntStream.range(0, 12)
+                    .parallel()
+                    .mapToObj(i -> placeOrder("demo-customer-r8-" + i, product, 1, "PIX"))
+                    .toList();
+
+            for (UUID order : orders) {
+                awaitOrderStatus(order, "CONFIRMED", SAGA);
+            }
+            awaitBalances(product, SAGA, 8, 0, 12);
+            for (UUID order : orders) {
+                assertThat(paymentCount(order)).as("one payment for " + order).isEqualTo(1);
+                assertThat(charges(order)).as("one charge for " + order).isEqualTo(1);
+            }
+            assertThat(orphanProviderCharges()).isZero();
+        } finally {
+            second.stop();
+            stack.awaitConsumersAssigned(Duration.ofSeconds(120));
+        }
+    }
+
+    @Test
+    void everyConsumerRedeliveredAfterItsCommitProducesNoSecondEffect() throws Exception {
+        // E2E-06: a consumer that crashes after its database commit but before the offset is stored receives the same
+        // records again. Here the eight consumer groups are all rewound at once, after three finished sagas that
+        // together touch the seven topics (confirmed, payment denied, insufficient stock).
+        UUID product = createProduct(30_000, 6);
+        Set<UUID> orders = threeFinishedSagas(product, "demo-customer-r7");
+        Map<String, Object> before = effects(product, orders, true);
+
+        redeliverEverythingOf(orders);
+
+        assertThat(effects(product, orders, true))
+                .as("no consumer produced a second effect: same states, balances, payments, charges and events")
+                .isEqualTo(before);
+    }
+
+    @Test
+    void aRedeliveryAfterTheInboxRetentionStillProducesNoSecondEffect() throws Exception {
+        // The inbox keeps processed events for 30 days. After that, only the business guards stand: UNIQUE(order_id)
+        // of reservations and payments, and the state machines (terminal states answer NO_OP or ANOMALY). This also
+        // covers a DLT replay of a very old event, which reaches every consumer group of its original topic.
+        UUID product = createProduct(30_000, 6);
+        Set<UUID> orders = threeFinishedSagas(product, "demo-customer-r9");
+        Map<String, Object> before = effects(product, orders, false);
+        for (UUID order : orders) {
+            execute(ordersDb(), "DELETE FROM processed_messages WHERE order_id = ?", bytes(order));
+            execute(paymentsDb(), "DELETE FROM processed_messages WHERE order_id = ?", bytes(order));
+            execute(inventoryDb(), "DELETE FROM processed_messages WHERE order_id = ?", order);
+        }
+
+        redeliverEverythingOf(orders);
+
+        assertThat(effects(product, orders, false))
+                .as("without the inbox, the business guards alone prevent any second effect or event")
+                .isEqualTo(before);
+    }
+
+    /** Places a confirmed, a payment-denied and an insufficient-stock order (5 units are left afterwards). */
+    private static Set<UUID> threeFinishedSagas(UUID product, String customer) {
+        UUID confirmed = placeOrder(customer, product, 1, "PIX");
+        awaitOrderStatus(confirmed, "CONFIRMED", SAGA);
+        UUID denied = placeOrder(customer, product, 4, "CREDIT_CARD"); // R$ 1.200,00: declined
+        awaitOrderStatus(denied, "CANCELLED", SAGA);
+        UUID rejected = placeOrder(customer, product, 10, "PIX"); // 5 left
+        awaitOrderStatus(rejected, "CANCELLED", SAGA);
+        awaitBalances(product, SAGA, 5, 0, 1);
+        Set<UUID> orders = Set.of(confirmed, denied, rejected);
+        await().atMost(SAGA).until(() -> outboxSettled(orders));
+        return orders;
+    }
+
+    /**
+     * Stops the three services, rewinds the eight consumer groups to the first record of these orders (as if no
+     * offset had been stored after the database commit), restarts them and waits until every rewound record was
+     * delivered again.
+     */
+    private static void redeliverEverythingOf(Set<UUID> orders) throws Exception {
+        List<ServiceProcess> services = List.of(
+                stack.service("orders-service"), stack.service("inventory-service"), stack.service("payments-service"));
+        Map<String, Map<TopicPartition, Long>> consumedUpTo = new LinkedHashMap<>();
+        services.forEach(ServiceProcess::stop);
+        try (Admin admin =
+                Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, stack.kafka.getBootstrapServers()))) {
+            for (String group : SagaStack.CONSUMER_GROUPS) {
+                String topic = group.substring(group.indexOf('.') + 1);
+                Map<TopicPartition, Long> first = firstOffsets(topic, orders);
+                assertThat(first).as("the sagas left records on " + topic).isNotEmpty();
+                await().atMost(Duration.ofSeconds(60)).until(() -> admin.describeConsumerGroups(List.of(group))
+                        .all()
+                        .get(10, TimeUnit.SECONDS)
+                        .get(group)
+                        .members()
+                        .isEmpty());
+                Map<TopicPartition, OffsetAndMetadata> rewind = new HashMap<>();
+                first.forEach((partition, offset) -> rewind.put(partition, new OffsetAndMetadata(offset)));
+                admin.alterConsumerGroupOffsets(group, rewind).all().get(10, TimeUnit.SECONDS);
+                consumedUpTo.put(group, endOffsets(first.keySet()));
+            }
+        } finally {
+            services.forEach(ServiceProcess::start);
+            stack.awaitConsumersAssigned(Duration.ofSeconds(120));
+        }
+        consumedUpTo.forEach((group, ends) -> ends.forEach((partition, end) -> awaitConsumed(group, partition, end)));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private static DltReplayer replayer() {
@@ -354,6 +479,114 @@ class ReliabilityIT extends SagaEndToEndTest {
                  "occurredAt":"2026-12-15T10:00:00Z",
                  "payload":{"orderId":"%s","customerId":"demo-customer-001","productId":"%s","quantity":1,
                             "paymentType":"PIX"}}""".formatted(UUID.randomUUID(), order, order, order, UUID.randomUUID());
+    }
+
+    /** Everything a consumer could change for these orders, in the three databases. */
+    private static Map<String, Object> effects(UUID product, Set<UUID> orders, boolean withInbox) {
+        Map<String, Object> effects = new LinkedHashMap<>();
+        effects.put("balances", balances(product));
+        for (UUID order : orders.stream().sorted().toList()) {
+            Map<String, Object> row = orderRow(order);
+            effects.put(
+                    order + " order",
+                    List.of(
+                            String.valueOf(row.get("status")),
+                            String.valueOf(row.get("cancellation_reason")),
+                            String.valueOf(row.get("payment_outcome")),
+                            String.valueOf(row.get("stock_released_at"))));
+            effects.put(order + " reservation", reservationStatus(order));
+            effects.put(order + " payments", paymentCount(order));
+            effects.put(order + " charges", charges(order));
+            effects.put(
+                    order + " outbox",
+                    List.of(outbox(ordersDb(), order), outbox(inventoryDb(), order), outbox(paymentsDb(), order)));
+            effects.put(
+                    order + " inbox",
+                    List.of(
+                            inbox(ordersDb(), order, true),
+                            inbox(inventoryDb(), order, false),
+                            inbox(paymentsDb(), order, true)));
+        }
+        return effects;
+    }
+
+    /** Charges the simulated provider holds for the payment of this order. */
+    private static long charges(UUID order) {
+        return count(
+                paymentsDb(),
+                "SELECT COUNT(*) FROM sim_provider_transactions t JOIN payments p"
+                        + " ON t.idempotency_key = p.provider_idempotency_key WHERE p.order_id = ?",
+                bytes(order));
+    }
+
+    private static int members(String group) throws Exception {
+        try (Admin admin =
+                Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, stack.kafka.getBootstrapServers()))) {
+            return admin.describeConsumerGroups(List.of(group))
+                    .all()
+                    .get(10, TimeUnit.SECONDS)
+                    .get(group)
+                    .members()
+                    .size();
+        }
+    }
+
+    private static boolean outboxSettled(Set<UUID> orders) {
+        return orders.stream()
+                .flatMap(order -> java.util.stream.Stream.of(
+                        outbox(ordersDb(), order), outbox(inventoryDb(), order), outbox(paymentsDb(), order)))
+                .flatMap(List::stream)
+                .allMatch(row -> row.endsWith(":SENT"));
+    }
+
+    /** Per partition of {@code topic}, the offset of the first record keyed by one of {@code orders}. */
+    private static Map<TopicPartition, Long> firstOffsets(String topic, Set<UUID> orders) {
+        Set<String> keys = new HashSet<>();
+        orders.forEach(order -> keys.add(order.toString()));
+        Map<TopicPartition, Long> first = new HashMap<>();
+        try (var consumer = new KafkaConsumer<String, String>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, stack.kafka.getBootstrapServers(),
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
+            List<TopicPartition> partitions = consumer.partitionsFor(topic, Duration.ofSeconds(10)).stream()
+                    .map(info -> new TopicPartition(topic, info.partition()))
+                    .toList();
+            consumer.assign(partitions);
+            consumer.seekToBeginning(partitions);
+            Map<TopicPartition, Long> ends = consumer.endOffsets(partitions);
+            long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (partitions.stream().anyMatch(p -> consumer.position(p) < ends.get(p))
+                    && System.nanoTime() < deadline) {
+                for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
+                    if (keys.contains(record.key())) {
+                        first.merge(new TopicPartition(record.topic(), record.partition()), record.offset(), Math::min);
+                    }
+                }
+            }
+        }
+        return first;
+    }
+
+    private static Map<TopicPartition, Long> endOffsets(Set<TopicPartition> partitions) {
+        try (var consumer = new KafkaConsumer<String, String>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, stack.kafka.getBootstrapServers(),
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
+            return new HashMap<>(consumer.endOffsets(partitions));
+        }
+    }
+
+    private static void awaitConsumed(String group, TopicPartition partition, long end) {
+        try (Admin admin =
+                Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, stack.kafka.getBootstrapServers()))) {
+            await().atMost(SAGA).pollInterval(Duration.ofMillis(500)).until(() -> {
+                OffsetAndMetadata committed = admin.listConsumerGroupOffsets(group)
+                        .partitionsToOffsetAndMetadata()
+                        .get(10, TimeUnit.SECONDS)
+                        .get(partition);
+                return committed != null && committed.offset() >= end;
+            });
+        }
     }
 
     /** Waits until {@code group} committed past {@code record}: it was delivered and processed (or deduplicated). */
