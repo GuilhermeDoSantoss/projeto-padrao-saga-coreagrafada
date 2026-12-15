@@ -41,13 +41,15 @@ public class OrdersCreatedContractTest {
         UUID order = UUID.randomUUID();
         UUID product = UUID.randomUUID();
         new OutboxOrderEventPublisher(writer, new EnvelopeSerializer(JSON), new UuidV7Generator())
-                .record(new OrderPlaced(
-                        new OrderId(order),
-                        new CustomerId("demo-customer-001"),
-                        new ProductId(product),
-                        new Quantity(2),
-                        PaymentType.CREDIT_CARD,
-                        Instant.parse("2026-12-14T10:00:00.123456Z")));
+                .record(
+                        new OrderPlaced(
+                                new OrderId(order),
+                                new CustomerId("demo-customer-001"),
+                                new ProductId(product),
+                                new Quantity(2),
+                                PaymentType.CREDIT_CARD,
+                                Instant.parse("2026-12-14T10:00:00.123456Z")),
+                        null);
 
         ArgumentCaptor<OutboxMessage> captor = ArgumentCaptor.forClass(OutboxMessage.class);
         verify(writer).append(captor.capture());

@@ -1,0 +1,7 @@
+# Demonstration profile (local stack, video recording): API docs are enabled.
+# Never activate it in an environment exposed to real users (ADR-015).
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

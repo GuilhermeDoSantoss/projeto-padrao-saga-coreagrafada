@@ -11,3 +11,6 @@ databaseChangeLog:
   - include:
       file: changes/0004-create-order-idempotency-keys.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0005-add-order-reservation.sql
+      relativeToChangelogFile: true

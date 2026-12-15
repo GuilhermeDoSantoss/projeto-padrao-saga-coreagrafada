@@ -7,7 +7,9 @@
 #     the seven saga topics provisioned with 3 partitions, and (Phase 2) the Orders flow:
 #     POST -> 201 PENDING, idempotent replay, 409 on key reuse, GET, outbox SENT, orders.created on Kafka,
 #     and (Phase 3) the Inventory flow: catalog, idempotent stock adjustment, orders.created consumed from Kafka,
-#     RESERVED / REJECTED decisions, balances, inventory.* events on Kafka and the three dead-letter topics
+#     RESERVED / REJECTED decisions, balances, inventory.* events on Kafka and the three dead-letter topics,
+#     and (Phase 4) the whole saga: flow A (payment authorized, order CONFIRMED, units sold), flow B (insufficient
+#     stock, order CANCELLED, no payment) and flow C (payment denied, stock released once, order CANCELLED)
 # Exit code is non-zero if any check fails.
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -81,11 +83,12 @@ SMOKE_KEY="smoke-$(date +%s)-$RANDOM"
 SMOKE_PRODUCT="0194b9a6-7e3c-7d2a-9b41-5f8a2c1e0d33"
 SMOKE_ORDER_ID=""
 
-# post_order <idempotency-key> <quantity> [product-id]: writes headers/body to $SMOKE_TMP, prints the HTTP status
+# post_order <idempotency-key> <quantity> [product-id] [payment-type]: writes headers/body to $SMOKE_TMP,
+# prints the HTTP status
 post_order() {
     curl -sS -o "$SMOKE_TMP/body" -D "$SMOKE_TMP/headers" -w '%{http_code}' -X POST "$ORDERS_URL" \
         -H 'Content-Type: application/json' -H "Idempotency-Key: $1" \
-        -d "{\"customerId\":\"smoke-customer\",\"productId\":\"${3:-$SMOKE_PRODUCT}\",\"quantity\":$2,\"paymentType\":\"PIX\"}"
+        -d "{\"customerId\":\"smoke-customer\",\"productId\":\"${3:-$SMOKE_PRODUCT}\",\"quantity\":$2,\"paymentType\":\"${4:-PIX}\"}"
 }
 
 json_field() {
@@ -117,7 +120,7 @@ order_key_reuse_conflicts() {
 }
 
 order_is_readable() {
-    curl -fsS "$ORDERS_URL/$SMOKE_ORDER_ID" | grep -q '"status":"PENDING"'
+    curl -fsS "$ORDERS_URL/$SMOKE_ORDER_ID" | grep -q "\"orderId\":\"$SMOKE_ORDER_ID\""
 }
 
 order_outbox_sent() {
@@ -182,12 +185,12 @@ removal_beyond_available_conflicts() {
         && grep -q '"code":"INSUFFICIENT_AVAILABLE_STOCK"' "$SMOKE_TMP/body"
 }
 
-# reservation_is <order-id> <status> [rejection-reason]: polls the Inventory decision of an order
+# reservation_is <order-id> <status-regex> [rejection-reason]: polls the Inventory decision of an order
 reservation_is() {
     local body
     for _ in $(seq 1 30); do
         body="$(curl -fsS "$INVENTORY_URL/stock-reservations?orderId=$1" 2>/dev/null)"
-        if grep -q "\"status\":\"$2\"" <<<"$body"; then
+        if grep -Eq "\"status\":\"($2)\"" <<<"$body"; then
             [[ -z "${3:-}" ]] || grep -q "\"rejectionReason\":\"$3\"" <<<"$body"
             return
         fi
@@ -196,14 +199,71 @@ reservation_is() {
     return 1
 }
 
+# stock_is <available> <reserved> <sold> [product-id]: polls, since the saga keeps moving the balances
 stock_is() {
-    curl -fsS "$INVENTORY_URL/products/$SMOKE_INVENTORY_PRODUCT/stock" \
-        | grep -q "\"available\":$1,\"reserved\":$2,\"sold\":$3"
+    for _ in $(seq 1 30); do
+        curl -fsS "$INVENTORY_URL/products/${4:-$SMOKE_INVENTORY_PRODUCT}/stock" 2>/dev/null \
+            | grep -q "\"available\":$1,\"reserved\":$2,\"sold\":$3" && return 0
+        sleep 1
+    done
+    return 1
 }
 
+# place_order_for <label> <quantity> [product-id] [payment-type]: prints the order id
 place_order_for() {
-    [[ "$(post_order "smoke-$1-$(date +%s)-$RANDOM" "$2" "$SMOKE_INVENTORY_PRODUCT")" == "201" ]] || return 1
+    [[ "$(post_order "smoke-$1-$(date +%s)-$RANDOM" "$2" "${3:-$SMOKE_INVENTORY_PRODUCT}" "${4:-PIX}")" == "201" ]] \
+        || return 1
     json_field orderId
+}
+
+PAYMENTS_URL="http://localhost:${SERVICE_PORT[payments-service]:-8083}/api/v1/payments"
+SMOKE_DENIED_PRODUCT=""
+SMOKE_DENIED_ORDER=""
+
+# order_is <order-id> <status> [cancellation-reason]: polls the customer-facing state of the order
+order_is() {
+    local body
+    for _ in $(seq 1 60); do
+        body="$(curl -fsS "$ORDERS_URL/$1" 2>/dev/null)"
+        if grep -q "\"status\":\"$2\"" <<<"$body"; then
+            [[ -z "${3:-}" ]] || grep -q "\"cancellationReason\":\"$3\"" <<<"$body"
+            return
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+# payment_is <order-id> <status> [denial-reason]
+payment_is() {
+    local body
+    for _ in $(seq 1 60); do
+        body="$(curl -fsS "$PAYMENTS_URL?orderId=$1" 2>/dev/null)"
+        if grep -q "\"status\":\"$2\"" <<<"$body"; then
+            [[ -z "${3:-}" ]] || grep -q "\"denialReason\":\"$3\"" <<<"$body"
+            return
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+no_payment_for() {
+    [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$PAYMENTS_URL?orderId=$1")" == "404" ]]
+}
+
+payments_phase4_changesets() {
+    [[ "$(mysql_as "$PAYMENTS_DB_USERNAME" "$PAYMENTS_DB_PASSWORD" payments_db \
+        "SELECT COUNT(*) FROM DATABASECHANGELOG WHERE id IN ('payments-0003-create-payments',
+         'payments-0004-create-payment-attempts', 'payments-0005-create-simulated-provider')")" == "3" ]]
+}
+
+denied_product_is_created() {
+    [[ "$(curl -sS -o "$SMOKE_TMP/body" -w '%{http_code}' -X POST "$INVENTORY_URL/products" \
+        -H 'Content-Type: application/json' \
+        -d '{"name":"Smoke monitor","unitPriceCents":60000,"initialQuantity":3}')" == "201" ]] || return 1
+    SMOKE_DENIED_PRODUCT="$(json_field productId)"
+    [[ -n "$SMOKE_DENIED_PRODUCT" ]]
 }
 
 # on_kafka <topic> <key>: true if a record with this key is on the topic. The output is captured first: piping
@@ -301,15 +361,54 @@ if [[ "${1:-}" == "--with-services" ]]; then
         check "removal beyond the available balance returns 409" removal_beyond_available_conflicts
         SMOKE_RESERVED_ORDER="$(place_order_for reserve 2)"
         SMOKE_SHORT_ORDER="$(place_order_for short 5)"
-        check "orders.created consumed: order of 2 units is RESERVED" reservation_is "$SMOKE_RESERVED_ORDER" RESERVED
+        check "orders.created consumed: order of 2 units is reserved" \
+            reservation_is "$SMOKE_RESERVED_ORDER" 'RESERVED|CONFIRMED'
         check "order of 5 units with 1 left is REJECTED (INSUFFICIENT_STOCK)" \
             reservation_is "$SMOKE_SHORT_ORDER" REJECTED INSUFFICIENT_STOCK
-        check "balances are available=1 reserved=2 sold=0" stock_is 1 2 0
         check "inventory outbox rows reach SENT" inventory_outbox_sent
         check "inventory.reserved record with key = orderId is on Kafka" \
             on_kafka inventory.reserved "$SMOKE_RESERVED_ORDER"
     else
         fail "POST /api/v1/products returns 201 with Location"
+        failures=$((failures + 1))
+    fi
+
+    info "Saga end to end (Phase 4)"
+    check "payments_db has the Phase 4 changesets (payments, attempts, simulated provider)" payments_phase4_changesets
+    for dlt in inventory.insufficient-stock.orders-service.dlt inventory.released.orders-service.dlt \
+        payments.authorized.orders-service.dlt payments.denied.orders-service.dlt \
+        inventory.reserved.payments-service.dlt; do
+        check "dead-letter topic $dlt has 1 partition" topic_has_partitions "$dlt" 1
+    done
+    if [[ -n "$SMOKE_ORDER_ID" ]]; then
+        check "unknown product: order CANCELLED (PRODUCT_UNAVAILABLE)" \
+            order_is "$SMOKE_ORDER_ID" CANCELLED PRODUCT_UNAVAILABLE
+    fi
+    if [[ -n "$SMOKE_RESERVED_ORDER" ]]; then
+        check "flow A: payment AUTHORIZED" payment_is "$SMOKE_RESERVED_ORDER" AUTHORIZED
+        check "flow A: order CONFIRMED" order_is "$SMOKE_RESERVED_ORDER" CONFIRMED
+        check "flow A: reservation CONFIRMED" reservation_is "$SMOKE_RESERVED_ORDER" CONFIRMED
+        check "flow A: balances available=1 reserved=0 sold=2" stock_is 1 0 2
+        check "flow A: payments.authorized on Kafka" on_kafka payments.authorized "$SMOKE_RESERVED_ORDER"
+        check "flow A: orders.confirmed on Kafka" on_kafka orders.confirmed "$SMOKE_RESERVED_ORDER"
+    fi
+    if [[ -n "$SMOKE_SHORT_ORDER" ]]; then
+        check "flow B: order CANCELLED (INSUFFICIENT_STOCK)" order_is "$SMOKE_SHORT_ORDER" CANCELLED INSUFFICIENT_STOCK
+        check "flow B: no payment was created" no_payment_for "$SMOKE_SHORT_ORDER"
+    fi
+    if denied_product_is_created; then
+        # CREDIT_CARD above R$ 1.000,00 is declined by the simulated provider's business rule
+        SMOKE_DENIED_ORDER="$(place_order_for denied 2 "$SMOKE_DENIED_PRODUCT" CREDIT_CARD)"
+        check "flow C: payment DENIED (AMOUNT_LIMIT_EXCEEDED)" \
+            payment_is "$SMOKE_DENIED_ORDER" DENIED AMOUNT_LIMIT_EXCEEDED
+        check "flow C: reservation RELEASED" reservation_is "$SMOKE_DENIED_ORDER" RELEASED
+        check "flow C: order CANCELLED (PAYMENT_DENIED) after the release" \
+            order_is "$SMOKE_DENIED_ORDER" CANCELLED PAYMENT_DENIED
+        check "flow C: balances back to available=3 reserved=0 sold=0" stock_is 3 0 0 "$SMOKE_DENIED_PRODUCT"
+        check "flow C: payments.denied on Kafka" on_kafka payments.denied "$SMOKE_DENIED_ORDER"
+        check "flow C: inventory.released on Kafka" on_kafka inventory.released "$SMOKE_DENIED_ORDER"
+    else
+        fail "flow C: product for the denied payment created"
         failures=$((failures + 1))
     fi
 fi

@@ -74,7 +74,8 @@ class OrdersServiceFoundationIT {
                         "orders-0001-create-outbox-events",
                         "orders-0002-create-processed-messages",
                         "orders-0003-create-orders",
-                        "orders-0004-create-order-idempotency-keys");
+                        "orders-0004-create-order-idempotency-keys",
+                        "orders-0005-add-order-reservation");
     }
 
     @Test
@@ -135,7 +136,26 @@ class OrdersServiceFoundationIT {
                     .get(5, TimeUnit.SECONDS);
             assertThat(topics.values())
                     .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
+            var dlts = sagaKafkaAdminClient
+                    .describeTopics(List.of(
+                            "inventory.insufficient-stock.orders-service.dlt",
+                            "inventory.released.orders-service.dlt",
+                            "payments.authorized.orders-service.dlt",
+                            "payments.denied.orders-service.dlt"))
+                    .allTopicNames()
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(dlts.values())
+                    .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(1));
         });
+        Config dltConfig = sagaKafkaAdminClient
+                .describeConfigs(List.of(
+                        new ConfigResource(ConfigResource.Type.TOPIC, "payments.authorized.orders-service.dlt")))
+                .all()
+                .get(5, TimeUnit.SECONDS)
+                .values()
+                .iterator()
+                .next();
+        assertThat(dltConfig.get("retention.ms").value()).isEqualTo("1209600000");
         Config config = sagaKafkaAdminClient
                 .describeConfigs(List.of(new ConfigResource(ConfigResource.Type.TOPIC, "orders.created")))
                 .all()
@@ -144,6 +164,16 @@ class OrdersServiceFoundationIT {
                 .iterator()
                 .next();
         assertThat(config.get("retention.ms").value()).isEqualTo("604800000");
+    }
+
+    @Test
+    void apiDocsAreOffOutsideTheDemoProfile() {
+        // PEND-F2-03: no profile is active here; only demo (and the test classpath) turn the docs on
+        assertThat(environment.getActiveProfiles()).isEmpty();
+        RestClient client = RestClient.create("http://localhost:" + port);
+
+        assertThat(get(client, "/v3/api-docs").getStatusCode().value()).isEqualTo(404);
+        assertThat(get(client, "/swagger-ui.html").getStatusCode().value()).isEqualTo(404);
     }
 
     @Test

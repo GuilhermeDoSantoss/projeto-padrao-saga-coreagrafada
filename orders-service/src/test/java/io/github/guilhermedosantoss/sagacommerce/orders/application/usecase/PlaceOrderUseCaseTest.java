@@ -8,9 +8,7 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.idempotency.
 import io.github.guilhermedosantoss.sagacommerce.orders.application.idempotency.RequestFingerprint;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.IdempotencyKeyAlreadyClaimedException;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.IdempotencyKeyStore;
-import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderRepository;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.CustomerId;
-import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.Order;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderDomainEvent;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderId;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderPlaced;
@@ -40,7 +38,11 @@ class PlaceOrderUseCaseTest {
     private final InMemoryKeys keys = new InMemoryKeys();
     private final List<OrderDomainEvent> outbox = new ArrayList<>();
     private final OrderPlacementTransactions transactions = new OrderPlacementTransactions(
-            orders, keys, outbox::add, () -> new OrderId(UUID.randomUUID()), Duration.ofDays(7));
+            orders,
+            keys,
+            (event, causation) -> outbox.add(event),
+            () -> new OrderId(UUID.randomUUID()),
+            Duration.ofDays(7));
     private final PlaceOrderUseCase useCase = new PlaceOrderUseCase(transactions, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -130,20 +132,6 @@ class PlaceOrderUseCaseTest {
                 new ProductId(PRODUCT),
                 new Quantity(quantity),
                 PaymentType.PIX);
-    }
-
-    private static final class InMemoryOrders implements OrderRepository {
-        final Map<OrderId, Order> byId = new HashMap<>();
-
-        @Override
-        public void add(Order order) {
-            byId.put(order.id(), order);
-        }
-
-        @Override
-        public Optional<Order> findById(OrderId id) {
-            return Optional.ofNullable(byId.get(id));
-        }
     }
 
     /** Simulates a concurrent winner: the claim fails and the winner's record becomes visible. */

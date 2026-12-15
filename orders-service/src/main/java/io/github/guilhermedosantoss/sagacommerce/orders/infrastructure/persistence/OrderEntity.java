@@ -43,6 +43,9 @@ class OrderEntity {
     @Column(name = "payment_id", columnDefinition = "binary(16)")
     UUID paymentId;
 
+    @Column(name = "reservation_id", columnDefinition = "binary(16)")
+    UUID reservationId;
+
     @Column(name = "total_amount_cents")
     Long totalAmountCents;
 
@@ -52,7 +55,8 @@ class OrderEntity {
     @Column(name = "stock_released_at")
     Instant stockReleasedAt;
 
-    @Column(name = "stalled_since")
+    /** Owned by the local reconciliation (Phase 5): written on insert, never by an order update (PEND-F2-08). */
+    @Column(name = "stalled_since", updatable = false)
     Instant stalledSince;
 
     @Column(name = "created_at", nullable = false)

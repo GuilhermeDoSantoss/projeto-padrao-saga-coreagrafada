@@ -10,7 +10,7 @@
 | **Arquitetura** | ArchUnit | `domain` sem dependência de Spring, JPA, Jackson ou Kafka; `application` sem dependência de `infrastructure`; `messaging-support` sem tipos de domínio | Local e CI rápido |
 | **Contrato** | JSON Schema (validador em escopo de teste) | Produtor contra schema; consumidor contra *fixtures* (campos extras, versão futura, enum desconhecido, valor monetário inconsistente) | Local e CI rápido |
 | **Integração** | Testcontainers (MySQL, PostgreSQL, Kafka), Spring Boot Test, Awaitility | Liquibase, constraints e CHECKs, outbox (claim, fencing, retry, `PARKED`), Inbox (duplicata e concorrência), lock de estoque, listeners com offset e reentrega, DLT, Problem Details | CI (job com Docker). Local: **um serviço por vez** |
-| **E2E** (topo) | Módulo `e2e-tests`, caixa-preta: os três serviços como containers mais a infraestrutura, com chamadas HTTP e asserts por polling | Fluxos completos e falhas entre processos | CI ou máquina com 8 GB ou mais |
+| **E2E** (topo) | Módulo `e2e-tests`, caixa-preta: os três serviços como **processos separados** (`java -jar` do jar executável, perfil `demo`) mais MySQL, PostgreSQL e Kafka em containers, com chamadas HTTP e asserts por polling | Fluxos completos e falhas entre processos | CI ou máquina com 8 GB ou mais |
 
 **Regras:**
 - Sem `Thread.sleep` como sincronização. Usar Awaitility com timeout explícito.
@@ -91,3 +91,8 @@ Cada teste relevante terá uma linha em `docs/testing/evidence/<fase>.md`:
 - Rodar `./mvnw -pl <serviço> verify` (integração) **um serviço por vez**, com Testcontainers reutilizáveis (`testcontainers.reuse.enable=true` apenas local) e limites de memória nos containers.
 - Rodar `e2e-tests` no GitHub Actions. O runner padrão `ubuntu-latest` tem mais memória que o notebook; o valor exato será confirmado na Fase 1.
 - Separar os jobs de CI em **rápido** (unit, arquitetura e contrato, sem Docker) e **integração** (com Docker) e **E2E** (manual ou noturno).
+
+## Nota de implementação (Fase 4, 2026-12-14)
+
+O módulo `e2e-tests` roda os serviços como **processos** (`java -jar`), e não como containers, como dizia o desenho inicial. Motivos: o projeto ainda não tem imagens dos serviços (a distribuição local é por jar, igual ao `scripts/start-services.sh`), e um processo sobe mais rápido e permite parar e retomar um serviço no meio do teste (E2E-07) sem orquestração extra. O que importa para o cenário não muda: três JVMs independentes, três bancos reais criados pelos mesmos scripts do Compose e Kafka sem auto-criação de tópicos. Quando houver imagens (Fase 7), o mesmo teste pode trocar o processo por um container sem mudar as asserções.
+

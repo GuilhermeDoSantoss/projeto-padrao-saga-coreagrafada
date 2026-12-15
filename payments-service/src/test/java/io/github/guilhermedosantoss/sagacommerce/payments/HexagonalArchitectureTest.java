@@ -9,8 +9,8 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 /**
- * Dependency rules of ADR-002. The layers are still empty in Phase 1, so the rules allow an empty
- * subject; they start biting as soon as Phase 2 adds classes.
+ * Dependency rules of ADR-002. Every layer has classes since Phase 3, so an empty subject now fails the rule
+ * instead of passing silently (PEND-F1-02).
  */
 class HexagonalArchitectureTest {
 
@@ -30,7 +30,6 @@ class HexagonalArchitectureTest {
                 .onlyDependOnClassesThat()
                 .resideInAnyPackage("java..", BASE + ".domain..")
                 .because("the domain is plain Java: no Spring, JPA, Jackson or Kafka")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -47,7 +46,6 @@ class HexagonalArchitectureTest {
                         BASE + ".application..",
                         "org.springframework.transaction.annotation..")
                 .because("@Transactional is the only framework concession in the application layer")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -59,7 +57,30 @@ class HexagonalArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage(BASE + ".infrastructure..", MESSAGING)
-                .allowEmptyShould(true)
+                .check(classes);
+    }
+
+    @Test
+    void adaptersDoNotCallEachOther() {
+        noClasses()
+                .that()
+                .resideInAnyPackage(BASE + ".infrastructure.web..", BASE + ".infrastructure.messaging..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE + ".infrastructure.persistence..")
+                .because("inbound adapters reach persistence only through use cases and ports")
+                .check(classes);
+    }
+
+    @Test
+    void useCasesDoNotDependOnFrameworkStereotypes() {
+        noClasses()
+                .that()
+                .resideInAPackage(BASE + ".application..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("org.springframework.stereotype..", "org.springframework.beans..")
+                .because("use cases are plain classes wired in infrastructure.config (ADR-002)")
                 .check(classes);
     }
 }

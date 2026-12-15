@@ -99,10 +99,13 @@ saga:
       purge-interval: 1h
       purge-batch-size: 500
 
+# API docs are off by default and enabled only by the demo profile (PEND-F2-03, ADR-015).
 springdoc:
   api-docs:
+    enabled: false
     path: /v3/api-docs
   swagger-ui:
+    enabled: false
     path: /swagger-ui.html
   paths-to-match: /api/**
 

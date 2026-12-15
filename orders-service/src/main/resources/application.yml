@@ -17,6 +17,9 @@ spring:
       connection-timeout: 5000
       # Blueprint §16: READ COMMITTED everywhere (MySQL defaults to REPEATABLE READ).
       transaction-isolation: TRANSACTION_READ_COMMITTED
+      # A consumer waiting on another event's row lock fails fast (error 1205) and is retried by the error
+      # handler, instead of holding a connection for the 50s InnoDB default.
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 2
   jpa:
     open-in-view: false
     hibernate:
@@ -61,7 +64,10 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
+      # The offset is committed only after the listener returned, i.e. after the local transaction committed.
       ack-mode: record
+      # The consumed topics are provisioned by their producers; Orders may start before them.
+      missing-topics-fatal: false
 
 saga:
   messaging:
@@ -69,6 +75,27 @@ saga:
       owned:
         - name: orders.created
         - name: orders.confirmed
+        # The consumer declares the dead-letter topic of each of its subscriptions (event-catalog §3).
+        - name: inventory.insufficient-stock.orders-service.dlt
+          partitions: 1
+          retention: 14d
+        - name: inventory.released.orders-service.dlt
+          partitions: 1
+          retention: 14d
+        - name: payments.authorized.orders-service.dlt
+          partitions: 1
+          retention: 14d
+        - name: payments.denied.orders-service.dlt
+          partitions: 1
+          retention: 14d
+    consumer:
+      # Blueprint §15.1: technical errors retried in place (1s to 30s with jitter, 8 deliveries, about 91s), then DLT.
+      retry:
+        initial-interval: 1s
+        multiplier: 2.0
+        max-interval: 30s
+        jitter: 500ms
+        max-deliveries: 8
     outbox:
       relay:
         enabled: true
@@ -81,11 +108,19 @@ saga:
       retention: 7d
       purge-interval: 1h
       purge-batch-size: 500
+    inbox:
+      # Longer than the DLT retention (14d) plus a replay margin (ADR-006).
+      retention: 30d
+      purge-interval: 1h
+      purge-batch-size: 500
 
+# API docs are off by default and enabled only by the demo profile (PEND-F2-03, ADR-015).
 springdoc:
   api-docs:
+    enabled: false
     path: /v3/api-docs
   swagger-ui:
+    enabled: false
     path: /swagger-ui.html
   paths-to-match: /api/**
 

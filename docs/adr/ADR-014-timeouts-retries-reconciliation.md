@@ -54,3 +54,9 @@ Os itens 1 e 2 (classificação no consumer e DLT) foram implementados na Fase 3
 - **Falha ao escrever a DLT:** o registro volta, mas só depois de uma pausa igual ao `max-interval` (30s). Sem ela, um erro classificado (que não tem backoff) com a DLT recusando a escrita faria o consumer girar sem parar, abrindo uma transação por volta.
 - Continuam na Fase 5: replay da DLT, reconciliações, `dlt_messages_total` e alertas.
 - **Evidência:** `DeadLetterErrorHandlersIT` (Kafka real sem auto-criação de tópicos) e `InventoryEventFlowIT` (DLT de contrato e semântica no serviço).
+
+## Nota de implementação (Fase 4, 2026-12-14)
+- **Consumers do Orders e do Payments** usam a mesma política da Fase 3 (`DeadLetterErrorHandlers`): 4 DLTs no Orders (`<tópico>.orders-service.dlt`) e 1 no Payments (`inventory.reserved.payments-service.dlt`). Contrato: `InvalidEventException` e `DomainValidationException`. Semântico: pedido inexistente (`OrderNotFoundException`) no Orders.
+- **Lock no MySQL:** `innodb_lock_wait_timeout = 2` por conexão no Orders e no Payments (item 4, "*lock* 2s"). O erro 1205 vira `CannotAcquireLockException` (`sql-error-codes.xml`) e é retentado como erro técnico.
+- **Reconciliação do Payments (item 5):** implementada na Fase 4 porque é parte do pagamento seguro, não um extra. `PENDING`, `PROCESSING` com lease vencido e `UNKNOWN` vencido são retomados pelo worker; `UNKNOWN` usa 5s → 5 min e é sinalizado para revisão manual depois de 30 min, **sem** mudar de estado.
+- **Continuam na Fase 5:** reconciliação do Orders (`stalled_since`) e do Inventory (reservas antigas), replay das DLTs, painel e runbook de revisão manual, métricas e alertas.

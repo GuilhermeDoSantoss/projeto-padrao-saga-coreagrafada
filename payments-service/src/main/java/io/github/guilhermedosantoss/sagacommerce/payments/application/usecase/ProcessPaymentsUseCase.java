@@ -1,0 +1,86 @@
+package io.github.guilhermedosantoss.sagacommerce.payments.application.usecase;
+
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentProviderPort;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderCallException;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderStatus;
+import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.ProviderOperation;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Payment worker cycle (ADR-009 step 2, decision D12): claim, call the provider with <strong>no transaction
+ * open</strong>, store the result. Not transactional itself.
+ *
+ * <ul>
+ *   <li>{@code AUTHORIZE}: first attempt of a {@code PENDING} payment.
+ *   <li>{@code RECONCILE}: an {@code UNKNOWN} payment or a crashed attempt. The provider is first asked for the
+ *       status of the same key; only {@code NOT_FOUND} allows authorizing again, with the same key, so a payment
+ *       is never authorized twice and a lost answer is recovered instead of guessed.
+ * </ul>
+ */
+public final class ProcessPaymentsUseCase {
+
+    private final PaymentAttemptTransactions transactions;
+    private final PaymentProviderPort provider;
+    private final Clock clock;
+
+    public ProcessPaymentsUseCase(PaymentAttemptTransactions transactions, PaymentProviderPort provider, Clock clock) {
+        this.transactions = Objects.requireNonNull(transactions, "transactions");
+        this.provider = Objects.requireNonNull(provider, "provider");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Runs one cycle and returns how each claimed attempt ended.
+     *
+     * <p>The batch shares one lease but is processed one attempt at a time: an attempt whose lease already ran out
+     * is skipped without calling the provider (another worker may own it now), and an unexpected failure of one
+     * attempt does not hold back the others. That attempt keeps its claim until the lease expires and is then
+     * reconciled; the first failure is rethrown after the batch, with the others suppressed, so it is never lost.
+     */
+    public Map<AttemptFinish, Integer> runOnce(int batchSize, String workerId, Duration lease) {
+        Map<AttemptFinish, Integer> summary = new EnumMap<>(AttemptFinish.class);
+        RuntimeException failure = null;
+        for (ClaimedAttempt attempt : transactions.claim(clock.instant(), batchSize, workerId, lease)) {
+            try {
+                summary.merge(process(attempt), 1, Integer::sum);
+            } catch (RuntimeException ex) {
+                if (failure == null) {
+                    failure = ex;
+                } else {
+                    failure.addSuppressed(ex);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+        return summary;
+    }
+
+    private AttemptFinish process(ClaimedAttempt attempt) {
+        if (!clock.instant().isBefore(attempt.leaseUntil())) {
+            return AttemptFinish.LEASE_EXPIRED;
+        }
+        AttemptResult result = callProvider(attempt);
+        return transactions.finish(attempt, result, clock.instant());
+    }
+
+    /** Package-private for tests that simulate a crash between the provider answer and {@code finish}. */
+    AttemptResult callProvider(ClaimedAttempt attempt) {
+        try {
+            if (attempt.operation() == ProviderOperation.RECONCILE) {
+                ProviderStatus status = provider.status(attempt.request().idempotencyKey());
+                if (status instanceof ProviderStatus.Found found) {
+                    return new AttemptResult.Decided(found.decision());
+                }
+            }
+            return new AttemptResult.Decided(provider.authorize(attempt.request()));
+        } catch (ProviderCallException uncertain) {
+            return new AttemptResult.Uncertain(uncertain.getMessage());
+        }
+    }
+}

@@ -1,0 +1,6 @@
+# Test profile (only on the test classpath, never packaged): API docs enabled for the contract tests.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

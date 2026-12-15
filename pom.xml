@@ -29,6 +29,8 @@
         <module>orders-service</module>
         <module>inventory-service</module>
         <module>payments-service</module>
+        <!-- last: starts the executable jars built by the three services above -->
+        <module>e2e-tests</module>
     </modules>
 
     <properties>

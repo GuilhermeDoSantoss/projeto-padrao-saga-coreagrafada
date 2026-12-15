@@ -19,21 +19,27 @@ stateDiagram-v2
 
 | Estado atual | Evento | Resultado | Observação |
 |---|---|---|---|
-| `PENDING` | `payments.authorized` | `CONFIRMED` + outbox `orders.confirmed` | Registra `paymentId`, `totalAmountCents` e `paymentOutcome = AUTHORIZED`. |
+| `PENDING` | `payments.authorized` | `CONFIRMED` + outbox `orders.confirmed` | Registra `paymentId`, `reservationId`, `totalAmountCents` e `paymentOutcome = AUTHORIZED`. |
 | `PENDING` | `inventory.insufficient-stock` | `CANCELLED` | Motivo `INSUFFICIENT_STOCK` ou `PRODUCT_UNAVAILABLE`. Não há compensação porque nenhuma reserva foi criada. |
 | `PENDING` | `payments.denied` | `CANCELLATION_PENDING` | `paymentOutcome = DENIED`. Fica aguardando a evidência da compensação. |
 | `PENDING` | `inventory.released` | `CANCELLED` | O `released` traz `paymentId` e `releaseReason`. Registra `stockReleasedAt` e `paymentOutcome = DENIED`. |
 | `CANCELLATION_PENDING` | `inventory.released` | `CANCELLED` | |
 | `CANCELLATION_PENDING` | `payments.denied` | no-op | |
-| `CANCELLED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | no-op | Chegadas tardias ou repetidas. |
-| `CONFIRMED` | `payments.authorized` | no-op | |
+| `CANCELLED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | no-op | Chegadas tardias ou repetidas do **mesmo** desfecho. |
+| `CANCELLED` por reserva rejeitada | `payments.denied` / `inventory.released` | **ANOMALIA** | Sem reserva não pode haver pagamento nem liberação (Fase 4, achado R4-05 da revisão). |
+| `CONFIRMED` | `payments.authorized` | no-op | Só para o **mesmo** `paymentId`; outro pagamento é **ANOMALIA**. |
+| `CANCELLATION_PENDING` / `CANCELLED` | `payments.denied` / `inventory.released` de **outro** `paymentId` | **ANOMALIA** | A evidência precisa nomear o pagamento já registrado (implementado na Fase 4). |
+| `CANCELLATION_PENDING` | `inventory.insufficient-stock` | **ANOMALIA** | Uma recusa de pagamento implica que existia reserva. |
 | `CANCELLED` / `CANCELLATION_PENDING` | `payments.authorized` | **ANOMALIA** | O estado não muda. Gera `saga_anomalies_total` e log ERROR (E2E-17). |
 | `CONFIRMED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | **ANOMALIA** | O estado não muda. |
 
 **Invariantes protegidas também por CHECK no MySQL** (defesa em profundidade):
-- `status = 'CONFIRMED'` ⇒ `payment_outcome = 'AUTHORIZED'` (invariante 6).
+- `status = 'CONFIRMED'` ⇒ `payment_outcome = 'AUTHORIZED'`, `payment_id` e `total_amount_cents` presentes (invariante 6) e, desde a Fase 4, `reservation_id` presente (`ck_orders_confirmed_reservation`).
+- `payment_outcome = 'DENIED'` ⇒ `payment_id IS NOT NULL` (`ck_orders_denied_has_payment`, Fase 4).
 - `status = 'CANCELLED'` ⇒ `cancellation_reason IS NOT NULL`.
 - `status = 'CANCELLED' AND cancellation_reason = 'PAYMENT_DENIED'` ⇒ `stock_released_at IS NOT NULL` (invariante 7).
+
+**Concorrência (Fase 4)**: cada evento é aplicado sob `SELECT ... FOR UPDATE` na linha do pedido, então dois eventos do mesmo pedido são decididos um depois do outro, cada um sobre o último estado confirmado (`OrderTransitions`, `JpaOrderRepository.lockById`). O `stalled_since` não é reescrito pelas transições.
 
 **Falhas operacionais**: não existe um estado `FAILED`. Um pedido parado além do prazo continua no estado de negócio atual (`PENDING` ou `CANCELLATION_PENDING`) e recebe a marcação `stalled_since`, mais uma métrica, por obra da reconciliação local. Assim, um pagamento desconhecido não é tratado como recusa, e a saga pode concluir normalmente quando o evento atrasado chegar.
 
@@ -71,7 +77,8 @@ stateDiagram-v2
     PENDING --> PROCESSING: worker faz claim (lease)
     PROCESSING --> AUTHORIZED: provedor aprova (definitivo)
     PROCESSING --> DENIED: provedor recusa (definitivo)
-    PROCESSING --> UNKNOWN: timeout / erro técnico / lease expirado
+    PROCESSING --> UNKNOWN: timeout / erro técnico
+    PROCESSING --> PROCESSING: lease expirado, outro worker retoma (reconciliação)
     UNKNOWN --> PROCESSING: reconciliação (consulta status ou reenvio com mesma chave)
     AUTHORIZED --> [*]
     DENIED --> [*]
@@ -81,7 +88,8 @@ stateDiagram-v2
 |---|---|
 | Resposta definitiva de aprovação | `AUTHORIZED` + outbox `payments.authorized`, na mesma transação |
 | Resposta definitiva de recusa | `DENIED` + outbox `payments.denied`, na mesma transação |
-| Timeout, 5xx, conexão recusada ou crash com lease expirado | `UNKNOWN` com `next_attempt_at` em backoff. **Nunca** gera `payments.denied`. |
+| Timeout, 5xx ou conexão recusada | `UNKNOWN` com `next_attempt_at` em backoff. **Nunca** gera `payments.denied`. |
+| Crash do worker (lease expirado) | Outro worker faz novo claim do pagamento ainda `PROCESSING`, como reconciliação (consulta antes de reenviar). O worker antigo, se voltar, é descartado (`FENCED`). Implementação da Fase 4: não passa por `UNKNOWN`, porque nada foi decidido. |
 | Reconciliação de `UNKNOWN` | 1) consulta o status no provedor com a mesma `provider_idempotency_key`; 2) se encontrado, aplica o resultado; 3) se o provedor responder `NOT_FOUND`, reenvia a autorização com **a mesma chave** (o provedor deduplica); 4) se o provedor estiver indisponível, aplica novo backoff. |
 | `UNKNOWN` acima do limite (30 min, padrão local) | `requires_manual_review = true`, métrica e log WARN. Continua `UNKNOWN`, porque não decidimos sem evidência. |
 

@@ -25,8 +25,10 @@ public final class Order {
     private CancellationReason cancellationReason;
     private PaymentOutcome paymentOutcome;
     private PaymentId paymentId;
+    private ReservationId reservationId;
     private Money totalAmount;
     private Instant stockReleasedAt;
+    private final Instant stalledSince;
     private Instant updatedAt;
     private Instant confirmedAt;
     private Instant cancelledAt;
@@ -44,8 +46,10 @@ public final class Order {
         this.cancellationReason = s.cancellationReason();
         this.paymentOutcome = s.paymentOutcome();
         this.paymentId = s.paymentId();
+        this.reservationId = s.reservationId();
         this.totalAmount = s.totalAmount();
         this.stockReleasedAt = s.stockReleasedAt();
+        this.stalledSince = s.stalledSince();
         this.confirmedAt = s.confirmedAt();
         this.cancelledAt = s.cancelledAt();
         checkInvariants();
@@ -71,6 +75,8 @@ public final class Order {
                 null,
                 null,
                 null,
+                null,
+                null,
                 now,
                 now,
                 null,
@@ -84,9 +90,14 @@ public final class Order {
         return new Order(snapshot);
     }
 
-    /** {@code payments.authorized}: confirms a pending order (invariant 6). */
-    public TransitionResult onPaymentAuthorized(PaymentId payment, Money total, Instant now) {
+    /**
+     * {@code payments.authorized}: confirms a pending order (invariant 6). A second authorization of the same payment
+     * is a no-op; an authorization of another payment, or of a cancelling or cancelled order, is an anomaly.
+     */
+    public TransitionResult onPaymentAuthorized(
+            PaymentId payment, ReservationId reservation, Money total, Instant now) {
         Objects.requireNonNull(payment, "payment");
+        Objects.requireNonNull(reservation, "reservation");
         Objects.requireNonNull(total, "total");
         if (!total.isPositive()) {
             throw new DomainValidationException("an authorized payment must have a positive total");
@@ -96,54 +107,65 @@ public final class Order {
                 status = OrderStatus.CONFIRMED;
                 paymentOutcome = PaymentOutcome.AUTHORIZED;
                 paymentId = payment;
+                reservationId = reservation;
                 totalAmount = total;
                 confirmedAt = now;
                 updatedAt = now;
-                pendingEvents.add(new OrderConfirmed(id, payment, total, now));
+                pendingEvents.add(new OrderConfirmed(id, payment, reservation, total, now));
                 yield TransitionResult.APPLIED;
             }
-            case CONFIRMED -> TransitionResult.NO_OP;
+            case CONFIRMED -> payment.equals(paymentId) ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
             // invariant 8: a cancelled (or cancelling) order is never confirmed by a late event
             case CANCELLATION_PENDING, CANCELLED -> TransitionResult.ANOMALY;
         };
     }
 
     /** {@code payments.denied}: waits for the compensation; never cancels directly (invariant 7). */
-    public TransitionResult onPaymentDenied(PaymentId payment, Instant now) {
+    public TransitionResult onPaymentDenied(PaymentId payment, ReservationId reservation, Instant now) {
         Objects.requireNonNull(payment, "payment");
+        Objects.requireNonNull(reservation, "reservation");
         return switch (status) {
             case PENDING -> {
                 status = OrderStatus.CANCELLATION_PENDING;
                 paymentOutcome = PaymentOutcome.DENIED;
                 paymentId = payment;
+                reservationId = reservation;
                 updatedAt = now;
                 yield TransitionResult.APPLIED;
             }
-            case CANCELLATION_PENDING, CANCELLED -> TransitionResult.NO_OP;
+            case CANCELLATION_PENDING, CANCELLED -> sameOrUnknownPayment(payment);
             case CONFIRMED -> TransitionResult.ANOMALY;
         };
     }
 
     /**
      * {@code inventory.released}: durable evidence of the compensation. It may arrive before {@code
-     * payments.denied} (independent consumer groups), so it also completes a {@code PENDING} order;
-     * the release itself implies the payment was denied.
+     * payments.denied} (independent consumer groups), so it also completes a {@code PENDING} order; the release
+     * itself implies the payment was denied. The evidence must name the payment already recorded on the order
+     * (event-catalog §6): a release for another payment is an anomaly and never cancels the order.
      */
-    public TransitionResult onStockReleased(PaymentId payment, Instant releasedAt, Instant now) {
+    public TransitionResult onStockReleased(
+            PaymentId payment, ReservationId reservation, Instant releasedAt, Instant now) {
         Objects.requireNonNull(payment, "payment");
+        Objects.requireNonNull(reservation, "reservation");
         Objects.requireNonNull(releasedAt, "releasedAt");
         return switch (status) {
             case PENDING, CANCELLATION_PENDING -> {
+                if ((paymentId != null && !paymentId.equals(payment))
+                        || (reservationId != null && !reservationId.equals(reservation))) {
+                    yield TransitionResult.ANOMALY;
+                }
                 status = OrderStatus.CANCELLED;
                 cancellationReason = CancellationReason.PAYMENT_DENIED;
                 paymentOutcome = PaymentOutcome.DENIED;
                 paymentId = payment;
+                reservationId = reservation;
                 stockReleasedAt = releasedAt;
                 cancelledAt = now;
                 updatedAt = now;
                 yield TransitionResult.APPLIED;
             }
-            case CANCELLED -> TransitionResult.NO_OP;
+            case CANCELLED -> sameOrUnknownPayment(payment);
             case CONFIRMED -> TransitionResult.ANOMALY;
         };
     }
@@ -168,6 +190,17 @@ public final class Order {
         };
     }
 
+    /**
+     * A repeated fact about the recorded payment is a no-op. A fact about another payment, or any payment fact for
+     * an order whose reservation was rejected (nothing was ever reserved, so nothing could be paid), is an anomaly.
+     */
+    private TransitionResult sameOrUnknownPayment(PaymentId payment) {
+        if (cancellationReason != null && cancellationReason.isReservationRejection()) {
+            return TransitionResult.ANOMALY;
+        }
+        return paymentId == null || paymentId.equals(payment) ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
+    }
+
     /** Returns and clears the domain events recorded since the last call. */
     public List<OrderDomainEvent> pullDomainEvents() {
         List<OrderDomainEvent> events = List.copyOf(pendingEvents);
@@ -186,8 +219,10 @@ public final class Order {
                 cancellationReason,
                 paymentOutcome,
                 paymentId,
+                reservationId,
                 totalAmount,
                 stockReleasedAt,
+                stalledSince,
                 createdAt,
                 updatedAt,
                 confirmedAt,
@@ -204,7 +239,10 @@ public final class Order {
 
     private void checkInvariants() {
         if (status == OrderStatus.CONFIRMED
-                && (paymentOutcome != PaymentOutcome.AUTHORIZED || paymentId == null || totalAmount == null)) {
+                && (paymentOutcome != PaymentOutcome.AUTHORIZED
+                        || paymentId == null
+                        || reservationId == null
+                        || totalAmount == null)) {
             throw new IllegalStateException("INV-06: order " + id + " is CONFIRMED without an authorized payment");
         }
         if (status == OrderStatus.CANCELLED && cancellationReason == null) {

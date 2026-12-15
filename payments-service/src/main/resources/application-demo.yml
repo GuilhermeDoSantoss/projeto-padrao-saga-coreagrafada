@@ -1,0 +1,12 @@
+# Demonstration profile (local stack, video recording): API docs and the simulated provider's fault-injection
+# scenarios are enabled. Never activate it in an environment exposed to real users (ADR-015).
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+saga:
+  payments:
+    simulator:
+      scenarios-enabled: true

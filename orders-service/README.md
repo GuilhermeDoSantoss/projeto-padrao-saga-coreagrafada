@@ -2,7 +2,7 @@
 
 Dono do **pedido** e do estado da saga visto pelo cliente. Porta de desenvolvimento **8081**, banco **MySQL `orders_db`**.
 
-## Estado atual (Fase 2)
+## Estado atual (Fase 4)
 
 | Item | Estado |
 |---|---|
@@ -12,7 +12,11 @@ Dono do **pedido** e do estado da saga visto pelo cliente. Porta de desenvolvime
 | Idempotência HTTP durável (`Idempotency-Key`, fingerprint SHA-256, replay, 409, concorrência, retenção de 7 dias) | ✅ Validado |
 | Migrations `orders` e `order_idempotency_keys` (CHECKs de INV-06/07) | ✅ Validado |
 | Publicação de `orders.created` v1 via Transactional Outbox (relay com lease e fencing) | ✅ Validado |
-| Consumers de `payments.*` e `inventory.*`, Inbox e `orders.confirmed` | ⚪ Fase 4 |
+| Consumers de `inventory.insufficient-stock`, `payments.authorized`, `payments.denied` e `inventory.released`, com Inbox, validação do contrato e 4 DLTs | ✅ Validado (Fase 4, `OrderSagaEventsIT`) |
+| Atualização do pedido sob lock de linha (`SELECT ... FOR UPDATE`), preservando `stalled_since` (PEND-F2-08) | ✅ Validado (eventos contraditórios concorrentes) |
+| Publicação de `orders.confirmed` v1 via outbox, com `causationId` = evento `payments.authorized` | ✅ Validado (JSON Schema) |
+| Saga completa com Inventory e Payments (E2E-01/02/03) | ✅ Validado (módulo `e2e-tests`) |
+| Reconciliação de pedidos parados (`stalled_since`) | ⚪ Fase 5 |
 
 Arquitetura implementada, diagramas e mapa de classes: [docs/architecture/orders-service.md](../docs/architecture/orders-service.md). Evidências: [phase-2.md](../docs/testing/evidence/phase-2.md).
 
@@ -31,7 +35,18 @@ curl -i -X POST http://localhost:8081/api/v1/orders \
   -d '{"customerId":"demo-customer-001","productId":"0194b9a6-7e3c-7d2a-9b41-5f8a2c1e0d33","quantity":2,"paymentType":"PIX"}'
 ```
 
-Documentação interativa: `http://localhost:8081/swagger-ui.html` (contrato em `/v3/api-docs`).
+Documentação interativa (somente no perfil `demo`, ligado por padrão em `scripts/start-services.sh`): `http://localhost:8081/swagger-ui.html` (contrato em `/v3/api-docs`). Sem perfil, os dois endpoints respondem `404` (PEND-F2-03).
+
+## Como o pedido evolui (Fase 4)
+
+| Evento consumido | Grupo e consumidor da Inbox | Efeito |
+|---|---|---|
+| `payments.authorized` | `orders-service.payments.authorized` | `PENDING → CONFIRMED` e `orders.confirmed` na mesma transação |
+| `payments.denied` | `orders-service.payments.denied` | `PENDING → CANCELLATION_PENDING` (ainda não cancela) |
+| `inventory.released` | `orders-service.inventory.released` | `→ CANCELLED` (`PAYMENT_DENIED`), só com a evidência da liberação |
+| `inventory.insufficient-stock` | `orders-service.inventory.insufficient-stock` | `PENDING → CANCELLED` (`INSUFFICIENT_STOCK` ou `PRODUCT_UNAVAILABLE`) |
+
+Um evento atrasado que contradiz um estado final (por exemplo, `payments.authorized` depois do cancelamento) é registrado como `ANOMALY` na Inbox e não muda o pedido. Erros de contrato e pedidos inexistentes vão para `<tópico>.orders-service.dlt`; erros técnicos (banco fora, lock) são retentados antes (cerca de 91 s).
 
 ## Configuração
 
@@ -42,6 +57,9 @@ Documentação interativa: `http://localhost:8081/swagger-ui.html` (contrato em 
 | `ORDERS_SERVICE_PORT` | Padrão `8081` |
 | `saga.orders.idempotency.retention` | Padrão `7d` (depois disso, a mesma chave cria um pedido novo) |
 | `saga.messaging.outbox.relay.*` | Relay ligado; `send-timeout` 40 s e `lease-duration` 60 s |
+| `saga.messaging.consumer.retry.*` | Retentativas dos consumers: 1 s a 30 s, 8 entregas, depois DLT |
+| `saga.orders.inbox.retention` | Padrão `30d` (maior que a retenção das DLTs) |
+| `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger; sem perfil, fica desligado |
 
 A liveness considera `livenessState` e `outboxRelay` (um relay parado por erro fatal da JVM derruba a liveness, e o orquestrador reinicia o processo). A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de propósito: o serviço continua aceitando pedidos com o broker indisponível, e o outbox publica quando ele volta (validado por `KafkaOutageIT` e `OrderOutboxResilienceIT`).
 
@@ -55,4 +73,4 @@ A liveness considera `livenessState` e `outboxRelay` (um relay parado por erro f
 ./mvnw -pl orders-service -am verify
 ```
 
-São 58 testes unitários e de arquitetura e 27 de integração (MySQL e Kafka reais via Testcontainers). Destaques: `OrderApiIT`, `OrderOutboxResilienceIT`, `OrderControllerTest` e `OrdersCreatedContractTest`.
+Unitários e de arquitetura (Surefire) e integração com MySQL e Kafka reais via Testcontainers (Failsafe). A contagem atual está em [phase-4.md](../docs/testing/evidence/phase-4.md). Destaques: `OrderSagaEventsIT`, `OrderSagaUseCasesTest`, `OrderApiIT`, `OrderOutboxResilienceIT` e `OrdersCreatedContractTest`.

@@ -1,0 +1,118 @@
+package io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.config;
+
+import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeReader;
+import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeSerializer;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
+import io.github.guilhermedosantoss.sagacommerce.messaging.support.UuidV7Generator;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.IdGenerator;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentAttemptLog;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentEventOutbox;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentProviderPort;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentRepository;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentViews;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProcessedEvents;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentAttemptTransactions;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentQueries;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ProcessPaymentsUseCase;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.RequestPaymentUseCase;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.UnknownRetryPolicy;
+import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.messaging.OutboxPaymentEventPublisher;
+import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.SimulatedPaymentProvider;
+import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.SimulatorSettings;
+import java.time.Clock;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Wires the application layer: use cases are plain classes declared here (ADR-002). */
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties({PaymentsProperties.class, SimulatorSettings.class})
+class PaymentsConfiguration {
+
+    /** Microseconds: the precision of MySQL DATETIME(6). */
+    @Bean
+    Clock clock() {
+        return new MicrosecondClock(Clock.systemUTC());
+    }
+
+    @Bean
+    UuidV7Generator uuidV7Generator(Clock clock) {
+        return new UuidV7Generator(clock);
+    }
+
+    @Bean
+    IdGenerator idGenerator(UuidV7Generator uuids) {
+        return uuids::next;
+    }
+
+    @Bean
+    EnvelopeReader envelopeReader() {
+        return new EnvelopeReader();
+    }
+
+    /** Dedicated mapper: the event wire format must not change when the web JSON settings change. */
+    @Bean
+    PaymentEventOutbox paymentEventOutbox(OutboxWriter writer, IdGenerator ids) {
+        return new OutboxPaymentEventPublisher(
+                writer, new EnvelopeSerializer(JsonMapper.builder().build()), ids);
+    }
+
+    @Bean
+    PaymentProviderPort paymentProvider(
+            JdbcClient jdbc,
+            PlatformTransactionManager transactionManager,
+            SimulatorSettings settings,
+            Clock clock,
+            Environment environment) {
+        requireScenariosOnlyInDemoOrTest(settings, environment);
+        return new SimulatedPaymentProvider(jdbc, transactionManager, settings, clock);
+    }
+
+    /**
+     * Decision D11: fault injection exists only in the demo and test profiles. Enabling it any other way (for
+     * example an environment variable left behind) stops the startup instead of silently changing payment outcomes.
+     */
+    static void requireScenariosOnlyInDemoOrTest(SimulatorSettings settings, Environment environment) {
+        if (settings.scenariosEnabled() && !environment.acceptsProfiles(Profiles.of("demo | test"))) {
+            throw new IllegalStateException(
+                    "saga.payments.simulator.scenarios-enabled=true requires the demo or test profile");
+        }
+    }
+
+    @Bean
+    UnknownRetryPolicy unknownRetryPolicy(PaymentsProperties properties) {
+        PaymentsProperties.Unknown unknown = properties.unknown();
+        return new UnknownRetryPolicy(unknown.initialDelay(), unknown.maxDelay(), unknown.manualReviewAfter());
+    }
+
+    @Bean
+    RequestPaymentUseCase requestPaymentUseCase(
+            ProcessedEvents inbox, PaymentRepository payments, IdGenerator ids, Clock clock) {
+        return new RequestPaymentUseCase(inbox, payments, ids, clock);
+    }
+
+    @Bean
+    PaymentAttemptTransactions paymentAttemptTransactions(
+            PaymentRepository payments,
+            PaymentAttemptLog attempts,
+            PaymentEventOutbox outbox,
+            UnknownRetryPolicy retry) {
+        return new PaymentAttemptTransactions(payments, attempts, outbox, retry);
+    }
+
+    @Bean
+    ProcessPaymentsUseCase processPaymentsUseCase(
+            PaymentAttemptTransactions transactions, PaymentProviderPort provider, Clock clock) {
+        return new ProcessPaymentsUseCase(transactions, provider, clock);
+    }
+
+    @Bean
+    PaymentQueries paymentQueries(PaymentViews views) {
+        return new PaymentQueries(views);
+    }
+}

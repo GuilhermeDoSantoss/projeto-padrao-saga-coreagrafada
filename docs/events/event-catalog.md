@@ -1,6 +1,6 @@
 # Catálogo de Eventos — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Contratos materializados como JSON Schema em [`contracts/events/`](../../contracts/README.md): `orders.created` (Fase 2), os três eventos do Inventory e, do lado consumidor, `orders.confirmed` e `payments.denied` (Fase 3). Falta `payments.authorized` (Fase 4).
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Contratos materializados como JSON Schema em [`contracts/events/`](../../contracts/README.md): os 7 eventos da saga: `orders.created` (Fase 2), os três eventos do Inventory (Fase 3), `orders.confirmed`, `payments.authorized` e `payments.denied` (produtores na Fase 4). Todos validados contra a mensagem real produzida e na cadeia de ponta a ponta (`e2e-tests`).
 > Decisões relacionadas: ADR-004 (Kafka), ADR-006 (Inbox), ADR-008 (máquina de estados), ADR-013 (versionamento de contratos).
 
 ## 1. Princípios
