@@ -1,6 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.config;
 
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.AttemptFinish;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.AttemptsFailedException;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ProcessPaymentsUseCase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
@@ -43,21 +44,32 @@ class PaymentWorker {
             if (!summary.isEmpty()) {
                 log.info("Payment worker {} cycle: {}", workerId, summary);
             }
-            // bounded tag: one of the AttemptFinish values (AUTHORIZED, DENIED, UNKNOWN, FENCED, ...)
-            summary.forEach((finish, count) -> meters.counter("saga.payments.attempts", "outcome", finish.name())
-                    .increment(count));
-            int contradicted = summary.getOrDefault(AttemptFinish.CONTRADICTED, 0);
-            if (contradicted > 0) {
-                meters.counter("saga.anomalies", "consumer", "payments-service.worker")
-                        .increment(contradicted);
-                log.error(
-                        "Saga anomaly: {} stale provider answer(s) contradict a final payment decision; discarded "
-                                + "(see payment_attempts with result FENCED)",
-                        contradicted);
-            }
+            report(summary);
+        } catch (AttemptsFailedException ex) {
+            // the attempts that did finish are still reported: an anomaly in the same batch must not be lost
+            report(ex.completed());
+            log.warn(
+                    "Payment worker cycle stored {} but a result could not be stored; that attempt keeps its claim "
+                            + "until the lease expires and is then reconciled",
+                    ex.completed(),
+                    ex.getCause());
         } catch (RuntimeException ex) {
-            // the failed attempts keep their claim until the lease expires and are then reconciled
-            log.warn("Payment worker cycle failed; retrying on the next cycle", ex);
+            log.warn("Payment worker cycle failed before any attempt; retrying on the next cycle", ex);
+        }
+    }
+
+    private void report(Map<AttemptFinish, Integer> summary) {
+        // bounded tag: one of the AttemptFinish values (AUTHORIZED, DENIED, UNKNOWN, FENCED, ...)
+        summary.forEach((finish, count) -> meters.counter("saga.payments.attempts", "outcome", finish.name())
+                .increment(count));
+        int contradicted = summary.getOrDefault(AttemptFinish.CONTRADICTED, 0);
+        if (contradicted > 0) {
+            meters.counter("saga.anomalies", "consumer", "payments-service.worker")
+                    .increment(contradicted);
+            log.error(
+                    "Saga anomaly: {} stale provider answer(s) contradict a final payment decision; discarded "
+                            + "(see payment_attempts with result FENCED)",
+                    contradicted);
         }
     }
 }

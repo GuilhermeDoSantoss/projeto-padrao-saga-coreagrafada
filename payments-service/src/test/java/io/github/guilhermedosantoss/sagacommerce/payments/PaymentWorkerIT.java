@@ -178,6 +178,9 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
         assertThat(worker.runOnce(10, "next-worker", Duration.ofSeconds(30)))
                 .containsEntry(AttemptFinish.AUTHORIZED, 1);
         assertThat(providerRecords(paymentId)).isEqualTo(1);
+        assertThat(attemptResults(paymentId))
+                .as("the skipped attempt is closed (FENCED), not left looking like it is still running")
+                .containsExactly("AUTHORIZE:FENCED", "RECONCILE:AUTHORIZED");
     }
 
     @Test

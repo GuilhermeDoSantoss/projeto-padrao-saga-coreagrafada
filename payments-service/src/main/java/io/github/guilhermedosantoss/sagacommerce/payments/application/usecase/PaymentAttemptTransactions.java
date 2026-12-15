@@ -93,6 +93,21 @@ public class PaymentAttemptTransactions {
         return finish;
     }
 
+    /**
+     * Records that an attempt was abandoned because its lease ran out before the provider was called: {@code FENCED}
+     * (the schema's value for an attempt whose result does not count), with the reason in the detail. Only the attempt
+     * row changes, and only if it has no result yet; the payment is left to whoever claims it next.
+     */
+    @Transactional
+    public void skipExpired(ClaimedAttempt attempt, Instant now) {
+        attempts.finished(
+                attempt.paymentId(),
+                attempt.attemptNumber(),
+                "FENCED",
+                "lease ran out before the provider call; not sent",
+                now);
+    }
+
     /** No reliable answer: reconcile later with the same key, and ask a human when the policy (or the error) says so. */
     private AttemptFinish unknown(Payment payment, String error, boolean unclassified, Instant now) {
         Instant retryAt = now.plus(retryPolicy.delayAfter(payment.attemptCount()));

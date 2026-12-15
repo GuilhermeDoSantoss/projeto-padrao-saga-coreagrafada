@@ -253,11 +253,4 @@ class PaymentFlowIT extends PaymentsIntegrationTest {
                         .has("/api/v1/payments"))
                 .isTrue();
     }
-
-    private java.util.List<String> attemptResults(UUID paymentId) {
-        return jdbc.queryForList(
-                "SELECT CONCAT(operation, ':', result) FROM payment_attempts WHERE payment_id = ? ORDER BY attempt_number",
-                String.class,
-                bytes(paymentId));
-    }
 }

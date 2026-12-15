@@ -114,8 +114,11 @@ class PaymentUseCasesTest {
 
         assertThatThrownBy(() -> worker.runOnce(10, "w1", LEASE))
                 .as("the failure is rethrown after the batch, never swallowed")
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("database unavailable");
+                .isInstanceOf(AttemptsFailedException.class)
+                .hasRootCauseMessage("database unavailable while storing the result")
+                .satisfies(ex -> assertThat(((AttemptsFailedException) ex).completed())
+                        .as("and carries how the rest of the batch ended, so it is still reported")
+                        .isEqualTo(Map.of(AttemptFinish.AUTHORIZED, 1)));
         assertThat(store.status(failing))
                 .as("keeps its claim until the lease expires, then reconciles with the same key")
                 .isEqualTo(PaymentStatus.PROCESSING);
@@ -176,6 +179,19 @@ class PaymentUseCasesTest {
                 .as("one authorization only: the decision is recovered by the status query")
                 .containsExactly("authorize:" + id.value(), "status:" + id.value());
         assertThat(store.events).singleElement().asString().startsWith("payments.authorized");
+    }
+
+    @Test
+    void anAttemptWhoseLeaseRanOutBeforeTheCallIsClosedWithoutCallingTheProvider() {
+        PaymentId id = requested();
+
+        assertThat(worker.runOnce(10, "slow", Duration.ZERO)).isEqualTo(Map.of(AttemptFinish.LEASE_EXPIRED, 1));
+
+        assertThat(store.providerCalls).isEmpty();
+        assertThat(store.attemptLog)
+                .as("the attempt row gets a result instead of looking like it is still running")
+                .containsExactly("1:AUTHORIZE", "1:FENCED");
+        assertThat(store.status(id)).isEqualTo(PaymentStatus.PROCESSING);
     }
 
     @Test
