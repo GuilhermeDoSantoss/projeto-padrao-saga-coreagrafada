@@ -76,7 +76,7 @@ sequenceDiagram
     participant P as Provedor simulado
     K->>L: inventory.reserved
     L->>DB: TX1: inbox + Payment(PENDING)
-    Note over L,DB: commit e offset; nenhuma chamada externa
+    Note over L,DB: commit e offset, sem chamada externa
     W->>DB: TX2: claim (FOR UPDATE SKIP LOCKED) → PROCESSING, lease, attempt_count+1
     Note over W,P: nenhuma transação aberta durante a chamada
     W->>P: authorize(chave = paymentId) ou status(chave)

@@ -24,7 +24,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # The local repository is cached by hand instead of setup-java's `cache: maven`, whose key changes with every
+      # pom.xml and has no fallback: after a POM change every concurrent run started cold and downloaded everything
+      # from Maven Central, which answered HTTP 429 (runs 49425382626 and 49426960539). The fallback restores the
+      # closest earlier cache; Maven still resolves the exact versions the POMs ask for.
+      - name: Cache the local Maven repository (falls back to the closest earlier cache when a pom.xml changes)
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          # second fallback: the caches saved by setup-java's `cache: maven` before this change (same path)
+          restore-keys: |
+            maven-repository-${{ runner.os }}-
+            setup-java-${{ runner.os }}-x64-maven-
       - name: Cache the Maven distribution used by the wrapper
         uses: actions/cache@v6
         with:
@@ -57,7 +69,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # The local repository is cached by hand instead of setup-java's `cache: maven`, whose key changes with every
+      # pom.xml and has no fallback: after a POM change every concurrent run started cold and downloaded everything
+      # from Maven Central, which answered HTTP 429 (runs 49425382626 and 49426960539). The fallback restores the
+      # closest earlier cache; Maven still resolves the exact versions the POMs ask for.
+      - name: Cache the local Maven repository (falls back to the closest earlier cache when a pom.xml changes)
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          # second fallback: the caches saved by setup-java's `cache: maven` before this change (same path)
+          restore-keys: |
+            maven-repository-${{ runner.os }}-
+            setup-java-${{ runner.os }}-x64-maven-
       - name: Cache the Maven distribution used by the wrapper
         uses: actions/cache@v6
         with:
