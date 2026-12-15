@@ -75,7 +75,8 @@ class OrdersServiceFoundationIT {
                         "orders-0002-create-processed-messages",
                         "orders-0003-create-orders",
                         "orders-0004-create-order-idempotency-keys",
-                        "orders-0005-add-order-reservation");
+                        "orders-0005-add-order-reservation",
+                        "orders-0006-add-reliability-indexes");
     }
 
     @Test

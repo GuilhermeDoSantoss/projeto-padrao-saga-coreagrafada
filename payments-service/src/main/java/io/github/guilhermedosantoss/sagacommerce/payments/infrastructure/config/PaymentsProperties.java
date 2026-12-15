@@ -10,12 +10,26 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param worker payment worker (decision D12: polling, 1s)
  * @param unknown reconciliation of {@code UNKNOWN} payments (ADR-014)
  * @param inbox retention and purge of the transactional inbox (ADR-006)
+ * @param reconciliation local reconciliation and provider consistency check (ADR-014 §5)
  */
 @ConfigurationProperties("saga.payments")
 public record PaymentsProperties(
         @DefaultValue Worker worker,
         @DefaultValue Unknown unknown,
-        @DefaultValue Inbox inbox) {
+        @DefaultValue Inbox inbox,
+        @DefaultValue Reconciliation reconciliation) {
+
+    /**
+     * @param interval delay between runs
+     * @param overdueAfter a PENDING or UNKNOWN payment due for longer than this means the worker is not keeping up
+     * @param checkWindow finalized payments checked against the provider (by status query) on each run
+     * @param checkLimit payments checked per run
+     */
+    public record Reconciliation(
+            @DefaultValue("1m") Duration interval,
+            @DefaultValue("1m") Duration overdueAfter,
+            @DefaultValue("1h") Duration checkWindow,
+            @DefaultValue("200") int checkLimit) {}
 
     /**
      * @param retention how long a processed event stays deduplicated; longer than the DLT retention plus a replay

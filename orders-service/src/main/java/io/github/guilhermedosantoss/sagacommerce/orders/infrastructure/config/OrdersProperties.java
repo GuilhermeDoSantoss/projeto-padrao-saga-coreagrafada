@@ -9,10 +9,23 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param idempotency retention and purge of {@code Idempotency-Key} records (blueprint §13)
  * @param inbox retention and purge of the transactional inbox (ADR-006)
+ * @param reconciliation local reconciliation of stalled orders (ADR-014 §5)
  */
 @ConfigurationProperties("saga.orders")
 public record OrdersProperties(
-        @DefaultValue Idempotency idempotency, @DefaultValue Inbox inbox) {
+        @DefaultValue Idempotency idempotency,
+        @DefaultValue Inbox inbox,
+        @DefaultValue Reconciliation reconciliation) {
+
+    /**
+     * @param stalledAfter a non-terminal order not updated for this long is marked {@code stalled_since}
+     * @param interval delay between runs
+     * @param batchSize orders marked per run
+     */
+    public record Reconciliation(
+            @DefaultValue("2m") Duration stalledAfter,
+            @DefaultValue("1m") Duration interval,
+            @DefaultValue("100") int batchSize) {}
 
     /**
      * @param retention how long a processed event stays deduplicated; longer than the DLT retention plus a replay

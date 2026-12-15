@@ -6,6 +6,7 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
 import io.github.guilhermedosantoss.sagacommerce.messaging.support.UuidV7Generator;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.IdGenerator;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentAttemptLog;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentDiagnostics;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentEventOutbox;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentProviderPort;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentRepository;
@@ -14,6 +15,7 @@ import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.P
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentAttemptTransactions;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentQueries;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ProcessPaymentsUseCase;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ReconcilePaymentsUseCase;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.RequestPaymentUseCase;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.UnknownRetryPolicy;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.messaging.OutboxPaymentEventPublisher;
@@ -114,5 +116,18 @@ class PaymentsConfiguration {
     @Bean
     PaymentQueries paymentQueries(PaymentViews views) {
         return new PaymentQueries(views);
+    }
+
+    @Bean
+    ReconcilePaymentsUseCase reconcilePaymentsUseCase(
+            PaymentDiagnostics diagnostics, PaymentProviderPort provider, Clock clock, PaymentsProperties properties) {
+        PaymentsProperties.Reconciliation reconciliation = properties.reconciliation();
+        return new ReconcilePaymentsUseCase(
+                diagnostics,
+                provider,
+                clock,
+                reconciliation.overdueAfter(),
+                reconciliation.checkWindow(),
+                reconciliation.checkLimit());
     }
 }

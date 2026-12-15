@@ -14,3 +14,6 @@ databaseChangeLog:
   - include:
       file: changes/0005-add-order-reservation.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0006-add-reliability-indexes.sql
+      relativeToChangelogFile: true

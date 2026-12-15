@@ -60,6 +60,16 @@ class PaymentsServiceFoundationIT {
     @Autowired
     private Environment environment;
 
+    @Autowired
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler taskScheduler;
+
+    @Test
+    void scheduledJobsDoNotQueueBehindOneThread() {
+        // the payment worker shares this scheduler with the purges, the reconciliation and the DLT gauges (Phase 5)
+        assertThat(taskScheduler.getPoolSize()).isGreaterThanOrEqualTo(4);
+        assertThat(taskScheduler.getThreadNamePrefix()).isEqualTo("payments-scheduling-");
+    }
+
     @Test
     void liquibaseAppliesTheSchemaInOrder() {
         List<String> changeSets =
@@ -71,7 +81,8 @@ class PaymentsServiceFoundationIT {
                         "payments-0002-create-processed-messages",
                         "payments-0003-create-payments",
                         "payments-0004-create-payment-attempts",
-                        "payments-0005-create-simulated-provider");
+                        "payments-0005-create-simulated-provider",
+                        "payments-0006-add-outbox-purge-index");
     }
 
     @Test

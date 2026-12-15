@@ -6,6 +6,14 @@ server:
 spring:
   application:
     name: payments-service
+  task:
+    scheduling:
+      # Several jobs share this scheduler (purges, reconciliation, DLT gauges, the payment worker): a slow one,
+      # e.g. a DLT gauge waiting on a broker that is down, must not hold up the others (Phase 5 review). The outbox
+      # relay has its own executor.
+      pool:
+        size: 4
+      thread-name-prefix: payments-scheduling-
   datasource:
     url: ${PAYMENTS_DB_URL:jdbc:mysql://localhost:3306/payments_db}
     username: ${PAYMENTS_DB_USERNAME:payments_app}
@@ -19,6 +27,11 @@ spring:
       transaction-isolation: TRANSACTION_READ_COMMITTED
       # A row lock not granted in 2s fails as a retryable lock timeout (error 1205), as in Inventory (ADR-007).
       connection-init-sql: SET SESSION innodb_lock_wait_timeout = 2
+      data-source-properties:
+        # A query on a connection whose database stopped answering (network partition, frozen host) fails after
+        # this many milliseconds instead of hanging the caller forever; it is then retried or dead-lettered.
+        socketTimeout: ${PAYMENTS_DB_SOCKET_TIMEOUT_MS:30000}
+        connectTimeout: 5000
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -74,6 +87,13 @@ saga:
         jitter: 500ms
         max-deliveries: 8
     outbox:
+      maintenance:
+        # SENT rows are not used for deduplication (consumers deduplicate in their inbox), only for diagnosis.
+        # PENDING, IN_FLIGHT and PARKED rows are never purged (PEND-F2-04).
+        sent-retention: 7d
+        purge-interval: 1h
+        purge-batch-size: 500
+        backlog-interval: 30s
       relay:
         enabled: true
         send-timeout: 40s
@@ -95,6 +115,13 @@ saga:
       retention: 30d
       purge-interval: 1h
       purge-batch-size: 500
+    reconciliation:
+      # Detection only: backlog of UNKNOWN / overdue / expired leases, and every payment finalized in the last hour
+      # asked again to the provider with the same key. Nothing is changed automatically (INV-09).
+      interval: 1m
+      overdue-after: 1m
+      check-window: 1h
+      check-limit: 200
     simulator:
       # Demo business rule: CREDIT_CARD above R$ 1.000,00 is declined (AMOUNT_LIMIT_EXCEEDED); PIX is approved.
       credit-card-limit-cents: 100000
