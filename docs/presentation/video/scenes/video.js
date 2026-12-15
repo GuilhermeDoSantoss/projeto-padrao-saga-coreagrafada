@@ -281,7 +281,8 @@ ${j('status', r.response.status, true)}
         layoutHooks.push(() => {
           // positions of the buttons in stage coordinates, measured once with the browser at scale 1
           const s = stage.getBoundingClientRect();
-          const c = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left - s.left + b.width / 2, b.top - s.top + b.height / 2]; };
+          const k = s.width / 1920; // the stage may be scaled (captioned version)
+          const c = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [(b.left - s.left + b.width / 2) / k, (b.top - s.top + b.height / 2) / k]; };
           const prev = [this.el.style.display, this.el.style.opacity];
           this.el.style.display = 'block';
           this.drawer = document.getElementById('s3-drawer');
@@ -724,7 +725,14 @@ ${pl.slice(0, 3).map(([k, x]) => `    <span class="k">"${k}"</span>: ${v(x)}`).j
       ctxBadge.style.opacity = Math.min(eo(p(t, b[0], b[0] + 0.4)), 1 - eo(p(t, b[1] - 0.4, b[1])));
     } else ctxBadge.style.opacity = 0;
   }
-  window.seek = seek;
+  // burned-in subtitles of the captioned version: the cues of saga-commerce-legendas.srt
+  const capBox = document.querySelector('#captions span');
+  function captions(t) {
+    const cue = (V.captions ?? []).find((c) => t >= c.start && t < c.end);
+    const text = cue ? cue.text : '';
+    if (capBox.dataset.t !== text) { capBox.dataset.t = text; capBox.innerHTML = text.split('\n').map((l) => l.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])).join('<br>'); }
+  }
+  window.seek = (t) => { seek(t); captions(t); };
 
   // ---------- thumbnail ----------------------------------------------------------------------------------------------
   function thumb() {
@@ -750,13 +758,14 @@ ${pl.slice(0, 3).map(([k, x]) => `    <span class="k">"${k}"</span>: ${v(x)}`).j
     await document.fonts.ready;
     await Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))));
     await Promise.all([...document.images].map((im) => im.decode().catch(() => 0)));
-    layoutHooks.forEach((f) => f());
     const q = new URLSearchParams(location.search);
+    if (q.has('captions')) document.body.classList.add('captioned');
+    layoutHooks.forEach((f) => f());
     if (q.has('thumb')) { thumb(); return true; }
     if (q.has('play')) {
       const t0 = performance.now(); const from = Number(q.get('t') ?? 0);
-      const tick = () => { seek(from + (performance.now() - t0) / 1000); requestAnimationFrame(tick); }; tick();
-    } else seek(Number(q.get('t') ?? 0));
+      const tick = () => { window.seek(from + (performance.now() - t0) / 1000); requestAnimationFrame(tick); }; tick();
+    } else window.seek(Number(q.get('t') ?? 0));
     return true;
   })();
 })();

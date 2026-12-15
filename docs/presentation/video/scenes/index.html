@@ -193,6 +193,15 @@
   #s8-end .repo { margin-top: 46px; font-size: 30px; padding: 16px 30px; border-radius: 14px; background: #0f172a; border: 1px solid #2c3b5e; color: #93c5fd; }
   #s8-end .disc { margin-top: 34px; font-size: 24px; color: var(--muted); }
 
+  /* captioned version (?captions): the scene is scaled to 87 % and the subtitles get their own band below it,
+     so they never cover any text of the scene */
+  body.captioned #stage { transform: scale(0.87); transform-origin: 50% 0; }
+  #captions { display: none; position: absolute; left: 0; right: 0; top: 940px; height: 140px; background: #05080f;
+    border-top: 1px solid #1c2740; align-items: center; justify-content: center; text-align: center; }
+  body.captioned #captions { display: flex; }
+  #captions span { font-family: Inter, sans-serif; font-size: 44px; font-weight: 600; line-height: 1.22; color: #ffffff;
+    letter-spacing: .005em; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
+
   /* thumbnail */
   #thumb { position: absolute; inset: 0; display: none; }
 </style>
@@ -204,6 +213,7 @@
   <div id="ctxBadge" class="badge"></div>
   <div id="progress"></div>
 </div>
+<div id="captions"><span></span></div>
 <script src="data.js"></script>
 <script src="video.js"></script>
 </body>

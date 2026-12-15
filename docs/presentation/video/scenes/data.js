@@ -692,5 +692,342 @@ window.VIDEO = {
   "commit": "6823442",
   "main": "bada129",
   "source": "./mvnw clean verify em worktree limpo de 6823442 (2026-12-15T18:33:04Z, relatórios surefire/failsafe); entre 6823442 e bada129 só arquivos Markdown mudaram (git diff --stat 6823442 bada129 -- . ':(exclude)*.md' vazio)"
- }
+ },
+ "captions": [
+  {
+   "start": 0.4,
+   "end": 5.924,
+   "text": "Esse é um projeto que desenvolvi para\nrodar localmente, com Docker Compose."
+  },
+  {
+   "start": 6.474,
+   "end": 11.18,
+   "text": "Estou aprofundando meus conhecimentos\nem System Design e resolvi"
+  },
+  {
+   "start": 11.23,
+   "end": 16.085,
+   "text": "construir o Saga Commerce para\ncolocar esses conceitos em prática."
+  },
+  {
+   "start": 16.635,
+   "end": 20.301,
+   "text": "É uma simulação de e-commerce\nem que três serviços"
+  },
+  {
+   "start": 20.351,
+   "end": 24.091,
+   "text": "precisam trabalhar juntos\npara processar um pedido:"
+  },
+  {
+   "start": 24.141,
+   "end": 28.55,
+   "text": "registrar a compra, reservar o\nestoque e cobrar o pagamento."
+  },
+  {
+   "start": 29.1,
+   "end": 34.55,
+   "text": "O desafio é manter tudo consistente,\nmesmo quando uma dessas etapas falha."
+  },
+  {
+   "start": 35.4,
+   "end": 38.168,
+   "text": "Usei Java 21, Spring Boot e Apache Kafka."
+  },
+  {
+   "start": 38.718,
+   "end": 41.761,
+   "text": "São três microsserviços:\nOrders para pedidos,"
+  },
+  {
+   "start": 41.811,
+   "end": 46.985,
+   "text": "Inventory para estoque e Payments para\npagamentos, com um provedor simulado."
+  },
+  {
+   "start": 47.535,
+   "end": 49.41,
+   "text": "Cada um tem o próprio banco:"
+  },
+  {
+   "start": 49.46,
+   "end": 53.465,
+   "text": "MySQL para pedidos e pagamentos,\nPostgreSQL para o estoque."
+  },
+  {
+   "start": 54.015,
+   "end": 57.195,
+   "text": "Por dentro, seguem DDD\ne arquitetura hexagonal."
+  },
+  {
+   "start": 57.245,
+   "end": 61.182,
+   "text": "Um script sobe a infraestrutura,\noutro inicia os serviços,"
+  },
+  {
+   "start": 61.232,
+   "end": 64.55,
+   "text": "e os health checks confirmam\nque está tudo no ar."
+  },
+  {
+   "start": 65.4,
+   "end": 68.167,
+   "text": "Agora vamos acompanhar uma compra."
+  },
+  {
+   "start": 68.717,
+   "end": 75.379,
+   "text": "Uma pessoa escolhe um teclado mecânico,\nadiciona ao carrinho e finaliza o pedido."
+  },
+  {
+   "start": 75.929,
+   "end": 81.181,
+   "text": "Essa tela é só uma simulação\nvisual, porque o projeto é backend."
+  },
+  {
+   "start": 81.231,
+   "end": 86.484,
+   "text": "Mas o pedido que aparece aqui foi\nenviado de verdade para a API,"
+  },
+  {
+   "start": 86.534,
+   "end": 89.55,
+   "text": "e é ele que vamos seguir até o final."
+  },
+  {
+   "start": 90.4,
+   "end": 95.331,
+   "text": "O Orders recebe a requisição,\ngrava o pedido como PENDING e,"
+  },
+  {
+   "start": 95.381,
+   "end": 99.316,
+   "text": "na mesma transação,\nregistra o evento na Outbox."
+  },
+  {
+   "start": 99.366,
+   "end": 103.467,
+   "text": "Assim, o pedido nunca fica\nsalvo sem o seu evento."
+  },
+  {
+   "start": 104.017,
+   "end": 109.28,
+   "text": "Um relay publica esse evento no\nKafka, no tópico orders.created."
+  },
+  {
+   "start": 109.83,
+   "end": 113.93,
+   "text": "O Inventory consome a\nmensagem, confere o estoque,"
+  },
+  {
+   "start": 113.98,
+   "end": 119.16,
+   "text": "reserva uma unidade no PostgreSQL\ne publica inventory.reserved."
+  },
+  {
+   "start": 119.71,
+   "end": 126.136,
+   "text": "O Payments recebe a reserva, registra o\npagamento e chama o provedor simulado."
+  },
+  {
+   "start": 126.186,
+   "end": 130.037,
+   "text": "Com a autorização, publica\npayments.authorized."
+  },
+  {
+   "start": 130.587,
+   "end": 135.02,
+   "text": "O Orders confirma o pedido\ne publica orders.confirmed,"
+  },
+  {
+   "start": 135.07,
+   "end": 138.673,
+   "text": "e o Inventory transforma\na reserva em venda."
+  },
+  {
+   "start": 139.223,
+   "end": 145.316,
+   "text": "Em nenhum momento um serviço chama a\nAPI de outro para coordenar a compra."
+  },
+  {
+   "start": 145.366,
+   "end": 147.309,
+   "text": "Cada um reage a eventos."
+  },
+  {
+   "start": 147.359,
+   "end": 149.55,
+   "text": "Essa é a Saga Coreografada."
+  },
+  {
+   "start": 150.4,
+   "end": 152.251,
+   "text": "E quando algo dá errado?"
+  },
+  {
+   "start": 152.801,
+   "end": 156.553,
+   "text": "Se alguém pede cinco\nunidades e só existem duas,"
+  },
+  {
+   "start": 156.603,
+   "end": 162.019,
+   "text": "o Inventory rejeita a reserva e\npublica inventory.insufficient-stock."
+  },
+  {
+   "start": 162.069,
+   "end": 166.296,
+   "text": "O Orders cancela o pedido,\ne nenhum pagamento é feito."
+  },
+  {
+   "start": 166.846,
+   "end": 172.658,
+   "text": "No segundo cenário, o estoque foi\nreservado, mas o pagamento foi recusado."
+  },
+  {
+   "start": 172.708,
+   "end": 176.301,
+   "text": "Aí a saga precisa desfazer\no que já aconteceu."
+  },
+  {
+   "start": 176.851,
+   "end": 182.505,
+   "text": "O Inventory libera a reserva, e a\nunidade volta para o saldo disponível."
+  },
+  {
+   "start": 182.555,
+   "end": 186.703,
+   "text": "O Orders deixa o pedido em\ncancelamento pendente e só"
+  },
+  {
+   "start": 186.753,
+   "end": 191.376,
+   "text": "confirma o cancelamento quando\nrecebe a prova da devolução."
+  },
+  {
+   "start": 191.426,
+   "end": 193.04,
+   "text": "Isso é a compensação."
+  },
+  {
+   "start": 193.59,
+   "end": 199.164,
+   "text": "E se o provedor não responder, o\npagamento não é tratado como recusado:"
+  },
+  {
+   "start": 199.214,
+   "end": 204.55,
+   "text": "fica como desconhecido até a\nreconciliação confirmar a decisão real."
+  },
+  {
+   "start": 205.4,
+   "end": 209.665,
+   "text": "Em sistemas distribuídos, uma\nmensagem pode chegar duas vezes."
+  },
+  {
+   "start": 209.715,
+   "end": 212.449,
+   "text": "A Inbox registra cada evento processado,"
+  },
+  {
+   "start": 212.499,
+   "end": 217.461,
+   "text": "então uma repetição não reserva estoque\nde novo nem gera outra cobrança."
+  },
+  {
+   "start": 218.011,
+   "end": 221.719,
+   "text": "Falhas temporárias têm retry\nautomático, mas limitado."
+  },
+  {
+   "start": 221.769,
+   "end": 227.009,
+   "text": "Neste teste, o banco do estoque ficou\nfora por mais tempo que as tentativas,"
+  },
+  {
+   "start": 227.059,
+   "end": 230.071,
+   "text": "e a mensagem foi para\numa Dead Letter Topic."
+  },
+  {
+   "start": 230.621,
+   "end": 234.26,
+   "text": "Quando o banco voltou, nada\nfoi reprocessado sozinho."
+  },
+  {
+   "start": 234.31,
+   "end": 239.55,
+   "text": "Um replay manual e auditado recuperou\na mensagem, e o pedido foi confirmado."
+  },
+  {
+   "start": 240.4,
+   "end": 244.604,
+   "text": "Para enxergar tudo isso,\nintegrei OpenTelemetry,"
+  },
+  {
+   "start": 244.654,
+   "end": 247.705,
+   "text": "Jaeger, Loki, Prometheus e Grafana."
+  },
+  {
+   "start": 248.255,
+   "end": 253.965,
+   "text": "No Jaeger, o pedido que acompanhamos\naparece como um único trace,"
+  },
+  {
+   "start": 254.015,
+   "end": 257.687,
+   "text": "passando pelos três serviços e pelo Kafka."
+  },
+  {
+   "start": 258.237,
+   "end": 264.302,
+   "text": "No Loki, os logs dos três serviços\nsão filtrados pelo mesmo trace ID."
+  },
+  {
+   "start": 264.852,
+   "end": 270.474,
+   "text": "E no Grafana, com as métricas do\nPrometheus, acompanho as sagas,"
+  },
+  {
+   "start": 270.524,
+   "end": 274.55,
+   "text": "a latência, a Outbox, o\nKafka e os pagamentos."
+  },
+  {
+   "start": 275.4,
+   "end": 278.099,
+   "text": "Para validar, usei JUnit, Mockito,"
+  },
+  {
+   "start": 278.149,
+   "end": 282.303,
+   "text": "Testcontainers e ArchUnit,\ntambém no GitHub Actions."
+  },
+  {
+   "start": 282.353,
+   "end": 286.992,
+   "text": "A última execução completa\nregistrou 550 testes aprovados,"
+  },
+  {
+   "start": 287.042,
+   "end": 291.276,
+   "text": "com bancos e Kafka reais e\ncenários de ponta a ponta."
+  },
+  {
+   "start": 291.826,
+   "end": 298.406,
+   "text": "Esse projeto me ajudou a conectar System\nDesign com problemas reais de engenharia:"
+  },
+  {
+   "start": 298.456,
+   "end": 302.61,
+   "text": "comunicação, consistência,\nfalhas e observabilidade."
+  },
+  {
+   "start": 302.66,
+   "end": 304.55,
+   "text": "O código está no GitHub."
+  }
+ ]
 };
