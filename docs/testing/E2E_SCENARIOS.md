@@ -3,6 +3,8 @@
 > Registro de acompanhamento dos cenários definidos no MASTER ENGINEERING PROMPT V2.0 (§21.4) e detalhados na [estratégia de testes](test-strategy.md#3-mapa-e2e-01e2e-20).
 > **Regra:** um cenário só fica ✅ Validado quando o teste existe **e** foi executado com sucesso, com evidência (run do CI ou registro em `docs/testing/evidence/`). Legenda no [checklist mestre](../PROJECT_CHECKLIST.md#3-legenda-de-estados).
 
+**Situação em `main` `db544e5` (2026-12-15, depois do merge da Fase 6 pelo #40):** os 18 cenários validados e os 5 testes de observabilidade passaram no CI de push (run 49501058071) e de novo no Claude Code sobre o código integrado (23/23 no módulo E2E). Nenhum cenário mudou de estado.
+
 **Situação na Fase 6 (2026-12-15, branch `claude/phase-6-observability`, base `main` `0bf5a4a`):**
 - Os **18 cenários validados continuam verdes** com a instrumentação ligada (o módulo E2E agora sobe também um Jaeger e os três serviços exportam traces com amostragem de 100%); E2E-15 e E2E-20 sem mudança.
 - A Fase 6 não cria cenários novos no catálogo dos 20: ela acrescenta **5 testes E2E de observabilidade** (`SagaObservabilityIT`, seção abaixo), que provam a propagação do trace entre Orders, Inventory e Payments e que a telemetria não interfere no negócio.

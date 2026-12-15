@@ -190,3 +190,30 @@ orders-service RSS=412 MiB
 inventory-service RSS=360 MiB
 payments-service RSS=349 MiB
 ```
+
+## 10. Verificação depois do merge (`main` `db544e5`)
+
+Feita em 2026-12-15, depois do merge do [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40), sem abrir PR (os registros entram no primeiro PR da Fase 7).
+
+| Verificação | Resultado |
+|---|---|
+| Merge | `db544e5` em 2026-12-15T08:48:33Z, pelo responsável, base `main`, head `0df688a`. `git diff 0df688a db544e5` vazio: o código integrado é exatamente o código testado |
+| Checks do PR no head `0df688a` | Os 4 obrigatórios verdes antes do merge: build, integração (com o E2E), gitleaks (runs [49494672223](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49494672223) e [49494776209](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49494776209)) e *Dependency review* |
+| CI de push de `main` | Run [49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071): **verde** (build, integração com o E2E e gitleaks; término 09:05:34Z; mesmas contagens do gate: 278 unitários + 186 de integração + 23 E2E, SpotBugs 0) |
+| Gate no código integrado (*worktree* limpo de `db544e5`) | `./mvnw clean verify`: **487 testes, 0 falhas** (98+77+59+38+6 unitários e de arquitetura; 57+39+55+29+6 de integração; 23 E2E, com os 5 do `SagaObservabilityIT`); SpotBugs 0 nos 6 módulos; Spotless ok; BUILD SUCCESS em 15:21 (término 2026-12-15T09:06:34Z) |
+| Testes presentes no código integrado | `SagaObservabilityIT` com 5 testes; módulos e contagens iguais às do gate da fase (tabela da seção 5) |
+| Proteção de `main` | Ruleset `main-protection` ativo pela API (`rules/branches/main`): `pull_request`, `required_status_checks` com os 4 contextos e `strict`, `non_fast_forward`, `deletion` |
+| PRs abertos | Nenhum |
+| Configurações da observabilidade | `otelcol validate` ok (Collector 0.167.0); `promtool check rules` e `check config` SUCCESS, 14 regras (Prometheus v3.17.0); `loki -verify-config` ok (3.7.11); `docker compose config` dos perfis `core` e `observability` ok, com as 5 imagens fixadas, limites de memória e portas em `127.0.0.1` |
+| Dashboards | 4 JSON válidos; `generate_dashboards.py` os reproduz byte a byte (nenhuma edição manual divergente) |
+| Material preservado | 13 capturas `phase-6-*` (PNG válidos, 1600 px de largura), `diagrams.md` §10 e §11 (11 blocos Mermaid no arquivo), `observability.md` e `observability-demo-script.md` |
+
+### 10.1. Appender OTel/Logback (`opentelemetry-logback-appender-1.0` `2.34.0-alpha`)
+
+- **Compatibilidade:** o POM do artefato depende de `opentelemetry-api` **1.68.0**, a mesma versão que o Spring Boot 4.2.0 gerencia (única versão do SDK resolvida no repositório local). A instrumentação importa Logback `[1.0,2)`. É a versão mais recente publicada no Maven Central (metadados de 2026-11-19); a API 1.69.0 já existe, mas o Boot ainda gerencia a 1.68.0, então **nada foi atualizado**.
+- **Estabilidade:** `-alpha` marca o **módulo** como ainda instável no projeto OpenTelemetry. Configuração e atributos emitidos podem mudar entre versões menores. O comentário anterior do `pom.xml` dizia que o sufixo se referia à API de instrumentação; estava impreciso e foi corrigido.
+- **Risco controlado:**
+  - O log no console (JSON) não depende do appender.
+  - Sem endpoint OTLP, o SDK descarta os registros.
+  - Eventos anteriores à instalação do SDK ficam num buffer interno do appender e são reemitidos depois.
+- **Lacuna encontrada:** nenhum teste do CI exercita o appender; só o `scripts/observability-smoke.sh` prova que os logs chegam ao Loki com `trace_id` e MDC. Registrada como **PEND-F6-08** (P7-06 da Fase 7), junto com a regra de rodar esse smoke a cada *bump*, até o teste existir.

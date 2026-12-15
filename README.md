@@ -3,11 +3,11 @@
 [![CI](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-blue)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-blue)
-![Fase atual](https://img.shields.io/badge/fase-3%20de%207%20em%20revis%C3%A3o-lightgrey)
+![Fase atual](https://img.shields.io/badge/fase-6%20de%207%20integrada-lightgrey)
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as **Fases 0 a 5 estão integradas e validadas em `main`** (Fase 5 pelo [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37), merge `a1a4bd6`, CI verde). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. Uma **auditoria geral** (2026-12-15, [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38), merge `3672149`) conferiu `main` contra o *System Design*, recuperou a cobertura dos cenários E2E que faltavam e corrigiu os desvios encontrados ([auditoria](docs/testing/evidence/audit-2026-12-15.md)). **Baseline de `main` (`0bf5a4a`): 426 testes verdes** no CI. A **Fase 6 (Observability)** está implementada e validada no Claude Code — um trace por pedido atravessando os três serviços e o outbox, logs no Loki, métricas no Prometheus, 4 dashboards no Grafana, **487 testes verdes** — e aguarda revisão e merge no PR da fase. Este README separa o que está **validado** do que está **projetado**.
+> **Estado atual:** as **Fases 0 a 6 estão integradas e validadas em `main`** (Fase 6 pelo [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40), merge `db544e5`, com os 4 checks verdes). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. A Fase 6 acrescentou a **observabilidade**: um trace por pedido atravessando os três serviços e o outbox, logs no Loki, métricas no Prometheus e 4 dashboards no Grafana. **Baseline de `main` (`db544e5`): 487 testes verdes** no CI de push e de novo no Claude Code sobre o código integrado (278 unitários e de arquitetura + 186 de integração + 23 E2E). A **Fase 7** (revisão final e portfólio) está planejada no [checklist](docs/PROJECT_CHECKLIST.md#fase-7--revisão-final-de-engenharia-e-portfólio--não-iniciada-plano-fechado-em-2026-12-15) e só começa com autorização. Este README separa o que está **validado** do que está **projetado**.
 
 ---
 
@@ -391,6 +391,8 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
+| Nuvem do Claude Code (*worktree* limpo de `main` `db544e5`, depois do #40) | `./mvnw clean verify` no código integrado e validação das configurações da observabilidade com os próprios binários | **487 testes, 0 falhas** (98+77+59+38+6 unitários e de arquitetura; 57+39+55+29+6 de integração; 23 E2E, com os 5 do `SagaObservabilityIT`); SpotBugs 0 nos 6 módulos; Spotless ok; BUILD SUCCESS em 15:21 (término 2026-12-15T09:06:34Z) ([phase-6.md §10](docs/testing/evidence/phase-6.md#10-verificação-depois-do-merge-main-db544e5)) |
+| GitHub Actions (push de `main` `db544e5`, depois do #40) | Build, integração com o E2E e gitleaks | **487 testes, 0 falhas** (278 + 186 + 23 E2E); SpotBugs 0 ([run 49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071)) |
 | Nuvem do Claude Code (branch `claude/phase-6-observability`, 2026-12-15T08:03Z) | `./mvnw clean verify` (com Spotless, SpotBugs, JaCoCo e o E2E com Jaeger) | **487 testes, 0 falhas** (278 + 186 + 23 E2E); SpotBugs 0 ([phase-6.md](docs/testing/evidence/phase-6.md)) |
 | Nuvem do Claude Code (stack Compose com o perfil `observability`) | `scripts/observability-smoke.sh`, `scripts/smoke-test.sh --with-services` e `scripts/demo-long-outage.sh` | **33/33** e **70/70**; traces reais dos fluxos A, B, C e da falha prolongada com DLT e replay (37 spans num único trace); capturas em [docs/testing/evidence/img/](docs/testing/evidence/img/) |
 | GitHub Actions (push de `main` `0bf5a4a`, depois do #39) | Build, integração com o E2E e gitleaks | **Verde** ([run 49469894557](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49469894557)) |
@@ -441,7 +443,7 @@ scripts/infra-up.sh core && ./mvnw -DskipTests package && scripts/start-services
 
 O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar defeitos (exclusões justificadas em [`config/spotbugs/exclude.xml`](config/spotbugs/exclude.xml)) ou se qualquer teste falhar. A cobertura do JaCoCo é informativa, sem meta artificial: o critério são testes que exercitam regras de negócio e falhas distribuídas.
 
-> **Estado do CI:** `main` está **verde** em `0bf5a4a` ([run 49469894557](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49469894557)). O *Dependency review* roda num workflow próprio, só em pull request, para que um run de push não satisfaça o check obrigatório com um `skipped`. **A proteção de `main` está ativa** (conferida pela API autenticada no início da Fase 6): ruleset `main-protection` com PR obrigatório, os 4 checks obrigatórios (`strict`), sem *force push*, sem exclusão e sem *bypass* ([main-protection.md](docs/operations/main-protection.md)). **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico.
+> **Estado do CI:** `main` está **verde** em `db544e5` ([run 49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071)); o PR da Fase 6 (#40) teve os 4 checks verdes antes do merge. O *Dependency review* roda num workflow próprio, só em pull request, para que um run de push não satisfaça o check obrigatório com um `skipped`. **A proteção de `main` está ativa** (conferida pela API autenticada de novo depois do #40): ruleset `main-protection` com PR obrigatório, os 4 checks obrigatórios (`strict`), sem *force push*, sem exclusão e sem *bypass* ([main-protection.md](docs/operations/main-protection.md)). **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico.
 
 ## 26. Segurança e limitações
 
@@ -466,8 +468,8 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | 3 | Inventory Service | **Validada** (CI do PR com os 4 jobs verdes) | [PR #34](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/34) → `main` (integrado, merge `2eb811a`) |
 | 4 | Payments e Saga completa | **Validada** (CI do PR com os 4 jobs verdes) | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) → `main` (integrado, merge `cf248f0`) |
 | 5 | Reliability Engineering | **Validada** (CI do PR com os 4 jobs verdes; `main` verde depois do merge) | [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) → `main` (integrado, merge `a1a4bd6`) |
-| 6 | Observability Engineering | **Implementada e validada na nuvem; aguardando revisão e merge** | PR da Fase 6 → `main` (ver [checklist §4](docs/PROJECT_CHECKLIST.md)) |
-| 7 | Revisão final e portfólio | Não iniciada | — |
+| 6 | Observability Engineering | **Validada** (CI do PR com os 4 jobs verdes; `main` **verde** depois do merge) | [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) → `main` (integrado, merge `db544e5`) |
+| 7 | Revisão final e portfólio | Não iniciada; plano com critérios de aceite no [checklist](docs/PROJECT_CHECKLIST.md#fase-7--revisão-final-de-engenharia-e-portfólio--não-iniciada-plano-fechado-em-2026-12-15) | — |
 
 ## 28. Roadmap
 
@@ -484,7 +486,7 @@ gantt
     Fase 4 Payments e Saga        :done, f4, 2026-12-14, 2d
     section Confiabilidade e entrega
     Fase 5 Reliability            :done, f5, 2026-12-15, 1d
-    Fase 6 Observability          :active, f6, 2026-12-15, 1d
+    Fase 6 Observability          :done, f6, 2026-12-15, 1d
     Fase 7 Revisão e portfólio    :f7, after f6, 10d
 ```
 
