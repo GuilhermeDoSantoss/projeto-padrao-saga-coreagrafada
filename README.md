@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 a 3 (System Design, Foundation, Orders e Inventory) estão integradas em `main`. A **Fase 4 (Payments e saga completa)** está implementada e validada no ambiente de nuvem, em revisão no PR da fase: o pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e transações locais, e termina `CONFIRMED` (pagamento autorizado, unidades vendidas) ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). Os fluxos são provados por testes de ponta a ponta com os jars reais (`e2e-tests`). Reconciliação operacional, replay de DLT (Fase 5) e observabilidade (Fase 6) ainda não existem. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 a 4 estão integradas em `main`. A **Fase 4 (Payments e saga completa)** também está integrada em `main` ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35)): o pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e transações locais, e termina `CONFIRMED` (pagamento autorizado, unidades vendidas) ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). Os fluxos são provados por testes de ponta a ponta com os jars reais (`e2e-tests`). Reconciliação operacional, replay de DLT (Fase 5) e observabilidade (Fase 6) ainda não existem. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -409,7 +409,7 @@ scripts/infra-up.sh core && ./mvnw -DskipTests package && scripts/start-services
 
 O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar defeitos (exclusões justificadas em [`config/spotbugs/exclude.xml`](config/spotbugs/exclude.xml)) ou se qualquer teste falhar. A cobertura do JaCoCo é informativa, sem meta artificial: o critério são testes que exercitam regras de negócio e falhas distribuídas.
 
-> **Estado do CI:** os 4 jobs estão verdes em `main` ([run 49286380936](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49286380936), push de `f2161fc`). O *Dependency review* funciona desde a ativação do *Dependency graph*. **`main` é o branch padrão do GitHub** desde 2026-12-14 (troca feita pelo responsável); o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico. A Fase 3 foi integrada com os 4 jobs verdes no PR ([run 49411281626](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49411281626)). O módulo `e2e-tests` roda no job de integração (cerca de 1min40s no runner). O CI do PR da Fase 4 fica registrado no [checklist](docs/PROJECT_CHECKLIST.md).
+> **Estado do CI:** o PR da Fase 4 ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35)) passou com os 4 jobs verdes ([run 49426917991](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49426917991)), mas o **push de `main` em `cf248f0` está vermelho**: o Maven Central respondeu HTTP 429 a todas as tentativas de baixar o POM pai, porque o cache do repositório Maven do CI estava frio depois da mudança dos POMs. Não há defeito de código (o mesmo commit passou no PR). A correção (cache com *fallback*) está no PR de registro da Fase 4; nenhuma verificação foi desligada. **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico. Detalhes no [checklist](docs/PROJECT_CHECKLIST.md) (PEND-CI-06).
 
 ## 26. Segurança e limitações
 
@@ -431,7 +431,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | 1 | Foundation & Infrastructure | **Validada** (perfis Spring entregues na Fase 4) | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
 | 2 | Orders Service | **Validada** (CI com os 4 jobs verdes) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
 | 3 | Inventory Service | **Validada** (CI do PR com os 4 jobs verdes) | [PR #34](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/34) → `main` (integrado, merge `2eb811a`) |
-| 4 | Payments e Saga completa | **Implementada e validada no Claude Code**; em revisão (CI no PR) | PR da Fase 4 → `main` (aberto, não integrado) |
+| 4 | Payments e Saga completa | **Validada** (CI do PR com os 4 jobs verdes) | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) → `main` (integrado, merge `cf248f0`) |
 | 5 | Reliability Engineering | Não iniciada | — |
 | 6 | Observability Engineering | Não iniciada | — |
 | 7 | Revisão final e portfólio | Não iniciada | — |

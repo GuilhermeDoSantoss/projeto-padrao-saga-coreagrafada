@@ -147,6 +147,18 @@ AUTHORIZED [('AUTHORIZE', 'UNKNOWN',    'simulated timeout: the provider decided
 
 A primeira tentativa não recebeu resposta: o pagamento ficou `UNKNOWN`, **não** `DENIED`, e nenhum evento saiu. Cerca de 5 s depois, a reconciliação consultou o provedor pela mesma chave, encontrou a aprovação já registrada e confirmou o pedido, **sem segunda cobrança**.
 
+## 3.6. CI no GitHub Actions
+
+| Run | Commit | Resultado |
+|---|---|---|
+| Push do branch [49425068542](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49425068542) | `6f11167` | Build com **falha real** do Spotless (comentário editado depois do último `spotless:apply`); corrigida no `f2e94c8` |
+| Push do branch [49425382626](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49425382626) | `f2e94c8` | Attempt 1: POM pai não resolvido (429 do Maven Central). **Attempt 2: build, integração (393 testes, com o E2E em 1min41s) e gitleaks verdes** |
+| PR [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) [49426917991](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49426917991) | `f2e94c8` | **Os 4 jobs verdes**, incluindo o *Dependency review* (terminou às 00:22:55Z; o merge foi às 00:13:00Z) |
+| Push de `main` [49426960539](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49426960539) | `cf248f0` (merge do #35) | Build falhou nas attempts 1 e 2: **HTTP 429** do Maven Central em todas as tentativas do POM pai; o log mostra "maven cache is not found". Integração não rodou; gitleaks verde |
+| Push do branch [49428052638](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49428052638) | `67d1edd` (registro) | Build, integração e gitleaks verdes |
+
+**Causa raiz do vermelho em `main`:** o `setup-java` com `cache: maven` indexa o repositório Maven local pelo hash de todos os `pom.xml`, sem *fallback*. A Fase 4 mudou os POMs, então todo run passou a começar com o cache frio e a baixar tudo do Maven Central, que limita a taxa por pool de IPs dos runners. Reexecutar não resolve enquanto o cache estiver frio. **Correção:** `actions/cache` em `~/.m2/repository` com `restore-keys` para o cache mais próximo (inclusive os salvos antes pelo `setup-java`), no PR de registro. Nenhuma verificação foi desligada.
+
 ## 4. Defeitos encontrados e corrigidos durante a fase
 
 | ID | Defeito | Como foi encontrado | Correção | Teste de regressão |
