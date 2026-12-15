@@ -125,7 +125,8 @@ class OrderTest {
                 Arguments.of(OrderStatus.CANCELLATION_PENDING, "denied", denied, TransitionResult.NO_OP),
                 Arguments.of(OrderStatus.CANCELLATION_PENDING, "rejected", rejected, TransitionResult.ANOMALY),
                 Arguments.of(OrderStatus.CANCELLED, "authorized", authorized, TransitionResult.ANOMALY),
-                // the CANCELLED fixture is a rejected reservation: no payment could exist, so payment facts are anomalies
+                // the CANCELLED fixture is a rejected reservation: no payment could exist, so payment facts are
+                // anomalies
                 Arguments.of(OrderStatus.CANCELLED, "denied", denied, TransitionResult.ANOMALY),
                 Arguments.of(OrderStatus.CANCELLED, "released", released, TransitionResult.ANOMALY),
                 Arguments.of(OrderStatus.CANCELLED, "rejected", rejected, TransitionResult.NO_OP));
