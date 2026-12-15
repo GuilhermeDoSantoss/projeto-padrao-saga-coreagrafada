@@ -215,11 +215,11 @@ def payments_reliability():
         "payment.request")], unit="s")
     b.row("Reconciliation and invariants")
     b.series("Reconciliation runs per hour", [(
-        f"sum by (job, outcome) (rate(saga_reconciliation_seconds_count{{{SERVICES}}}[$__rate_interval])) * 3600",
-        "{{job}} {{outcome}}")])
+        f"sum by (task, outcome) (rate(saga_reconciliation_seconds_count{{{SERVICES}}}[$__rate_interval])) * 3600",
+        "{{task}} {{outcome}}")])
     b.series("Reconciliation duration p95", [(
-        "histogram_quantile(0.95, sum by (job, le) (rate(saga_reconciliation_seconds_bucket[$__rate_interval])))",
-        "{{job}}")], unit="s")
+        "histogram_quantile(0.95, sum by (task, le) (rate(saga_reconciliation_seconds_bucket[$__rate_interval])))",
+        "{{task}}")], unit="s")
     b.stat("Aged reservations", "sum(saga_inventory_reservations_aged)", thresholds=AMBER, w=6,
            description="RESERVED beyond the configured age; never released by age (D14).")
     b.stat("Stock invariant violations", "sum(saga_inventory_invariant_violations)", thresholds=RED, w=6)

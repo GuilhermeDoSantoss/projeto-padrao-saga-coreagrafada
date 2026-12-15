@@ -688,8 +688,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (job, outcome) (rate(saga_reconciliation_seconds_count{service=~\"$service\"}[$__rate_interval])) * 3600",
-          "legendFormat": "{{job}} {{outcome}}",
+          "expr": "sum by (task, outcome) (rate(saga_reconciliation_seconds_count{service=~\"$service\"}[$__rate_interval])) * 3600",
+          "legendFormat": "{{task}} {{outcome}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -745,8 +745,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (job, le) (rate(saga_reconciliation_seconds_bucket[$__rate_interval])))",
-          "legendFormat": "{{job}}",
+          "expr": "histogram_quantile(0.95, sum by (task, le) (rate(saga_reconciliation_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{task}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

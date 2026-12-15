@@ -215,7 +215,7 @@ tag `application` e o Prometheus acrescenta `service` (do alvo de scrape).
 | `saga_kafka_rebalances_total` | contador | `event` (`assigned`, `revoked`, `lost`) | mudanças de atribuição de partições |
 | `saga_payments_attempts_total` | contador | `outcome` (`AUTHORIZED`, `DENIED`, `UNKNOWN`, `FENCED`, `CONTRADICTED`, `LEASE_EXPIRED`) | tentativas do worker |
 | `payment_provider_seconds_*` | histograma | `operation`, `outcome` (`APPROVED`, `DECLINED`, `FOUND_*`, `NOT_FOUND`, `UNCERTAIN`, `FAILED`) | chamadas ao provider simulado |
-| `saga_reconciliation_seconds_*` | histograma | `job`, `outcome` | execuções das reconciliações locais |
+| `saga_reconciliation_seconds_*` | histograma | `task`, `outcome` | execuções das reconciliações locais (a *tag* não se chama `job`: esse *label* é do Prometheus) |
 
 `saga_duration` é registrado uma única vez por saga: só a transição **aplicada** que leva a um estado terminal o
 mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).

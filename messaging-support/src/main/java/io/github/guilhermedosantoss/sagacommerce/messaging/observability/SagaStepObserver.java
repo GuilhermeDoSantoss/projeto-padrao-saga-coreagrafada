@@ -37,15 +37,17 @@ public final class SagaStepObserver {
     }
 
     /**
-     * Observes one run of a local reconciliation job as {@code saga.reconciliation{job,outcome}} (span and timer).
-     * Each run is the root of its own trace: it is not part of any order's saga.
+     * Observes one run of a local reconciliation job as {@code saga.reconciliation{task,outcome}} (span and timer).
+     * Each run is the root of its own trace: it is not part of any order's saga. The tag is {@code task}, not
+     * {@code job}: Prometheus owns {@code job} (the scrape job) and renames a conflicting tag to {@code exported_job},
+     * so rules and dashboards grouping by {@code job} saw only "saga-services" (final review).
      *
      * @param job low-cardinality job name, e.g. {@code orders}
      */
     public <T> T reconciliation(String job, Supplier<T> work) {
         Observation observation = Observation.createNotStarted(RECONCILIATION, registry)
                 .contextualName("reconciliation " + job)
-                .lowCardinalityKeyValue("job", job)
+                .lowCardinalityKeyValue("task", job)
                 .start();
         T result;
         try (Observation.Scope scope = observation.openScope()) {

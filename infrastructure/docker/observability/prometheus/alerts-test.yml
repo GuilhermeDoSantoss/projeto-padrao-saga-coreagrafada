@@ -1,0 +1,304 @@
+# Unit tests of alerts.yml (promtool test rules), run by scripts/check-alert-rules.sh locally and in CI.
+# Each important alert is tested for: no data, the normal state, firing, recovery and the false positive it was
+# rewritten to avoid (final review: F1-F3, N1-N3). Time 0 is the first sample; the interval is 1 minute.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ------------------------------------------------------------------ no data: nothing fires on an empty Prometheus
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 30m, alertname: SagaServiceDown, exp_alerts: []}
+      - {eval_time: 30m, alertname: OutboxEventsWaiting, exp_alerts: []}
+      - {eval_time: 30m, alertname: OutboxEventParked, exp_alerts: []}
+      - {eval_time: 30m, alertname: DeadLetterNewArrivals, exp_alerts: []}
+      - {eval_time: 30m, alertname: PaymentsUnknown, exp_alerts: []}
+      - {eval_time: 30m, alertname: CompensationStalled, exp_alerts: []}
+      - {eval_time: 30m, alertname: ReconciliationFailing, exp_alerts: []}
+      - {eval_time: 30m, alertname: SagaAnomalies, exp_alerts: []}
+      - {eval_time: 30m, alertname: SagaLatencyBudgetFastBurn, exp_alerts: []}
+      - {eval_time: 30m, alertname: OrdersApiAvailabilityFastBurn, exp_alerts: []}
+      - {eval_time: 30m, alertname: PaymentProviderUnclassifiedFailure, exp_alerts: []}
+
+  # ------------------------------------------------------------------ a service stops answering, then comes back
+  - interval: 1m
+    input_series:
+      - series: 'up{job="saga-services", service="payments-service"}'
+        values: '1 1 1 0 0 0 0 1 1 1'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: SagaServiceDown, exp_alerts: []}
+      - eval_time: 5m
+        alertname: SagaServiceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: saga-services, service: payments-service}
+            exp_annotations:
+              summary: "payments-service is not answering the metrics scrape"
+              description: "No scrape for 1 minute. Events keep waiting in Kafka and in the outbox; nothing is lost, but the saga stops progressing for this service. Its own gauges (lag, backlog) go stale meanwhile."
+      - {eval_time: 8m, alertname: SagaServiceDown, exp_alerts: []}
+
+  # ------------------------------------------------------------------ outbox: age, not count (N3)
+  - interval: 1m
+    input_series:
+      # under load: many events waiting, but each for a few seconds -> no alert
+      - series: 'saga_outbox_events{service="orders-service", status="PENDING"}'
+        values: '400x10'
+      - series: 'saga_outbox_oldest_pending_age_seconds{service="orders-service"}'
+        values: '2 3 2 200 260 320 380 0 0 0 0'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: OutboxEventsWaiting, exp_alerts: []}
+      - eval_time: 5m
+        alertname: OutboxEventsWaiting
+        exp_alerts:
+          - exp_labels: {severity: warning, service: orders-service}
+            exp_annotations:
+              summary: "orders-service: an outbox event has waited 5m 20s to be published"
+              description: "Usually Kafka is unreachable. The events are safe in the database and are published when the broker returns (ADR-005)."
+      - {eval_time: 5m, alertname: OutboxEventsWaitingLong, exp_alerts: []}
+      - {eval_time: 8m, alertname: OutboxEventsWaiting, exp_alerts: []}
+
+  # ------------------------------------------------------------------ a PARKED event; keep_firing_for across a restart
+  - interval: 1m
+    input_series:
+      # parked at 2m; the service restarts at 5m (gauge back to 0 until the next refresh at 7m); fixed at 10m
+      - series: 'saga_outbox_events{service="inventory-service", status="PARKED"}'
+        values: '0 0 1 1 1 0 0 1 1 1 0x30'
+    alert_rule_test:
+      - {eval_time: 1m, alertname: OutboxEventParked, exp_alerts: []}
+      - eval_time: 6m
+        alertname: OutboxEventParked
+        exp_alerts:
+          - exp_labels: {severity: critical, service: inventory-service}
+            exp_annotations:
+              summary: "inventory-service: 1 outbox event(s) PARKED"
+              description: "Publication failed permanently; later events of the same order wait behind it. Inspect last_error and requeue with scripts/outbox-requeue.sh after fixing the cause."
+      - {eval_time: 25m, alertname: OutboxEventParked, exp_alerts: []}
+
+  # ------------------------------------------------------------------ DLT: new arrivals vs retained level (F1, F2)
+  - interval: 1m
+    input_series:
+      # a DLT that already held 5 records before this window, untouched: retained, not new
+      - series: 'saga_dlt_published_total{service="orders-service", topic="payments.denied.orders-service.dlt", category="TECHNICAL"}'
+        values: '5x60'
+      - series: 'saga_dlt_records{service="orders-service", topic="payments.denied.orders-service.dlt"}'
+        values: '5x60'
+      # first record ever of another DLT at 20m: the counter series is born at 1
+      - series: 'saga_dlt_published_total{service="inventory-service", topic="orders.created.inventory-service.dlt", category="CONTRACT"}'
+        values: '_x20 1x60'
+      - series: 'up{job="saga-services", service="orders-service"}'
+        values: '1x80'
+      - series: 'up{job="saga-services", service="inventory-service"}'
+        values: '1x80'
+    alert_rule_test:
+      # Prometheus has just started: the old counter is not "new" (it was not scraped 15 minutes ago)
+      - {eval_time: 5m, alertname: DeadLetterNewArrivals, exp_alerts: []}
+      - {eval_time: 18m, alertname: DeadLetterNewArrivals, exp_alerts: []}
+      - eval_time: 21m
+        alertname: DeadLetterNewArrivals
+        exp_alerts:
+          - exp_labels: {severity: critical, service: inventory-service, topic: orders.created.inventory-service.dlt, category: CONTRACT}
+            exp_annotations:
+              summary: "New record(s) parked in orders.created.inventory-service.dlt (CONTRACT)"
+              description: "A DLT record never recovers by itself (ADR-017). Inspect with scripts/ops-cli.sh list orders.created.inventory-service.dlt, fix the cause, then replay only TECHNICAL records (docs/operations/dlt-runbook.md)."
+      # new until 35m (15 m window), then 30 m of keep_firing_for
+      - eval_time: 60m
+        alertname: DeadLetterNewArrivals
+        exp_alerts:
+          - exp_labels: {severity: critical, service: inventory-service, topic: orders.created.inventory-service.dlt, category: CONTRACT}
+            exp_annotations:
+              summary: "New record(s) parked in orders.created.inventory-service.dlt (CONTRACT)"
+              description: "A DLT record never recovers by itself (ADR-017). Inspect with scripts/ops-cli.sh list orders.created.inventory-service.dlt, fix the cause, then replay only TECHNICAL records (docs/operations/dlt-runbook.md)."
+      - {eval_time: 70m, alertname: DeadLetterNewArrivals, exp_alerts: []}
+      - eval_time: 30m
+        alertname: DeadLetterRecordsRetained
+        exp_alerts:
+          - exp_labels: {severity: info, service: orders-service, topic: payments.denied.orders-service.dlt}
+            exp_annotations:
+              summary: "5 record(s) retained in payments.denied.orders-service.dlt (handled or not)"
+              description: "Use scripts/ops-cli.sh status payments.denied.orders-service.dlt to see which were replayed; DeadLetterNewArrivals is the alarm."
+
+  # ------------------------------------------------------------------ UNKNOWN payments: present for 10 minutes
+  - interval: 1m
+    input_series:
+      - series: 'saga_payments_unknown{service="payments-service"}'
+        values: '0 0 2x12 0x5'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: PaymentsUnknown, exp_alerts: []}
+      - eval_time: 13m
+        alertname: PaymentsUnknown
+        exp_alerts:
+          - exp_labels: {severity: warning, service: payments-service}
+            exp_annotations:
+              summary: "2 payment(s) UNKNOWN; UNKNOWN payments have been present for 10 minutes"
+              description: "The provider did not give a definitive answer. The worker keeps reconciling with the same idempotency key."
+      - {eval_time: 16m, alertname: PaymentsUnknown, exp_alerts: []}
+
+  # ------------------------------------------------------------------ a compensation that is not happening
+  - interval: 1m
+    input_series:
+      - series: 'saga_orders_stalled{service="orders-service", status="PENDING"}'
+        values: '0x20'
+      - series: 'saga_orders_stalled{service="orders-service", status="CANCELLATION_PENDING"}'
+        values: '0 1 1 1 1 0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CompensationStalled
+        exp_alerts:
+          - exp_labels: {severity: critical, service: orders-service}
+            exp_annotations:
+              summary: "1 cancellation(s) waiting for the stock release"
+              description: "Check inventory.released, the Inventory consumer and its DLT."
+      - {eval_time: 4m, alertname: OrdersStalled, exp_alerts: []}
+      - {eval_time: 12m, alertname: CompensationStalled, exp_alerts: []}
+
+  # ------------------------------------------------------------------ reconciliation failing: first failure, task label
+  - interval: 1m
+    input_series:
+      - series: 'saga_reconciliation_seconds_count{job="saga-services", service="payments-service", task="payments", outcome="COMPLETED"}'
+        values: '0+1x30'
+      - series: 'saga_reconciliation_seconds_count{job="saga-services", service="payments-service", task="payments", outcome="FAILED"}'
+        values: '_x10 1x20'
+      - series: 'up{job="saga-services", service="payments-service"}'
+        values: '1x30'
+    alert_rule_test:
+      - {eval_time: 9m, alertname: ReconciliationFailing, exp_alerts: []}
+      - eval_time: 11m
+        alertname: ReconciliationFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, service: payments-service, task: payments}
+            exp_annotations:
+              summary: "payments-service: reconciliation 'payments' failed in the last 10 minutes"
+              description: "Usually the service's database is unreachable. The job retries on its next run."
+      - {eval_time: 25m, alertname: ReconciliationFailing, exp_alerts: []}
+      - {eval_time: 25m, alertname: ReconciliationNotRunning, exp_alerts: []}
+
+  # ------------------------------------------------------------------ the service answers but reconciles nothing
+  - interval: 1m
+    input_series:
+      - series: 'up{job="saga-services", service="inventory-service"}'
+        values: '1x30'
+      - series: 'saga_reconciliation_seconds_count{job="saga-services", service="inventory-service", task="inventory", outcome="COMPLETED"}'
+        values: '0+1x5 5x25'
+    alert_rule_test:
+      - {eval_time: 6m, alertname: ReconciliationNotRunning, exp_alerts: []}
+      - eval_time: 20m
+        alertname: ReconciliationNotRunning
+        exp_alerts:
+          - exp_labels: {severity: warning, job: saga-services, service: inventory-service}
+            exp_annotations:
+              summary: "inventory-service: no completed reconciliation in the last 5 minutes"
+              description: "The shared scheduler may be saturated (lag and DLT gauges hold its threads while Kafka is down)."
+
+  # ------------------------------------------------------------------ saga anomalies: the counter is born at 1 (F2)
+  - interval: 1m
+    input_series:
+      - series: 'saga_anomalies_total{service="orders-service", consumer="orders-service.payments.denied"}'
+        values: '_x12 1x30'
+      - series: 'up{job="saga-services", service="orders-service"}'
+        values: '1x45'
+    alert_rule_test:
+      - {eval_time: 11m, alertname: SagaAnomalies, exp_alerts: []}
+      - eval_time: 13m
+        alertname: SagaAnomalies
+        exp_alerts:
+          - exp_labels: {severity: warning, service: orders-service, consumer: orders-service.payments.denied}
+            exp_annotations:
+              summary: "Saga anomaly recorded by orders-service.payments.denied"
+              description: "An event contradicted the current state and was ignored without changing it. Investigate with the eventId in Loki."
+      - {eval_time: 30m, alertname: SagaAnomalies, exp_alerts: []}
+
+  # ------------------------------------------------------------------ unclassified provider failure
+  - interval: 1m
+    input_series:
+      - series: 'payment_provider_seconds_count{service="payments-service", operation="authorize", outcome="APPROVED"}'
+        values: '0+10x60'
+      - series: 'payment_provider_seconds_count{service="payments-service", operation="status", outcome="FAILED"}'
+        values: '_x20 1x60'
+      - series: 'up{job="saga-services", service="payments-service"}'
+        values: '1x80'
+    alert_rule_test:
+      - {eval_time: 19m, alertname: PaymentProviderUnclassifiedFailure, exp_alerts: []}
+      - eval_time: 22m
+        alertname: PaymentProviderUnclassifiedFailure
+        exp_alerts:
+          - exp_labels: {severity: critical, service: payments-service, operation: status}
+            exp_annotations:
+              summary: "payments-service: unclassified payment provider failure on status"
+              description: "The payment stays PROCESSING/UNKNOWN for manual review (no retry with another decision). The detail is in the ERROR log; the API only shows UNCLASSIFIED_PROVIDER_FAILURE or PROVIDER_AMOUNT_MISMATCH."
+      # new until 35m (15 m window), then 30 m of keep_firing_for
+      - {eval_time: 70m, alertname: PaymentProviderUnclassifiedFailure, exp_alerts: []}
+
+  # ------------------------------------------------------------------ saga latency SLO: healthy, then degraded (N1)
+  - interval: 1m
+    input_series:
+      # 60 confirmed sagas per minute. First 70 minutes: all within 5 s. Then half of them take longer than 5 s.
+      - series: 'saga_duration_seconds_bucket{service="orders-service", outcome="CONFIRMED", le="5.0"}'
+        values: '0+60x70 4200+30x70'
+      - series: 'saga_duration_seconds_count{service="orders-service", outcome="CONFIRMED"}'
+        values: '0+60x140'
+    alert_rule_test:
+      - {eval_time: 65m, alertname: SagaLatencyBudgetFastBurn, exp_alerts: []}
+      - {eval_time: 65m, alertname: SagaLatencyBudgetSlowBurn, exp_alerts: []}
+      # after 30 min of degradation: 1 h window ~25% bad (26.27% with rate() extrapolation at the window edges),
+      # 5 m window 50% bad -> above 14.4% on both
+      - eval_time: 100m
+        alertname: SagaLatencyBudgetFastBurn
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Sagas are slow: 26.27% of confirmed sagas took more than 5 s in the last hour"
+              description: "SLO: 99% of CONFIRMED sagas within 5 s (docs/operations/slos.md). Check the outbox age, the consumer lag and the payment worker."
+
+  # ------------------------------------------------------------------ order API availability: no 5xx series at all
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders", status="201"}'
+        values: '0+100x120'
+    alert_rule_test:
+      # the 5xx series does not exist: "or vector(0)" keeps the SLI at 100% instead of returning no data
+      - {eval_time: 90m, alertname: OrdersApiAvailabilityFastBurn, exp_alerts: []}
+
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders", status="201"}'
+        values: '0+100x120'
+      - series: 'http_server_requests_seconds_count{service="orders-service", method="POST", uri="/api/v1/orders", status="503"}'
+        values: '0x60 0+20x60'
+    alert_rule_test:
+      - {eval_time: 55m, alertname: OrdersApiAvailabilityFastBurn, exp_alerts: []}
+      - eval_time: 90m
+        alertname: OrdersApiAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Order API errors: 8.815% of order requests failed in the last hour"
+              description: "SLO: 99.9% of POST /api/v1/orders without 5xx. A 503 with Retry-After usually means the database pool is exhausted."
+
+  # ------------------------------------------------------------------ HTTP errors: traffic guard against 1-of-2
+  - interval: 1m
+    input_series:
+      # one error out of two requests in 10 minutes is 50%, but below 0.1 req/s: not an alert
+      - series: 'http_server_requests_seconds_count{service="inventory-service", status="500"}'
+        values: '0 0 0 1x20'
+      - series: 'http_server_requests_seconds_count{service="inventory-service", status="200"}'
+        values: '0 0 0 1x20'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: HttpServerErrors, exp_alerts: []}
+
+  # ------------------------------------------------------------------ consumer lag
+  - interval: 1m
+    input_series:
+      - series: 'saga_consumer_lag{service="payments-service", consumer_group="payments-service", topic="inventory.reserved"}'
+        values: '3 5 250x8 0x5'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: ConsumerLagHigh, exp_alerts: []}
+      - eval_time: 8m
+        alertname: ConsumerLagHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, service: payments-service, consumer_group: payments-service, topic: inventory.reserved}
+            exp_annotations:
+              summary: "payments-service is 250 records behind on inventory.reserved"
+              description: "The consumer is slow or retrying a failing record (up to ~91 s of waits per record before the DLT). A stopped service shows as SagaServiceDown: its own lag gauge goes stale."
+      - {eval_time: 13m, alertname: ConsumerLagHigh, exp_alerts: []}

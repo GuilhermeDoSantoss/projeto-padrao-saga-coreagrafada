@@ -54,6 +54,8 @@ jobs:
         run: scripts/ci-provision-maven.sh
       - name: Image tags are consistent between Compose and Testcontainers
         run: scripts/check-image-versions.sh
+      - name: Prometheus alert rules are valid and pass their unit tests (promtool)
+        run: scripts/check-alert-rules.sh
       - name: Build, unit/architecture tests, formatting (Spotless) and static analysis (SpotBugs), no Docker
         run: ./mvnw -B -ntp -DskipITs verify
       - name: Upload unit test reports
