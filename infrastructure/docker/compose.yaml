@@ -148,8 +148,15 @@ services:
   jaeger:
     image: jaegertracing/jaeger:2.20.0
     profiles: ["observability"]
-    # Default all-in-one configuration: OTLP receivers (4317/4318, only used by the Collector) and in-memory storage
-    # (the local stack keeps traces until the container restarts; a production setup needs a persistent backend).
+    # All-in-one configuration (OTLP receivers on 4317/4318, used only by the Collector) with in-memory storage bounded
+    # to the most recent 2000 traces (observability/jaeger.yaml): unbounded, it was OOM-killed under the benchmark.
+    # A production setup needs a persistent backend.
+    command: ["--config=/etc/jaeger/config.yaml"]
+    environment:
+      # the Go GC works harder before the container limit instead of the kernel killing the process
+      GOMEMLIMIT: 300MiB
+    volumes:
+      - ./observability/jaeger.yaml:/etc/jaeger/config.yaml:ro
     ports:
       - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
     healthcheck:
