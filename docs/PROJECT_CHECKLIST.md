@@ -8,22 +8,29 @@
 |---|---|
 | Projeto | **Saga Commerce — Distributed Order Processing** |
 | Repositório | [GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada) |
-| Última atualização | 2026-12-15 (auditoria geral depois da Fase 5) |
+| Última atualização | 2026-12-15 (registro do #38 em `main`, antes da Fase 6) |
 | Branch de referência | `main` |
-| Commit de referência | [`a1a4bd6`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/a1a4bd6) (`main`: Fases 0 a 5; merge do [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) em 2026-12-15T02:42:09Z; CI de push verde no run [49448944418](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49448944418)) |
-| Branch de trabalho atual | `claude/audit-consolidation` (a partir de `main` `a1a4bd6`): correções e registros da auditoria geral. Os branches das Fases 2 a 5 foram integrados e não recebem mais commits |
+| Commit de referência | [`3672149`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/3672149) (`main`: Fases 0 a 5 e a auditoria geral; merge do [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38) em 2026-12-15T04:42:21Z; CI de push verde no run [49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514)) |
+| Branch de trabalho atual | `claude/main-baseline-records` (a partir de `main` `3672149`): registro do #38 e da baseline atual, antes da Fase 6. Os branches das Fases 2 a 5 e da auditoria foram integrados e não recebem mais commits |
 | Branch padrão no GitHub | **`main`** (API `default_branch=main`, conferido de novo no início da Fase 5) |
-| Status global | **Fases 0 a 5 integradas e validadas em `main`** (`a1a4bd6`, CI verde; baseline conferida pela auditoria: 418 testes verdes) · **Auditoria geral concluída**: nenhuma implementação perdida, 6 desvios corrigidos com teste, E2E 18 de 20 validados, em PR contra `main` (PR da auditoria, `claude/audit-consolidation` → `main`) · Fase 6 (Observability) e Fase 7 não iniciadas · `main` ainda sem proteção (PEND-GOV-06, ação do responsável) |
+| Status global | **Fases 0 a 5 e a auditoria geral integradas e validadas em `main`** (`3672149`) · **Baseline atual: 426 testes, 0 falhas** (234 unitários e de arquitetura + 174 de integração + 18 E2E), SpotBugs 0, confirmada no CI do próprio SHA de `main` ([49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514)) · E2E 18 de 20 validados · **`main` sem proteção ativa** (PEND-GOV-06, ação do responsável) · Fases 6 e 7 não iniciadas; a Fase 6 só começa com autorização explícita |
 | Prazo-alvo | **28/02/2027** |
 | Regras de governança | [Seção 16 — obrigatórias para todas as fases](#16-regras-permanentes-de-governança) |
 | O que falta | [Pendências e próximos passos](#pendências-e-próximos-passos) |
 
 ## 2. Resumo executivo
 
+- **Registro do [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38) em `main`** (antes da Fase 6, conferido em 2026-12-15):
+  - `main` = `3672149`, merge do #38 em 04:42:21Z. Ele foi integrado antes do fim do job de integração do PR; o run do PR [49464006426](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49464006426) e o *Dependency review* [49464006563](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49464006563) terminaram depois com os 4 checks verdes.
+  - **A baseline atual é 426 testes**, conferida nos logs do run de push de `main` [49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514): 62+74+59+33+6 unitários, 49+38+54+27+6 de integração e 18 E2E, todos verdes, SpotBugs 0. A contagem de 418 descreve a baseline anterior (`a1a4bd6` e o gate da Fase 5 em `8af2ab3`) e fica só nesses registros históricos.
+  - **#27:** fechado sem merge desde 03:26:04Z. Nada a fazer.
+  - **Proteção de `main`: não está ativa.** A API responde 404 para a proteção de branch, o ruleset `prr` está `disabled`, e `rules/branches/main` não retorna nenhuma regra. A configuração está pronta para importar (PEND-GOV-06).
+
 - **Auditoria geral de `main` (2026-12-15)**, motivada pelos merges feitos durante o CI das Fases 2 a 5. Detalhes em [audit-2026-12-15.md](testing/evidence/audit-2026-12-15.md).
   - **Nenhuma implementação válida ficou fora de `main`**, conferido por conteúdo: o `67d1edd` entrou como `f42e981` com patch idêntico; as correções do [#27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27) estão em `main` ou foram substituídas de propósito, e o #27 foi **fechado sem merge**.
   - **Baseline `a1a4bd6`:** 418 testes verdes num *worktree* limpo; os quatro merges antecipados (13–19 s depois do início do CI) não deixaram regressão.
   - **Revisão independente:** nenhum defeito crítico ou alto. Corrigidos com teste vermelho → verde: D2 e D3 (anomalias classificadas como `NO_OP` no `Order`), D4 (retenção da Inbox no Orders e no Payments), D6 (portão de prontidão do replay). D1 e D5 eram desvios de documentação. Também corrigidos: 3 SC2337 nos scripts e a brecha do `Dependency review` pulado no push.
+  - **Integrada em `main` pelo #38** (merge `3672149`).
   - **E2E:** entraram E2E-06 (os 8 grupos reconsumindo tudo, também **sem a Inbox**), E2E-18 (compensação com o Kafka fora) e E2E-19 (duas JVMs do Payments). Gate: `./mvnw clean verify` no branch da auditoria: **426 testes, 0 falhas** (234 unitários e de arquitetura + 174 de integração + 18 E2E), SpotBugs 0, Spotless ok. O único arquivo alterado depois (`ReliabilityIT`, `0d2bf3a`) foi validado rodando de novo o módulo E2E inteiro: 18/18, BUILD SUCCESS às 04:05:57Z.
   - **Proteção de `main`:** preparada e validada, mas o proxy da sessão recusou a escrita (HTTP 403). O responsável aplica pelo [procedimento](operations/main-protection.md).
 - **Fase 5 (Reliability Engineering) — validada e integrada em `main` pelo [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37)** (merge `a1a4bd6` em 2026-12-15T02:42:09Z; run de PR [49448894094](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49448894094) com os 4 jobs verdes, terminado às 02:57:19Z, depois do merge; push de `main` verde em [49448944418](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49448944418)). Detalhes em [phase-5.md](testing/evidence/phase-5.md), [runbook](operations/dlt-runbook.md) e [ADR-017](adr/ADR-017-dlt-replay-operations.md).
@@ -115,7 +122,7 @@
 | PEND-F2-09 | CI do código consolidado da Fase 2 | Crítica | CI | 2 | Nenhuma fase é declarada validada com check obrigatório vermelho | ✅ VALIDADO: run de PR [49245885012](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49245885012) (attempt 2) com os 4 jobs verdes no head `cb64cd8` (#29), que contém todo o código consolidado; push de `main` `c4b41e3` verde | push de `1aa3e65` ([run 49241068446](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49241068446)): gitleaks, build (Spotless + SpotBugs 0 + 102 testes) e integração (177 testes, Maven 3.10.3) verdes, artefatos de testes e cobertura publicados | Nenhuma |
 | PEND-CI-05 | Download do Maven limitado por taxa (HTTP 429) quando muitos runs começam juntos | Alta | CI | 2 | PRs #21 e #25 falharam no provisionamento: 4 × 429 do `repo.maven.apache.org` com ~14 runs simultâneos; o script ignorava o `Retry-After` | 🟢 IMPLEMENTADO / NÃO VALIDADO em CI real (validado localmente): `Retry-After` respeitado (teto de 120 s) + jitter | `scripts/test-ci-provision-maven.sh` (servidor local 429; falhava antes), commit `9c3c3f8`; logs dos runs [49239391713](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49239391713) e [49239434974](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49239434974) | Observar o próximo 429 real (as reexecuções do #21 e do #24 passaram) |
 | PEND-QA-01 | Gates de formatação e análise estática no `verify` | Alta | Build | 2 | Regra de 2026-12-14: nenhum PR com falha conhecida de formatação ou análise estática | ✅ VALIDADO | Spotless + SpotBugs (0 achados) + JaCoCo no `clean verify` de `main` `1aa3e65` (08:11:36Z) e no CI de push de `main`; única exclusão restrita a 2 classes, justificada em `config/spotbugs/exclude.xml` | Manter em todas as fases |
-| PEND-GOV-06 | Proteger `main` com checks obrigatórios | Alta | Repositório | Governança | `main` não tem proteção de branch, e o ruleset `prr` existe mas está **desativado** | 🔴 BLOQUEADO (ação do responsável): configuração preparada e validada pela API (nomes e origem dos 4 checks), mas o proxy da sessão recusou a escrita (HTTP 403). A brecha do `Dependency review` pulado no push foi corrigida (workflow só de PR) | [main-protection.md](operations/main-protection.md), [main-protection-ruleset.json](operations/main-protection-ruleset.json) | Importar o ruleset **depois do merge** do PR da auditoria |
+| PEND-GOV-06 | Proteger `main` com checks obrigatórios | Alta | Repositório | Governança | `main` não tem proteção de branch, e o ruleset `prr` existe mas está **desativado** | 🔴 BLOQUEADO (ação do responsável). **Conferido de novo em 2026-12-15, depois do merge do #38: a proteção não está ativa** (proteção de branch 404, ruleset `prr` `disabled`, `rules/branches/main` vazio). A configuração está preparada e validada pela API; o proxy da sessão recusa a escrita (HTTP 403). A brecha do `Dependency review` pulado no push já foi corrigida em `main` | [main-protection.md](operations/main-protection.md), [main-protection-ruleset.json](operations/main-protection-ruleset.json) | Importar `main-protection-ruleset.json` agora (o #38 já está em `main`) e conferir com `gh api .../rules/branches/main` |
 | PEND-F2-07 | Registrar o CI da Fase 2 | Crítica | CI | 2 | O checklist só marca o CI com evidência | ✅ VALIDADO (falha registrada): #17 no head `fa6b9f9`/`3654fa9` e `main` em `f843e80` com build, integração e gitleaks verdes; só o *Dependency review* falhou | Runs [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137), [49231893588](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49231893588) | O CI do branch de correções fica em PEND-F2-09 |
 | PEND-F3-01 | CI do PR da Fase 3 (todos os jobs, incluindo o *Dependency review*) no último commit | Crítica | CI | 3 | Nenhuma fase é declarada validada com check obrigatório vermelho | ✅ VALIDADO: run de PR [49411281626](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49411281626) com os 4 jobs verdes no head `971bf53`; #34 integrado (`2eb811a`) | Seção 9.1 | Nenhuma |
 | PEND-F3-02 | Reconciliação de reservas `RESERVED` antigas e verificação periódica de INV-13 (`stock_invariant_violations`) | Alta | Inventory | 5 | Hoje INV-13 é garantida por transação e verificada nos testes, mas não monitorada em execução; reservas nunca expiram (D14) | 🟢 Fase 5, VALIDADO no Claude Code: `ReconcileInventoryUseCase` aponta reservas `RESERVED` antigas e verifica INV-13 sem liberar estoque | `InventoryReconciliationIT` (2) | Merge do PR da Fase 5; alertas na Fase 6 |
@@ -150,9 +157,9 @@
 
 ### Próximos passos, em ordem de prioridade
 
-1. **Responsável:** revisar o PR da auditoria (PR da auditoria, `claude/audit-consolidation` → `main`) e integrar **depois** de conferir os 4 checks do último commit.
-2. **Responsável:** depois desse merge, importar o ruleset de proteção de `main` (PEND-GOV-06, [procedimento](operations/main-protection.md)); decidir a licença (PEND-GOV-04) e o ponto de falha do E2E-15 (PEND-AUD-02). O #27 já foi fechado sem merge.
-3. **Fase 6 (com autorização):** OpenTelemetry (trace propagado pelo outbox e pelos headers Kafka), Jaeger, Loki (logs estruturados com MDC), Prometheus (`/actuator/prometheus` com os *gauges* da Fase 5) e Grafana; painéis de backlog do outbox, DLT, `UNKNOWN`, pedidos parados, consumer lag e duração da saga (p50/p95), com dados reais. Em seguida, Fase 7 (PEND-AUD-01, PEND-F5-01, PEND-F1-03/04) e o material do vídeo.
+1. **Responsável:** importar o ruleset de proteção de `main` (PEND-GOV-06, [procedimento](operations/main-protection.md)); escolher a licença (PEND-GOV-04); decidir o ponto de falha do E2E-15 (PEND-AUD-02).
+2. **Responsável:** autorizar a Fase 6. Ela **não começa** sem autorização explícita.
+3. **Fase 6 (com autorização):** as entregas obrigatórias da seção [Fase 6](#fase-6--observability-engineering--não-iniciada). Em seguida, Fase 7 (PEND-AUD-01, PEND-AUD-02/E2E-15, PEND-F5-01, PEND-F1-03, PEND-F1-04, licença) e o material do vídeo.
 
 ### Classificação dos débitos herdados das Fases 0 e 1 (revisão de 2026-12-14)
 
@@ -433,13 +440,22 @@ Entrega: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagr
 
 ### Fase 6 — Observability Engineering (⚪ não iniciada)
 
+Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Lacunas verificadas no código: [audit-2026-12-15.md §9](testing/evidence/audit-2026-12-15.md#9-prontidão-para-a-fase-6-observability).
+
 | Grupo | Itens | Estado |
 |---|---|---|
-| OpenTelemetry | Instrumentação dos serviços; propagação do trace context; HTTP; Kafka; outbox; compensações; `correlationId`, `traceId` e `spanId`; semântica de traces assíncronos | ⚪ |
-| Jaeger | Configuração; integração com OTel; traces dos 3 serviços; saga completa; falha e compensação | ⚪ |
-| Loki | Logs estruturados; agregação; filtros; correlação com traces; ausência de dados sensíveis | ⚪ |
-| Grafana | Datasources; dashboards; métricas de pedidos, de compensação e do outbox; consumer lag; taxas de erro; duração da saga p50/p95; logs; exemplos reais | ⚪ |
-| Métricas | Prometheus (D8 aprovada); instrumentação validada; dashboards com dados reais; testes; documentação; Tech Lead Review; Product Review; PR e CI | ⚪ |
+| OpenTelemetry | Instrumentação dos três serviços; **propagação do contexto entre Orders, Inventory e Payments** (HTTP, `traceparent` gravado no outbox e levado nos headers Kafka, reconstruído no consumidor e nas tarefas de fundo); semântica de traces assíncronos | ⚪ |
+| Jaeger | **Traces reais dos três fluxos da saga** (sucesso, estoque insuficiente, pagamento recusado com compensação) e de uma falha com DLT | ⚪ |
+| Loki | **Logs estruturados** (JSON) com MDC; **correlação por `traceId`**; `orderId`, `eventId` e `correlationId` nos logs; sem dados sensíveis | ⚪ |
+| Prometheus | `/actuator/prometheus` nos três serviços, com **métricas efetivamente coletadas**; os *gauges* e *counters* da Fase 5 expostos | ⚪ |
+| Instrumentação | **Kafka** (produtor e consumidor, consumer lag), **Inbox** (duplicatas), **Outbox** (backlog, idade, atraso de publicação), **DLT** (registros por tópico), reconciliação | ⚪ |
+| Métricas de negócio e erros | **Compensações**, anomalias, erros por consumidor, pagamentos `UNKNOWN`, **duração da saga** | ⚪ |
+| Histogramas | *Timers*/histogramas com **p50 e p95** (duração da saga, processamento do consumidor, chamada ao provedor) | ⚪ |
+| Cardinalidade | **Sem labels de alta cardinalidade no Prometheus** (`orderId`, `eventId`, `paymentId`, `correlationId`): esses identificadores ficam só nos logs e nos traces. Labels permitidos: serviço, tópico, consumidor, resultado, estado | ⚪ |
+| Grafana | Datasources (Prometheus, Loki, Jaeger); **dashboards alimentados por dados reais**: fluxos, compensação, outbox e DLT, consumer lag, erros, `UNKNOWN`, pedidos parados, duração da saga p50/p95 | ⚪ |
+| Compose | Perfil **`observability`** separado do ambiente básico (coletor OTel, Jaeger, Loki, Prometheus, Grafana); o perfil padrão não fica mais pesado | ⚪ |
+| Testes | **E2E provando a propagação do trace entre Orders, Inventory e Payments**; métricas presentes em `/actuator/prometheus`; nenhuma regressão nos 426 testes | ⚪ |
+| Entrega | README e checklist atualizados; evidências e capturas reais para o vídeo; Tech Lead Review; Product Review; PR contra `main` com CI verde | ⚪ |
 
 ### Fase 7 — Revisão final de engenharia e portfólio (⚪ não iniciada)
 
@@ -454,7 +470,7 @@ Entrega: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagr
 | Estado | Tarefas |
 |---|---|
 | ✅ Concluídas e validadas | Fases 0 a 5 (em `main`, CI verde); auditoria geral; branch padrão = `main`; JSON Schemas 7/7; perfis Spring |
-| 🔵 Em andamento | PR da auditoria (PR da auditoria, `claude/audit-consolidation` → `main`); E2E (18 validados); material de vídeo (evidências das Fases 2 a 5) |
+| 🔵 Em andamento | E2E (18 de 20 validados; E2E-15 aguarda decisão); material de vídeo (evidências das Fases 2 a 5) |
 | ⚪ Pendentes | Fases 6 e 7; métricas expostas, painéis e alertas (Fase 6); PEND-F5-01; PEND-F1-03 e F1-04; documentação didática e vídeo |
 | 🔴 Bloqueadas | Proteção de `main` (PEND-GOV-06: o proxy da sessão recusa a escrita; o responsável aplica); divergência do branch antigo (PEND-GOV-05, decisão do responsável); licença (PEND-GOV-04) |
 
@@ -501,7 +517,8 @@ Entrega: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagr
 | **Auditoria** — gate com as correções | Claude Code | `./mvnw clean verify` no branch da auditoria: **426 testes, 0 falhas** (234 unitários e de arquitetura + 174 de integração + 18 E2E), SpotBugs 0, Spotless ok. O único arquivo alterado depois (`ReliabilityIT`, `0d2bf3a`) foi validado rodando de novo o módulo E2E inteiro: 18/18, BUILD SUCCESS às 04:05:57Z | ✅ |
 | **Auditoria** — `actionlint` e `shellcheck` | Claude Code | `actionlint` 1.7.12 sem achados; `shellcheck` com 3 SC2337 corrigidos, depois sem achados | ✅ |
 | **Auditoria** — smoke | Claude Code (stack Compose) | **70/70** com volumes novos (04:10Z), com os scripts corrigidos (SC2337); demonstração da falha prolongada repetida: DLT em 147 s, replay auditado → `CONFIRMED`, segundo replay sem efeito | ✅ |
-| **Auditoria** — CI do PR | GitHub Actions | Registrado depois da abertura do PR (os 4 jobs no último commit) | 🔵 |
+| **Auditoria** — CI do PR #38 | GitHub Actions | [49464006426](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49464006426) (build, integração, gitleaks) e [49464006563](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49464006563) (*Dependency review*, workflow próprio): os 4 verdes no head `c292946`, terminados depois do merge | ✅ |
+| **Baseline atual** — CI de push de `main` (`3672149`) | GitHub Actions | [49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514): **426 testes** (234 + 174 + 18 E2E), SpotBugs 0, gitleaks verde | ✅ |
 | **Fase 2** — CI do PR #17 | GitHub Actions (head `fa6b9f9`) | Push [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850): success em todos os jobs. PR [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137): gitleaks, build (29+55+3+3 testes) e integração (22+25+13+9) com success; *Dependency review* com failure: "Dependency graph is not enabled" | ✅ (jobs de código) · 🔴 Dependency review |
 | Smoke test (stack completa, Fase 1) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
 | Consistência de tags de imagem | CI e local | OK em `main` e no branch da Fase 2 (8.4.13, 18.7, 4.3.2); barra corretamente o branch antigo | ✅ |
@@ -560,7 +577,7 @@ Entrega: [#17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagr
 | [#36](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/36) Registro da Fase 4 e cache do CI com *fallback* | `claude/phase-4-records-…` → `main` | Integrado (2026-12-15T00:42:23Z); CI de push de `main` verde ([49431538230](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49431538230)) | `4c6d6d6` |
 | [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) Fase 5 — Reliability Engineering (aberto pelo responsável pela interface) | `claude/phase-5-reliability` → `main` | Integrado (2026-12-15T02:42:09Z, head `279e255`, 23 s depois da abertura); run de PR [49448894094](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49448894094) verde (4/4) | `a1a4bd6` |
 | [#27](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/27) `claude/phase-2-orders-service` → `main` | — | **Fechado sem merge** (2026-12-15, auditoria): conteúdo válido já em `main` ou substituído de propósito; ver o comentário no PR | — |
-| PR da auditoria geral | `claude/audit-consolidation` → `main` | Aberto; CI registrado depois da abertura | — |
+| [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38) Auditoria geral: correções e cobertura E2E | `claude/audit-consolidation` → `main` | Integrado (2026-12-15T04:42:21Z, head `c292946`, antes do fim do job de integração do PR); os 4 checks terminaram verdes | `3672149` |
 
 ### 9.2. PRs do Dependabot — análise
 
@@ -608,7 +625,7 @@ Abertos depois que o `dependabot.yml` corrigido chegou ao branch padrão (#19). 
 | D-NEXT-4 | Início da Fase 4 (Payments e saga completa) | ✅ Autorizada em 2026-12-14 e executada (integrada pelo #35) |
 | D-NEXT-5 | Início da Fase 5 (Reliability Engineering) | ✅ Autorizada em 2026-12-15 e executada (PR da Fase 5) |
 | D-GOV-08 | Proteção de `main` (ruleset com os 4 checks) | Proposta em [phase-5.md §9](testing/evidence/phase-5.md#9-proposta-de-proteção-de-main-não-aplicada); aplicar só com aprovação explícita |
-| D-NEXT-6 | Início da Fase 6 (Observability) | Depois do merge do PR da auditoria e da proteção de `main`, com autorização |
+| D-NEXT-6 | Início da Fase 6 (Observability) | **Aguarda autorização explícita.** Os requisitos de 2026-12-15 estão na seção da Fase 6 |
 | D-AUD-01 | Ponto de falha injetável no relay para o E2E-15 (PEND-AUD-02) | Recomendação: aceitar só num perfil de teste, ou aceitar a prova por composição já existente |
 
 ## 11. Riscos
@@ -640,9 +657,9 @@ Abertos depois que o `dependabot.yml` corrigido chegou ao branch padrão (#19). 
 
 ## 12. Próxima ação
 
-1. **Responsável:** revisar o PR da auditoria (PR da auditoria, `claude/audit-consolidation` → `main`) e integrar só depois dos 4 checks do último commit.
-2. **Responsável:** **depois desse merge**, importar o ruleset de proteção de `main` ([procedimento](operations/main-protection.md)); escolher a licença (PEND-GOV-04); decidir o PEND-AUD-02.
-3. **Claude:** com autorização, iniciar a **Fase 6 — Observability Engineering**. As lacunas a cobrir estão em [audit-2026-12-15.md §9](testing/evidence/audit-2026-12-15.md#9-prontidão-para-a-fase-6-observability).
+1. **Responsável:** importar o ruleset de proteção de `main` ([procedimento](operations/main-protection.md)); a proteção **não está ativa**. Decidir a licença (PEND-GOV-04) e o E2E-15 (PEND-AUD-02).
+2. **Responsável:** autorizar a Fase 6.
+3. **Claude (com autorização):** executar a Fase 6 inteira, validar na nuvem, atualizar README e checklist e entregar um PR contra `main`, sem merge.
 
 ## 13. Preparação da documentação e do vídeo
 

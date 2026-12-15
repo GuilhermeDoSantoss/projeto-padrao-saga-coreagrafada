@@ -1,26 +1,20 @@
 # SAGA COMMERCE — CONTINUIDADE, CORREÇÕES PENDENTES E FINALIZAÇÃO DO PROJETO
 
-> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15, a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
+> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15, a partir do código real, e atualizado depois do merge do #38 com os requisitos que o responsável reafirmou para as Fases 6 e 7. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
 
 ---
 
 Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Processing** no repositório `GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada`. Não reinicie o projeto, não recrie serviços e não troque a arquitetura. Atue como Principal Software Engineer, Tech Lead e Product Manager, com relatórios em português brasileiro, código e commits em inglês (Conventional Commits).
 
-## 1. Estado real do repositório (2026-12-15)
+## 1. Estado real do repositório (2026-12-15, depois do #38)
 
-- **`main` = `a1a4bd6`** (merge do PR #37, Fase 5), CI verde. É o branch padrão e a única fonte da verdade.
-- **Fases 0 a 5 integradas e validadas.** Baseline auditada: 418 testes verdes (230 unitários e de arquitetura, 173 de integração, 15 E2E), SpotBugs 0, smoke 70/70.
-- **PR da auditoria:** PR da auditoria, `claude/audit-consolidation` → `main`, branch `claude/audit-consolidation`. Traz:
-  - correções D2, D3, D4 e D6, com testes vermelho → verde;
-  - os E2E-06, 18 e 19;
-  - o workflow separado de *Dependency review*;
-  - a configuração de proteção de `main`;
-  - README e checklist atualizados.
-  - **Confira se foi integrado** antes de qualquer coisa; se ainda estiver aberto, não abra outro PR para o mesmo conteúdo.
-- **Gate do branch da auditoria:** `./mvnw clean verify` no branch da auditoria: **426 testes, 0 falhas** (234 unitários e de arquitetura + 174 de integração + 18 E2E), SpotBugs 0, Spotless ok. O único arquivo alterado depois (`ReliabilityIT`, `0d2bf3a`) foi validado rodando de novo o módulo E2E inteiro: 18/18, BUILD SUCCESS às 04:05:57Z.
-- **PRs abertos esperados:** nenhum além do da auditoria. O #27 foi fechado sem merge.
-- **`main` sem proteção** até o responsável importar `docs/operations/main-protection-ruleset.json` (o proxy da sessão recusa escrita em rulesets, HTTP 403). Não tente contornar.
+- **`main` = `3672149`** (merge do PR #38, auditoria geral), CI verde. É o branch padrão e a única fonte da verdade.
+- **Fases 0 a 5 e a auditoria geral integradas e validadas.** **Baseline atual: 426 testes, 0 falhas** (234 unitários e de arquitetura, 174 de integração, 18 E2E), SpotBugs 0, conferida nos logs do run de push de `main` 49465146514. O número 418 é da baseline anterior (`a1a4bd6`) e só aparece em registros históricos.
+- **E2E: 18 de 20 validados.** E2E-15 aguarda decisão (PEND-AUD-02); E2E-20 não se aplica.
+- **PRs abertos esperados:** nenhum. O #27 foi fechado sem merge.
+- **`main` sem proteção ativa** (conferido pela API depois do #38: proteção de branch 404, ruleset `prr` desativado, `rules/branches/main` vazio). O responsável precisa importar `docs/operations/main-protection-ruleset.json`; o proxy da sessão recusa escrita em rulesets (HTTP 403). Não tente contornar; apenas confira e registre.
 - **O responsável costuma integrar PRs segundos depois de abertos**, antes do CI terminar. Depois de cada push, confira no GitHub se o PR já existe ou já foi integrado, e registre o estado real.
+- **A Fase 6 só começa com autorização explícita.** Uma mensagem que só atualize requisitos não é autorização.
 
 ## 2. Arquitetura aprovada (inegociável)
 
@@ -49,25 +43,29 @@ Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Proc
 1. Confirmar o merge do PR da auditoria e o CI do SHA efetivo de `main`.
 2. Confirmar que o responsável importou o ruleset e conferir com `gh api repos/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/rules/branches/main`. Se não importou, lembrar; não bloqueia a Fase 6.
 
-### 3.2 Fase 6 — Observability (próxima entrega funcional, obrigatória)
-Escopo ([ADR-010](adr/ADR-010-distributed-observability.md)). As lacunas, verificadas no código, estão em `docs/testing/evidence/audit-2026-12-15.md` §9:
-1. `micrometer-registry-prometheus` e `/actuator/prometheus` nos três serviços (hoje a exposição é só `health,info`).
-2. Tracing: `micrometer-tracing-bridge-otel` e exportador OTLP; *observation* no `KafkaTemplate` e nos listeners.
-3. Contexto de trace pelo outbox: os publicadores (`OutboxOrderEventPublisher` e os equivalentes no Inventory e no Payments) gravam `traceparent = null` hoje. Gravar o contexto da transação e reconstruí-lo no consumidor e nas tarefas de fundo (relay, worker de pagamento, jobs).
-4. Logs estruturados (JSON) com MDC: `traceId`, `spanId`, `correlationId`, `orderId`, `eventId`. Hoje não há `logback-spring.xml` nem MDC.
-5. *Timers* e histogramas: processamento do consumidor, chamada ao provedor, atraso do outbox, consumer lag e **duração da saga p50/p95**. *Gauges* e *counters* já existem: `saga.outbox.*`, `saga.dlt.records`, `saga.orders.stalled`, `saga.inventory.*`, `saga.payments.*`, `saga.anomalies`, `inbox.duplicates`.
-6. Compose com perfil `observability`: coletor OTel, Jaeger, Loki, Prometheus e Grafana, sem pesar o perfil padrão.
-7. Painéis com **dados reais**: os três fluxos, compensação, backlog do outbox e da DLT, `UNKNOWN`, pedidos parados e reconciliação. Alertas básicos.
-8. Testes: o trace atravessa Orders → Kafka → Inventory → Kafka → Payments; as métricas aparecem em `/actuator/prometheus`; o E2E não regride.
-9. Capturas reais (traces no Jaeger, logs no Loki, painéis no Grafana) para o vídeo. **Não invente** traces nem painéis.
+### 3.2 Fase 6 — Observability (próxima entrega funcional; só com autorização)
+Escopo ([ADR-010](adr/ADR-010-distributed-observability.md)). As lacunas verificadas no código estão em `docs/testing/evidence/audit-2026-12-15.md` §9. **Todas as entregas abaixo são obrigatórias:**
+1. **OpenTelemetry** nos três serviços, com **propagação de contexto entre Orders, Inventory e Payments**: HTTP; `traceparent` gravado no outbox pelos publicadores (hoje `OutboxOrderEventPublisher` e os equivalentes do Inventory e do Payments gravam `null`), levado nos headers Kafka pelo `OutboxRelay` e reconstruído no consumidor e nas tarefas de fundo (relay, worker de pagamento, jobs). `micrometer-tracing-bridge-otel`, exportador OTLP e *observation* no `KafkaTemplate` e nos listeners.
+2. **Jaeger** com traces **reais** dos três fluxos (sucesso, estoque insuficiente, pagamento recusado com compensação) e de uma falha com DLT.
+3. **Loki** com **logs estruturados** (JSON, `logback-spring.xml`) e MDC: `traceId`, `spanId`, `correlationId`, `orderId`, `eventId`. **Correlação por `traceId`** entre logs e traces.
+4. **Prometheus** com **métricas efetivamente coletadas**: `micrometer-registry-prometheus` e `/actuator/prometheus` (hoje a exposição é só `health,info`), incluindo os *gauges* e *counters* existentes (`saga.outbox.*`, `saga.dlt.records`, `saga.orders.stalled`, `saga.inventory.*`, `saga.payments.*`, `saga.anomalies`, `inbox.duplicates`).
+5. **Instrumentação de Kafka, Inbox, Outbox e DLT:** consumer lag, duplicatas, backlog e idade do outbox, atraso de publicação, registros por DLT.
+6. **Métricas de compensação, erros, consumer lag e duração da saga.**
+7. **Histogramas com p50 e p95:** duração da saga, processamento do consumidor, chamada ao provedor.
+8. **Cardinalidade:** **nenhum label de alta cardinalidade no Prometheus** (`orderId`, `eventId`, `paymentId`, `correlationId`). Esses identificadores ficam nos logs e nos traces. Labels permitidos: serviço, tópico, consumidor, resultado, estado.
+9. **Grafana** com dashboards **alimentados por dados reais** (Prometheus, Loki e Jaeger como datasources).
+10. **Perfil Docker Compose `observability`**, separado do ambiente básico: coletor OTel, Jaeger, Loki, Prometheus e Grafana. O perfil padrão não pode ficar mais pesado.
+11. **Testes E2E provando a propagação do trace entre Orders, Inventory e Payments** (o mesmo `traceId` nos três serviços para um pedido), métricas presentes em `/actuator/prometheus`, e nenhuma regressão nos 426 testes.
+12. Capturas reais (Jaeger, Loki, Grafana) para o vídeo. **Não invente** traces, logs nem painéis.
 
-### 3.3 Fase 7 — Revisão final e portfólio
+### 3.3 Fase 7 — Revisão final e portfólio (nenhuma destas pode ser esquecida)
 - **PEND-AUD-01:** o worker de pagamento retoma para sempre um pagamento em `PROCESSING` quando a exceção não é `ProviderCallException`. Limitar as retomadas e marcar para revisão manual, com teste de falha.
-- **PEND-AUD-02:** decidir o ponto de falha injetável do E2E-15, ou aceitar a prova por composição.
+- **PEND-AUD-02 / E2E-15:** decidir o ponto de falha injetável no relay, ou aceitar a prova por composição já existente.
 - **PEND-F5-01:** janela incremental na conferência com o provedor.
 - **PEND-F1-03:** falha rápida sem senha do banco. **PEND-F1-04:** helpers de teste duplicados.
-- **PEND-GOV-04:** licença (recomendada Apache-2.0; a decisão é do responsável).
-- Revisão completa (arquitetura, segurança, dependências) e E2E 20/20 com E2E-20 não aplicável.
+- **PEND-GOV-04:** licença do repositório (recomendada Apache-2.0; a decisão é do responsável).
+- **Material de vídeo** (seção 3.4).
+- Revisão completa (arquitetura, segurança, dependências) e E2E 20/20, com o E2E-20 não aplicável.
 
 ### 3.4 Documentação e vídeo (até 28/02/2027)
 - Guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais.
