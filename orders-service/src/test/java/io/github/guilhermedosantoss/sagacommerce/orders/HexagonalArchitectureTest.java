@@ -71,4 +71,21 @@ class HexagonalArchitectureTest {
                         "org.springframework.jdbc..")
                 .check(classes);
     }
+
+    /** D1 (review B): the Kafka consumers are inbound adapters too and were not covered by any rule. */
+    @Test
+    void messagingAdaptersReachPersistenceOnlyThroughUseCases() {
+        noClasses()
+                .that()
+                .resideInAPackage(BASE + ".infrastructure.messaging..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(
+                        BASE + ".infrastructure.persistence..",
+                        BASE + ".infrastructure.web..",
+                        "jakarta.persistence..",
+                        "org.springframework.jdbc..")
+                .because("a listener decodes the event and calls a use case; the decision and the write are there")
+                .check(classes);
+    }
 }
