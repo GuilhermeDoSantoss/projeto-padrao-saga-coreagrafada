@@ -43,6 +43,9 @@ class PaymentWorker {
             if (!summary.isEmpty()) {
                 log.info("Payment worker {} cycle: {}", workerId, summary);
             }
+            // bounded tag: one of the AttemptFinish values (AUTHORIZED, DENIED, UNKNOWN, FENCED, ...)
+            summary.forEach((finish, count) -> meters.counter("saga.payments.attempts", "outcome", finish.name())
+                    .increment(count));
             int contradicted = summary.getOrDefault(AttemptFinish.CONTRADICTED, 0);
             if (contradicted > 0) {
                 meters.counter("saga.anomalies", "consumer", "payments-service.worker")

@@ -1,0 +1,18 @@
+# Observability profile (Phase 6, ADR-010): used with the Compose profile "observability".
+# Traces and logs go over OTLP/HTTP to the OpenTelemetry Collector, which forwards them to Jaeger and Loki;
+# Prometheus scrapes /actuator/prometheus. Every trace is sampled so a demonstration is reproducible.
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    resource-attributes:
+      deployment.environment.name: ${SAGA_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_COLLECTOR_URL:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_COLLECTOR_URL:http://localhost:4318}/v1/logs

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logging of the Saga Commerce services (ADR-010).
+  CONSOLE: structured JSON (logging.structured.format.console), with traceId/spanId from Micrometer Tracing and the
+           Kafka context (orderId, correlationId, eventId, eventType, topic) from the MDC.
+  OTEL:    the same records exported over OTLP (Collector, then Loki) once an OTLP logging endpoint is configured
+           (Spring profile "observability"). Without it the SDK drops them: logging never depends on the backend.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/structured-console-appender.xml"/>
+
+    <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+        <!-- only these MDC keys become log attributes; the trace and span ids travel in the record itself -->
+        <captureMdcAttributes>orderId,correlationId,eventId,eventType,topic,replayOf,errorCategory,paymentId</captureMdcAttributes>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="OTEL"/>
+    </root>
+</configuration>

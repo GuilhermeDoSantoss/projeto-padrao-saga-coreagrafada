@@ -49,6 +49,30 @@ class PaymentFlowIT extends PaymentsIntegrationTest {
     }
 
     @Test
+    void theWorkerContinuesTheTraceOfTheRequestThatCreatedThePayment() {
+        UUID order = UUID.randomUUID();
+        publish(
+                "inventory.reserved",
+                order,
+                inventoryReserved(UUID.randomUUID(), order, UUID.randomUUID(), "demo-customer-001", "PIX", 1, 5_000));
+
+        Map<String, Object> payment = awaitPayment(order, "AUTHORIZED");
+        String requestTrace =
+                traceId(header(records("inventory.reserved", order, 1).getFirst(), "traceparent"));
+        assertThat(requestTrace).as("the request carries a W3C context").isNotNull();
+        // stored by the consumer when the payment was created, read back by the worker on another thread
+        assertThat(traceId((String) payment.get("traceparent"))).isEqualTo(requestTrace);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(
+                        traceId(header(records("payments.authorized", order, 1).getFirst(), "traceparent")))
+                .as("the decision published by the worker joins the same trace")
+                .isEqualTo(requestTrace));
+    }
+
+    private static String traceId(String traceparent) {
+        return traceparent == null || traceparent.length() < 35 ? null : traceparent.substring(3, 35);
+    }
+
+    @Test
     void aDefinitiveDeclineIsDeniedAndPublishesASchemaValidPaymentsDenied() {
         UUID order = UUID.randomUUID();
 

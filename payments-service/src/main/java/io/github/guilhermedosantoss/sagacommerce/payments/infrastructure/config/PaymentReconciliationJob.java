@@ -1,5 +1,6 @@
 package io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.config;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentBacklog;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentReconciliationReport;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ReconcilePaymentsUseCase;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -23,11 +25,15 @@ final class PaymentReconciliationJob {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentReconciliationJob.class);
 
+    private final SagaStepObserver steps;
+
     private final ReconcilePaymentsUseCase reconcile;
     private final AtomicReference<PaymentReconciliationReport> last =
             new AtomicReference<>(new PaymentReconciliationReport(new PaymentBacklog(0, 0, 0, 0), 0, List.of()));
 
-    PaymentReconciliationJob(ReconcilePaymentsUseCase reconcile, MeterRegistry meters) {
+    PaymentReconciliationJob(
+            ReconcilePaymentsUseCase reconcile, MeterRegistry meters, ObjectProvider<SagaStepObserver> steps) {
+        this.steps = steps.getIfAvailable(SagaStepObserver::noop);
         this.reconcile = reconcile;
         gauge(
                 meters,
@@ -57,7 +63,7 @@ final class PaymentReconciliationJob {
             fixedDelayString = "${saga.payments.reconciliation.interval:1m}")
     void run() {
         try {
-            runNow();
+            steps.reconciliation("payments", this::runNow);
         } catch (RuntimeException ex) {
             log.warn("Payment reconciliation failed; will retry on the next run: {}", ex.toString());
         }

@@ -4,6 +4,7 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeRead
 import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeSerializer;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
 import io.github.guilhermedosantoss.sagacommerce.messaging.support.UuidV7Generator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.MessageTracing;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.IdGenerator;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentAttemptLog;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentDiagnostics;
@@ -19,9 +20,13 @@ import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.Re
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.RequestPaymentUseCase;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.UnknownRetryPolicy;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.messaging.OutboxPaymentEventPublisher;
+import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.JdbcPaymentTraceContexts;
+import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.ObservedPaymentProvider;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.SimulatedPaymentProvider;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.SimulatorSettings;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -70,9 +75,13 @@ class PaymentsConfiguration {
             PlatformTransactionManager transactionManager,
             SimulatorSettings settings,
             Clock clock,
-            Environment environment) {
+            Environment environment,
+            ObjectProvider<ObservationRegistry> observations) {
         requireScenariosOnlyInDemoOrTest(settings, environment);
-        return new SimulatedPaymentProvider(jdbc, transactionManager, settings, clock);
+        // every call is a span and a timer (ADR-010); the simulator itself knows nothing about telemetry
+        return new ObservedPaymentProvider(
+                new SimulatedPaymentProvider(jdbc, transactionManager, settings, clock),
+                observations.getIfAvailable(() -> ObservationRegistry.NOOP));
     }
 
     /**
@@ -109,8 +118,13 @@ class PaymentsConfiguration {
 
     @Bean
     ProcessPaymentsUseCase processPaymentsUseCase(
-            PaymentAttemptTransactions transactions, PaymentProviderPort provider, Clock clock) {
-        return new ProcessPaymentsUseCase(transactions, provider, clock);
+            PaymentAttemptTransactions transactions,
+            PaymentProviderPort provider,
+            Clock clock,
+            MessageTracing tracing,
+            JdbcPaymentTraceContexts traceContexts) {
+        return new ProcessPaymentsUseCase(
+                transactions, provider, clock, new TracedPaymentAttempts(tracing, traceContexts::of));
     }
 
     @Bean

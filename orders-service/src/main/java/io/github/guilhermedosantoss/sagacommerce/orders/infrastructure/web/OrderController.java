@@ -1,5 +1,6 @@
 package io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.web;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.idempotency.IdempotencyKey;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.GetOrderUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.PlaceOrderCommand;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -45,10 +47,12 @@ class OrderController {
 
     private final PlaceOrderUseCase placeOrder;
     private final GetOrderUseCase getOrder;
+    private final SagaStepObserver steps;
 
-    OrderController(PlaceOrderUseCase placeOrder, GetOrderUseCase getOrder) {
+    OrderController(PlaceOrderUseCase placeOrder, GetOrderUseCase getOrder, SagaStepObserver steps) {
         this.placeOrder = placeOrder;
         this.getOrder = getOrder;
+        this.steps = steps;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -96,12 +100,18 @@ class OrderController {
                     @RequestHeader(IDEMPOTENCY_KEY)
                     String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest body) {
-        PlaceOrderResult result = placeOrder.execute(new PlaceOrderCommand(
-                new IdempotencyKey(idempotencyKey),
-                new CustomerId(body.customerId()),
-                new ProductId(UUID.fromString(body.productId())),
-                new Quantity(body.quantity()),
-                PaymentType.parse(body.paymentType())));
+        // the saga starts here: the outbox row written by this step carries the request's trace context (ADR-010)
+        PlaceOrderResult result = steps.observe(
+                "order.create",
+                Map.of(),
+                () -> placeOrder.execute(new PlaceOrderCommand(
+                        new IdempotencyKey(idempotencyKey),
+                        new CustomerId(body.customerId()),
+                        new ProductId(UUID.fromString(body.productId())),
+                        new Quantity(body.quantity()),
+                        PaymentType.parse(body.paymentType()))),
+                placed -> placed.replayed() ? "REPLAYED" : "CREATED",
+                placed -> Map.of("saga.order.id", placed.orderId().toString()));
         return ResponseEntity.status(HttpStatus.CREATED)
                 // relative reference (RFC 9110 §10.2.2): never built from the client-controlled Host header
                 .location(URI.create(BASE_PATH + "/" + result.orderId()))

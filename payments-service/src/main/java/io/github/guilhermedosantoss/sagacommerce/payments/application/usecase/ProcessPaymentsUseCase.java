@@ -1,6 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.payments.application.usecase;
 
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentProviderPort;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentTracing;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderCallException;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderStatus;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.ProviderOperation;
@@ -26,8 +27,19 @@ public final class ProcessPaymentsUseCase {
     private final PaymentAttemptTransactions transactions;
     private final PaymentProviderPort provider;
     private final Clock clock;
+    private final PaymentTracing tracing;
 
     public ProcessPaymentsUseCase(PaymentAttemptTransactions transactions, PaymentProviderPort provider, Clock clock) {
+        this(transactions, provider, clock, PaymentTracing.NONE);
+    }
+
+    /** @param tracing continues the trace of the payment's request around each attempt (ADR-010) */
+    public ProcessPaymentsUseCase(
+            PaymentAttemptTransactions transactions,
+            PaymentProviderPort provider,
+            Clock clock,
+            PaymentTracing tracing) {
+        this.tracing = Objects.requireNonNull(tracing, "tracing");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.provider = Objects.requireNonNull(provider, "provider");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -65,8 +77,12 @@ public final class ProcessPaymentsUseCase {
         if (!clock.instant().isBefore(attempt.leaseUntil())) {
             return AttemptFinish.LEASE_EXPIRED;
         }
-        AttemptResult result = callProvider(attempt);
-        return transactions.finish(attempt, result, clock.instant());
+        // the provider call and the transaction that stores its result (and the outbox event) share the attempt's span
+        return tracing.inAttempt(
+                attempt.paymentId(),
+                attempt.attemptNumber(),
+                attempt.operation(),
+                () -> transactions.finish(attempt, callProvider(attempt), clock.instant()));
     }
 
     /** Package-private for tests that simulate a crash between the provider answer and {@code finish}. */

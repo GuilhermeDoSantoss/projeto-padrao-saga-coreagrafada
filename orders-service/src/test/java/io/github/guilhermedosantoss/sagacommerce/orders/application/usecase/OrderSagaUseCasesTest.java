@@ -105,6 +105,44 @@ class OrderSagaUseCasesTest {
     }
 
     @Test
+    void aTerminalTransitionReportsTheSagaDurationFromTheDurableTimestamps() {
+        SagaEventOutcome confirmed =
+                confirm.execute(receipt("payments.authorized"), order, payment, reservation, TOTAL);
+
+        // placed at NOW - 5s, confirmed at NOW (the clock of the transition, stored as updated_at)
+        assertThat(confirmed.completion()).hasValueSatisfying(completion -> {
+            assertThat(completion.outcome()).isEqualTo("CONFIRMED");
+            assertThat(completion.duration()).isEqualTo(java.time.Duration.ofSeconds(5));
+        });
+        assertThat(confirm.execute(receipt("payments.authorized"), order, payment, reservation, TOTAL)
+                        .completion())
+                .as("a redelivered fact (NO_OP) never measures the saga again")
+                .isEmpty();
+    }
+
+    @Test
+    void onlyTheTransitionThatEndsTheSagaCompletesIt() {
+        SagaEventOutcome pending = begin.execute(receipt("payments.denied"), order, payment, reservation);
+        assertThat(pending.completion())
+                .as("CANCELLATION_PENDING is not terminal")
+                .isEmpty();
+
+        SagaEventOutcome cancelled = complete.execute(receipt("inventory.released"), order, payment, reservation, NOW);
+        assertThat(cancelled.completion()).hasValueSatisfying(completion -> assertThat(completion.outcome())
+                .isEqualTo("CANCELLED_PAYMENT_DENIED"));
+    }
+
+    @Test
+    void aRejectedReservationCompletesTheSagaWithItsReason() {
+        SagaEventOutcome cancelled = reject.execute(
+                receipt("inventory.insufficient-stock"),
+                order,
+                CancelOrderOnRejectedReservationUseCase.RejectionReason.INSUFFICIENT_STOCK);
+        assertThat(cancelled.completion()).hasValueSatisfying(completion -> assertThat(completion.outcome())
+                .isEqualTo("CANCELLED_INSUFFICIENT_STOCK"));
+    }
+
+    @Test
     void releaseBeforeDenialCancelsAndTheLateDenialIsANoOp() {
         complete.execute(receipt("inventory.released"), order, payment, reservation, NOW);
         EventReceipt lateDenial = receipt("payments.denied");
