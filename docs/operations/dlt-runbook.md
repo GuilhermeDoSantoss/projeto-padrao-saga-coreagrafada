@@ -66,6 +66,8 @@ scripts/ops-cli.sh replay orders.created.inventory-service.dlt --operator "$USER
 scripts/ops-cli.sh replay orders.created.inventory-service.dlt --operator "$USER" --reason "postgres back" --ready-url http://localhost:8082/actuator/health/readiness
 ```
 
+   O portão é obrigatório na publicação real: sem `--ready-url`, o comando recusa, a não ser que o operador escreva `--skip-ready-check`, e nesse caso imprime um aviso. Esquecer o portão não pode ser uma omissão silenciosa (auditoria de 2026-12-15, D6). No `--dry-run` nenhum dos dois é exigido.
+
    Use `--record <dlt>:<partição>:<offset>` (pode repetir) para escolher registros específicos.
 5. **Acompanhar:** `CONSUMED` significa que o grupo passou do registro; `PARKED_AGAIN` significa que ele falhou de novo e voltou para a DLT com `x-replay-count` incrementado. Confira também o `inventory`: o replay chega a todos os grupos do tópico original, e outro serviço pode ter estacionado o evento na DLT dele.
 
@@ -100,6 +102,9 @@ Um replay repetido é seguro de qualquer forma: a Inbox do consumidor descarta o
 ## 4. Evento `PARKED` no outbox
 
 Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, tópico inexistente ou registro grande demais). O relay não insiste.
+
+**Atenção:** a publicação respeita a ordem por pedido. Enquanto um evento do agregado não está `SENT`, os eventos **seguintes do mesmo pedido** esperam atrás dele (`OutboxRelay`, condição *head of aggregate*). Um `inventory.reserved` parado em `PARKED` segura, por exemplo, o `inventory.released` da mesma reserva. É intencional (ADR-005), e o WARN de `PARKED` e o *gauge* `saga.outbox.events{status="PARKED"}` avisam. Tratar um `PARKED` é, portanto, urgente.
+
 1. Veja `last_error` na tabela `outbox_events` do serviço.
 2. Corrija a causa.
 3. Reenfileire:

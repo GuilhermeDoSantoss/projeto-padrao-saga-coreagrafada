@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 a 4 estão integradas em `main`. A **Fase 4 (Payments e saga completa)** também está integrada em `main` ([#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35)): o pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e transações locais, e termina `CONFIRMED` (pagamento autorizado, unidades vendidas) ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). Os fluxos são provados por testes de ponta a ponta com os jars reais (`e2e-tests`). A **Fase 5 (Reliability Engineering)** está em revisão no branch `claude/phase-5-reliability`: replay auditado das 8 DLTs (`ops-cli`), reconciliação local que só **diagnostica** (nunca cancela, libera estoque nem recusa pagamento por tempo), purga segura do outbox, timeouts de banco e injeção de falhas reais nos E2E. A observabilidade (Fase 6) ainda não existe. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as **Fases 0 a 5 estão integradas e validadas em `main`** (Fase 5 pelo [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37), merge `a1a4bd6`, CI verde). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. Uma **auditoria geral** (2026-12-15) conferiu `main` contra o *System Design*, recuperou a cobertura dos cenários E2E que faltavam e corrigiu os desvios encontrados ([auditoria](docs/testing/evidence/audit-2026-12-15.md)). A observabilidade (Fase 6) **ainda não existe**. Este README separa o que está **validado** do que está **projetado**.
 
 ---
 
@@ -121,8 +121,8 @@ Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e
 | Infraestrutura | Docker Compose (perfis `core` e `tools`) | Validado |
 | CI | GitHub Actions, gitleaks, Dependency review, Dependabot | Validado (ver [seção 25](#25-cicd)) |
 | Observabilidade | OpenTelemetry, Jaeger, Loki, Prometheus, Grafana | Planejado (Fase 6) |
-| API | OpenAPI (springdoc 3.3.0), Problem Details (RFC 9457), Bean Validation | Validado (Orders e Inventory) |
-| Contratos | JSON Schema 2020-12 (networknt json-schema-validator 3.0.9, só em testes) | Validado (`orders.created` e os três eventos do Inventory; `orders.confirmed` e `payments.denied` do lado consumidor) |
+| API | OpenAPI (springdoc 3.3.0), Problem Details (RFC 9457), Bean Validation | Validado (Orders, Inventory e Payments) |
+| Contratos | JSON Schema 2020-12 (networknt json-schema-validator 3.0.9, só em testes) | Validado: **os 7 eventos**, contra a mensagem real produzida e na cadeia de ponta a ponta |
 
 ## 8. Padrões arquiteturais
 
@@ -353,17 +353,17 @@ Com o produto criado, um pedido para ele percorre a saga inteira: reserva, pagam
 | `payments.authorized` | Payments | Orders | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/payments.authorized/v1.schema.json)) |
 | `payments.denied` | Payments | Inventory e Orders | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/payments.denied/v1.schema.json)); nunca publicado por timeout |
 
-Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos usam `orderId` como chave. O Inventory declara as suas 3 DLTs (`<tópico>.inventory-service.dlt`, 1 partição, 14 dias). Envelope (`eventId`, `correlationId`, `causationId`, `schemaVersion`...) e payloads: [catálogo de eventos](docs/events/event-catalog.md).
+Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos usam `orderId` como chave. Cada serviço declara as DLTs dos seus consumidores (`<tópico>.<serviço>.dlt`, 1 partição, 14 dias): **8 no total**, 4 do Orders, 3 do Inventory e 1 do Payments ([runbook](docs/operations/dlt-runbook.md#2-inventário-das-8-dlts)). Envelope (`eventId`, `correlationId`, `causationId`, `schemaVersion`...) e payloads: [catálogo de eventos](docs/events/event-catalog.md).
 
 ## 23. Estratégia de testes
 
 | Nível | Ferramentas | Estado atual |
 |---|---|---|
-| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 230 testes |
-| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 173 testes, incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes, broker pausado, purga do outbox e o replay de DLT contra Kafka real |
-| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL e Kafka | 15 testes: E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível; e os 6 de confiabilidade da Fase 5 (`ReliabilityIT`: banco além do retry com replay, evento inválido, Kafka fora, MySQL fora, `kill -9` e compensação com o Inventory fora) |
+| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 234 testes |
+| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 174 testes, incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes, broker pausado, purga do outbox e o replay de DLT contra Kafka real |
+| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL e Kafka | 18 testes: E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível; os 6 de confiabilidade da Fase 5 (`ReliabilityIT`: banco além do retry com replay, evento inválido, Kafka fora, MySQL fora, `kill -9` e compensação com o Inventory fora); e os 3 da auditoria (os 8 consumer groups reconsumindo tudo, com e sem a Inbox, e duas JVMs do Payments) |
 | Contrato de eventos | JSON Schema 2020-12 | **Os 7 eventos** validados contra a mensagem real produzida e na cadeia de causalidade de ponta a ponta |
-| Cenários E2E (20) | Registro | 15 validados (E2E-01 a 05, 07 a 14, 16, 17); 4 em andamento (06, 15, 18, 19); 1 não aplicável. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
+| Cenários E2E (20) | Registro | **18 validados** (E2E-01 a 14 e 16 a 19); E2E-15 em andamento (as duas metades provadas em testes separados); E2E-20 não aplicável. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
 | Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 82,1% de linhas no `messaging-support`, 92,4% no Orders, 94,0% no Inventory, 85,7% no Payments, 75,9% no `ops-cli`) | No `verify` |
 | Smoke test | `scripts/smoke-test.sh` | 70 verificações (27 da Fase 1 + 7 do Orders + 13 do Inventory + 21 da saga completa + 2 da Fase 5) |
 
@@ -373,6 +373,8 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
+| Nuvem do Claude Code (auditoria geral, branch `claude/audit-consolidation`, 2026-12-15T04:05Z) | `./mvnw clean verify` e o módulo E2E de novo no último commit | **426 testes, 0 falhas** (234 + 174 + 18 E2E); SpotBugs 0. Baseline de `main` `a1a4bd6`: 418 testes verdes ([auditoria](docs/testing/evidence/audit-2026-12-15.md)) |
+| Nuvem do Claude Code (auditoria, volumes novos) | `scripts/smoke-test.sh --with-services` e `scripts/demo-long-outage.sh` | **70/70**; DLT em 147 s e replay auditado → `CONFIRMED` |
 | Nuvem do Claude Code (branch da Fase 5, commit `8af2ab3`, 2026-12-15T02:20Z) | `./mvnw clean verify` (com Spotless, SpotBugs, JaCoCo e o E2E) | **418 testes, 0 falhas** (230 + 173 + 15 E2E); SpotBugs 0 achados (BUILD SUCCESS) |
 | Nuvem do Claude Code (mesmo branch, volumes novos) | `scripts/smoke-test.sh --with-services` | **70/70** (repetido depois da demonstração: 70/70) |
 | Nuvem do Claude Code (stack Compose, política de retry de produção) | `scripts/demo-long-outage.sh` | Evento na DLT em 171 s; nada reprocessado sozinho; replay auditado → `CONFIRMED`; segundo replay sem efeito ([phase-5.md §1.1](docs/testing/evidence/phase-5.md#11-a-mesma-falha-com-a-política-de-produção-stack-compose)) |
@@ -440,7 +442,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | 2 | Orders Service | **Validada** (CI com os 4 jobs verdes) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
 | 3 | Inventory Service | **Validada** (CI do PR com os 4 jobs verdes) | [PR #34](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/34) → `main` (integrado, merge `2eb811a`) |
 | 4 | Payments e Saga completa | **Validada** (CI do PR com os 4 jobs verdes) | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) → `main` (integrado, merge `cf248f0`) |
-| 5 | Reliability Engineering | **Em revisão** (implementada e testada no Claude Code; PR contra `main`) | Branch `claude/phase-5-reliability` |
+| 5 | Reliability Engineering | **Validada** (CI do PR com os 4 jobs verdes; `main` verde depois do merge) | [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) → `main` (integrado, merge `a1a4bd6`) |
 | 6 | Observability Engineering | Não iniciada | — |
 | 7 | Revisão final e portfólio | Não iniciada | — |
 
@@ -458,7 +460,7 @@ gantt
     Fase 3 Inventory Service      :done, f3, 2026-12-14, 1d
     Fase 4 Payments e Saga        :done, f4, 2026-12-14, 2d
     section Confiabilidade e entrega
-    Fase 5 Reliability            :active, f5, 2026-12-15, 3d
+    Fase 5 Reliability            :done, f5, 2026-12-15, 1d
     Fase 6 Observability          :f6, after f5, 8d
     Fase 7 Revisão e portfólio    :f7, after f6, 10d
 ```
@@ -521,6 +523,8 @@ Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparaç
 | [Cenários E2E](docs/testing/E2E_SCENARIOS.md) | Registro dos 20 cenários de ponta a ponta |
 | [Estratégia de testes](docs/testing/test-strategy.md) | Pirâmide de testes, injeção de falhas e evidências |
 | [Runbook da Fase 1](docs/operations/phase-1-runbook.md) | Execução, topologia do Kafka, bancos e troubleshooting |
+| [Proteção de `main`](docs/operations/main-protection.md) | Ruleset com os 4 checks obrigatórios, pronto para importar, e o procedimento |
+| [Auditoria geral (2026-12-15)](docs/testing/evidence/audit-2026-12-15.md) | `main` × *System Design*: Git, CI, tecnologias, cenários E2E, defeitos corrigidos e o que falta |
 | [Runbook de confiabilidade](docs/operations/dlt-runbook.md) | Política de retry, as 8 DLTs, replay auditado, `PARKED`, sinais da reconciliação e retenção |
 | [Evidências da Fase 5](docs/testing/evidence/phase-5.md) | Falha prolongada → DLT → replay, Kafka e banco fora, crash, reconciliação, revisão independente |
 | [Infraestrutura e capacidade](docs/operations/infrastructure-and-capacity.md) | Perfis Docker, consumo de memória, CI e scripts |

@@ -25,10 +25,12 @@ stateDiagram-v2
 | `PENDING` | `inventory.released` | `CANCELLED` | O `released` traz `paymentId` e `releaseReason`. Registra `stockReleasedAt` e `paymentOutcome = DENIED`. |
 | `CANCELLATION_PENDING` | `inventory.released` | `CANCELLED` | |
 | `CANCELLATION_PENDING` | `payments.denied` | no-op | |
-| `CANCELLED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | no-op | Chegadas tardias ou repetidas do **mesmo** desfecho. |
+| `CANCELLED` | `payments.denied` / `inventory.released` (mesmo `paymentId` **e** mesmo `reservationId`) | no-op | Chegadas tardias ou repetidas do **mesmo** desfecho. |
+| `CANCELLED` por reserva rejeitada | `inventory.insufficient-stock` | no-op | Repetição da mesma recusa. |
+| `CANCELLED` por pagamento recusado | `inventory.insufficient-stock` | **ANOMALIA** | Houve reserva (que foi liberada); "sem estoque" contradiz o histórico (auditoria de 2026-12-15, D2). |
 | `CANCELLED` por reserva rejeitada | `payments.denied` / `inventory.released` | **ANOMALIA** | Sem reserva não pode haver pagamento nem liberação (Fase 4, achado R4-05 da revisão). |
-| `CONFIRMED` | `payments.authorized` | no-op | Só para o **mesmo** `paymentId`; outro pagamento é **ANOMALIA**. |
-| `CANCELLATION_PENDING` / `CANCELLED` | `payments.denied` / `inventory.released` de **outro** `paymentId` | **ANOMALIA** | A evidência precisa nomear o pagamento já registrado (implementado na Fase 4). |
+| `CONFIRMED` | `payments.authorized` | no-op | Só para o **mesmo** `paymentId` e o **mesmo** `reservationId`; outro pagamento ou outra reserva é **ANOMALIA** (auditoria de 2026-12-15, D3). |
+| `CANCELLATION_PENDING` / `CANCELLED` | `payments.denied` / `inventory.released` de **outro** `paymentId` ou de **outra** reserva | **ANOMALIA** | A evidência precisa nomear o pagamento e a reserva já registrados (Fase 4; a reserva também em todo repetido desde a auditoria de 2026-12-15, D3). |
 | `CANCELLATION_PENDING` | `inventory.insufficient-stock` | **ANOMALIA** | Uma recusa de pagamento implica que existia reserva. |
 | `CANCELLED` / `CANCELLATION_PENDING` | `payments.authorized` | **ANOMALIA** | O estado não muda. Gera `saga_anomalies_total` e log ERROR (E2E-17). |
 | `CONFIRMED` | `payments.denied` / `inventory.released` / `inventory.insufficient-stock` | **ANOMALIA** | O estado não muda. |

@@ -104,10 +104,9 @@ final class SagaStack {
                 Map.entry("ORDERS_DB_SOCKET_TIMEOUT_MS", "5000"),
                 Map.entry("PAYMENTS_DB_SOCKET_TIMEOUT_MS", "5000"),
                 Map.entry("INVENTORY_DB_SOCKET_TIMEOUT_SECONDS", "5"),
-                // a frozen database must turn into a 503 well inside the 10 s HTTP timeout of these tests (pool wait 5
-                // s
-                // plus this). Not ..._HIKARI_CONNECTION_TIMEOUT: relaxed binding also reads it as "connection.timeout"
-                // and calls HikariDataSource.getConnection() to bind it, which starts the pool before it is configured.
+                // A frozen database must turn into a bounded 503. Not ..._HIKARI_CONNECTION_TIMEOUT: relaxed binding
+                // also reads it as "connection.timeout" and calls HikariDataSource.getConnection() to bind it, which
+                // starts the pool before it is configured.
                 Map.entry("SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT", "1000"));
         services.put(
                 "orders-service", newService("orders-service", "ORDERS", mysqlUrl("orders_db"), orders, common, logs));
@@ -199,7 +198,13 @@ final class SagaStack {
         env.put(prefix + "_DB_URL", url);
         env.put(prefix + "_DB_USERNAME", credentials.username());
         env.put(prefix + "_DB_PASSWORD", credentials.password());
-        return new ServiceProcess(name, Integer.parseInt(env.get(prefix + "_SERVICE_PORT")), env, logs);
+        return new ServiceProcess(
+                name, Integer.parseInt(env.get(prefix + "_SERVICE_PORT")), env, logs.resolve(name + ".log"));
+    }
+
+    /** One more JVM of an already running service: same database, Kafka and consumer groups, its own port and log. */
+    ServiceProcess anotherInstance(String name) {
+        return services.get(name).anotherInstance(freePort());
     }
 
     private static int freePort() {

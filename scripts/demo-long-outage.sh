@@ -33,7 +33,7 @@ echo "order $order: $(order_status "$order")"
 
 step "3. waiting for the Inventory consumer to give up (8 deliveries, ~91 s of backoff)"
 started=$SECONDS
-until "$REPO_ROOT/scripts/ops-cli.sh" list "$dlt" 2>/dev/null | grep -q "key=$order"; do
+until grep -q "key=$order" <<<"$("$REPO_ROOT/scripts/ops-cli.sh" list "$dlt" 2>/dev/null)"; do
     (( SECONDS - started < 240 )) || die "the event did not reach $dlt within 240 s"
     sleep 5
 done
@@ -60,4 +60,5 @@ echo "order $order: $(order_status "$order")"
 "$REPO_ROOT/scripts/ops-cli.sh" status "$dlt" | grep -E "audited|$order|CONSUMED" | tail -3
 
 step "7. a second replay run publishes nothing"
-"$REPO_ROOT/scripts/ops-cli.sh" replay "$dlt" --operator "demo-operator" --reason "again" | tail -1
+"$REPO_ROOT/scripts/ops-cli.sh" replay "$dlt" --operator "demo-operator" --reason "again" \
+    --ready-url "$inventory/actuator/health/readiness" | tail -1

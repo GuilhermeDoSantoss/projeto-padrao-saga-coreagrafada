@@ -43,8 +43,12 @@ public record PaymentsProperties(
             @DefaultValue("500") int purgeBatchSize) {
 
         public Inbox {
-            if (retention.isNegative() || retention.isZero() || purgeBatchSize < 1) {
-                throw new IllegalArgumentException("saga.payments.inbox needs a positive retention and batch size");
+            if (retention.compareTo(Duration.ofDays(14)) <= 0) {
+                throw new IllegalArgumentException(
+                        "saga.payments.inbox.retention must exceed the 14-day DLT retention");
+            }
+            if (purgeBatchSize < 1) {
+                throw new IllegalArgumentException("saga.payments.inbox.purge-batch-size must be >= 1");
             }
         }
     }

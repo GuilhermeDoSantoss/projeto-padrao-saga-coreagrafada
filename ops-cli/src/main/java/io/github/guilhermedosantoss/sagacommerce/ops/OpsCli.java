@@ -14,7 +14,8 @@ import java.util.Optional;
  * ops-cli [--bootstrap host:port] inventory
  * ops-cli [--bootstrap host:port] list   &lt;dlt-topic&gt;
  * ops-cli [--bootstrap host:port] replay &lt;dlt-topic&gt; --operator NAME --reason TEXT
- *                                        [--record dlt:partition:offset]... [--dry-run] [--ready-url URL]
+ *                                        (--ready-url URL | --skip-ready-check)
+ *                                        [--record dlt:partition:offset]... [--dry-run]
  * ops-cli [--bootstrap host:port] resolve &lt;dlt-topic&gt; --operator NAME --reason TEXT
  * ops-cli [--bootstrap host:port] status &lt;dlt-topic&gt;
  * ops-cli [--bootstrap host:port] audit
@@ -112,9 +113,22 @@ public final class OpsCli {
         String operator = option(args, "--operator").orElse(null);
         String reason = option(args, "--reason").orElse(null);
         Optional<String> readyUrl = option(args, "--ready-url");
+        boolean skipReadyCheck = args.remove("--skip-ready-check");
         boolean dryRun = args.remove("--dry-run");
         if (args.isEmpty()) {
             return usage("replay needs a dead-letter topic");
+        }
+        if (readyUrl.isPresent() && skipReadyCheck) {
+            return usage("use either --ready-url or --skip-ready-check, not both");
+        }
+        // ADR-017: republishing into a service that is still down only parks the event again, so leaving the
+        // readiness gate out has to be a decision, not an omission
+        if (readyUrl.isEmpty() && !skipReadyCheck && !dryRun) {
+            return usage("replay needs --ready-url URL (the consuming service's readiness), or --skip-ready-check to"
+                    + " replay without it");
+        }
+        if (skipReadyCheck && !dryRun) {
+            out.println("WARNING readiness gate skipped: the consuming service is not checked before publishing");
         }
         List<ReplayResult> results = replayer.replay(
                 args.getFirst(),
@@ -193,7 +207,8 @@ public final class OpsCli {
                 usage: ops-cli [--bootstrap host:port] <command>
                   inventory                     dead-letter topics and how many records each retains
                   list <dlt>                    parked records, their failure and the replay decision
-                  replay <dlt> --operator NAME --reason TEXT [--record dlt:p:o]... [--dry-run] [--ready-url URL]
+                  replay <dlt> --operator NAME --reason TEXT (--ready-url URL | --skip-ready-check)
+                         [--record dlt:p:o]... [--dry-run]
                   resolve <dlt> --operator NAME --reason TEXT
                                                 settle replays left in doubt by looking for them in the original topic
                   status <dlt>                  outcome of the audited replays (consumed, parked again, ...)

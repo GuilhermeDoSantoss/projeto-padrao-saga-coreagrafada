@@ -184,6 +184,45 @@ class OrderTest {
     }
 
     @Test
+    void aRejectionForAnOrderCancelledAfterAPaymentDenialIsAnAnomaly() {
+        // audit D2: that order had a reservation (it was released), so "no stock" contradicts its history
+        Order compensated = pending();
+        compensated.onPaymentDenied(PAYMENT, RESERVATION, T1);
+        compensated.onStockReleased(PAYMENT, RESERVATION, T1, T1);
+        OrderSnapshot before = compensated.snapshot();
+
+        assertThat(compensated.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1))
+                .isEqualTo(TransitionResult.ANOMALY);
+        assertThat(compensated.snapshot()).isEqualTo(before);
+        Order rejected = pending();
+        rejected.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1);
+        assertThat(rejected.onReservationRejected(CancellationReason.INSUFFICIENT_STOCK, T1))
+                .as("the same rejection again is a repeat")
+                .isEqualTo(TransitionResult.NO_OP);
+    }
+
+    @Test
+    void factsAboutTheRecordedPaymentButAnotherReservationAreAnomalies() {
+        // audit D3: the payment matches, the reservation does not: a contradiction, not a repeat
+        ReservationId other = new ReservationId(UUID.randomUUID());
+        Order confirmed = pending();
+        confirmed.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1);
+        Order cancelling = pending();
+        cancelling.onPaymentDenied(PAYMENT, RESERVATION, T1);
+        Order cancelled = pending();
+        cancelled.onPaymentDenied(PAYMENT, RESERVATION, T1);
+        cancelled.onStockReleased(PAYMENT, RESERVATION, T1, T1);
+
+        assertThat(confirmed.onPaymentAuthorized(PAYMENT, other, TOTAL, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(cancelling.onPaymentDenied(PAYMENT, other, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(cancelled.onPaymentDenied(PAYMENT, other, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(cancelled.onStockReleased(PAYMENT, other, T1, T1)).isEqualTo(TransitionResult.ANOMALY);
+        assertThat(confirmed.onPaymentAuthorized(PAYMENT, RESERVATION, TOTAL, T1))
+                .as("the exact same fact is still a repeat")
+                .isEqualTo(TransitionResult.NO_OP);
+    }
+
+    @Test
     void releaseOfAnotherReservationNeverCompletesTheCancellation() {
         Order cancelling = pending();
         cancelling.onPaymentDenied(PAYMENT, RESERVATION, T1);

@@ -11,7 +11,7 @@
 4. **Não existe ordem entre tópicos.** Os consumidores tratam qualquer intercalação possível por meio de máquinas de estado (seção 6).
 5. **Entrega at-least-once.** Duplicatas são normais. Todo consumidor que altera estado usa Inbox (ADR-006).
 6. **Identificadores** são UUIDv7 (RFC 9562) em formato canônico (`xxxxxxxx-xxxx-7xxx-...`).
-7. **Datas** em ISO-8601 UTC com `Z` e precisão de milissegundos.
+7. **Datas** em ISO-8601 UTC com `Z`, com até 6 casas decimais (microssegundos): o relógio dos serviços (`MicrosecondClock`) trunca para microssegundos, a precisão de `DATETIME(6)` e `timestamptz`. Os schemas exigem apenas o `Z`; consumidores não podem supor um número fixo de casas (correção da auditoria de 2026-12-15, D5).
 8. **Dinheiro** em `long` (centavos) com `currency` ISO-4217. Na v1 a moeda é sempre `BRL`.
 
 ## 2. Envelope

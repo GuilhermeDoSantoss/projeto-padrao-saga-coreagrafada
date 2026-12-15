@@ -10,7 +10,7 @@ Ferramenta de linha de comando (Java 21, sem Spring) para **inspecionar e reproc
 |---|---|
 | `inventory` | Lista as DLTs existentes e quantos registros cada uma retém |
 | `list <dlt>` | Mostra cada registro: evento, `eventId`, origem (`tópico:partição:offset`), grupo, categoria, exceção, replays e a **decisão** (`ELIGIBLE`, `ALREADY_REPLAYED`, `MANUAL`) com o motivo |
-| `replay <dlt> --operator NOME --reason TEXTO [--record dlt:p:o]... [--dry-run] [--ready-url URL]` | Republica no tópico original os registros elegíveis; `--dry-run` só simula; `--ready-url` exige `200` do serviço antes de publicar |
+| `replay <dlt> --operator NOME --reason TEXTO (--ready-url URL \| --skip-ready-check) [--record dlt:p:o]... [--dry-run]` | Republica no tópico original os registros elegíveis. `--ready-url` exige `200` do serviço antes de publicar. Sem ele, o replay só roda com `--skip-ready-check` explícito, que imprime um aviso. `--dry-run` só simula |
 | `resolve <dlt> --operator NOME --reason TEXTO` | Resolve replays em dúvida (`STARTED` sem desfecho): procura o registro republicado no tópico original e grava `REPLAYED` ou `FAILED` |
 | `status <dlt>` | Resultado de cada replay: `CONSUMED`, `WAITING`, `PARKED_AGAIN`, `IN_DOUBT`, `FAILED` |
 | `audit` | Trilha completa do tópico `saga.ops.dlt-replays` |
@@ -37,7 +37,7 @@ scripts/ops-cli.sh inventory
 | A auditoria é relida antes de cada `STARTED` (dois operadores ao mesmo tempo) | `DltReplayer.replayOne` |
 | Mesma key (`orderId`), mesmo value (mesmo `eventId`, `correlationId`, `causationId`, `schemaVersion`) e headers de negócio; os `kafka_dlt-*` são retirados e os `x-replay-*` acrescentados | `DltReplayer` |
 | Produtor idempotente com `acks=all` e `delivery.timeout.ms` (20 s) menor que a espera (30 s) | `DltReplayer` |
-| Portão de prontidão opcional antes de publicar | `ReadinessCheck` |
+| Portão de prontidão **obrigatório** antes de publicar, a menos que o operador escreva `--skip-ready-check` (auditoria D6) | `ReadinessCheck`, `OpsCli.replay` |
 
 Um replay repetido seria descartado de qualquer forma pela Inbox do consumidor (mesmo `eventId`, [ADR-006](../docs/adr/ADR-006-transactional-inbox-idempotency.md)).
 

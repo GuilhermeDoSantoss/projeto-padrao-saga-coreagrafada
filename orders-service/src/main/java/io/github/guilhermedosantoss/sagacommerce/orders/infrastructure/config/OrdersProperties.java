@@ -39,8 +39,8 @@ public record OrdersProperties(
             @DefaultValue("500") int purgeBatchSize) {
 
         public Inbox {
-            if (retention.isNegative() || retention.isZero()) {
-                throw new IllegalArgumentException("saga.orders.inbox.retention must be positive");
+            if (retention.compareTo(Duration.ofDays(14)) <= 0) {
+                throw new IllegalArgumentException("saga.orders.inbox.retention must exceed the 14-day DLT retention");
             }
             if (purgeBatchSize < 1) {
                 throw new IllegalArgumentException("saga.orders.inbox.purge-batch-size must be >= 1");

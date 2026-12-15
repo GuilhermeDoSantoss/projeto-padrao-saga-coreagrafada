@@ -265,6 +265,19 @@ abstract class SagaEndToEndTest {
         }
     }
 
+    /** Runs one update statement (auto-commit) and returns the rows it changed. */
+    static int execute(Connection db, String sql, Object... args) {
+        try (db;
+                PreparedStatement statement = db.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                statement.setObject(i + 1, args[i]);
+            }
+            return statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException(sql, ex);
+        }
+    }
+
     static byte[] bytes(UUID uuid) {
         return ByteBuffer.allocate(16)
                 .putLong(uuid.getMostSignificantBits())

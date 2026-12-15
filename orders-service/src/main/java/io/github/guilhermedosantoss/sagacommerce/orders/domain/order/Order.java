@@ -114,7 +114,7 @@ public final class Order {
                 pendingEvents.add(new OrderConfirmed(id, payment, reservation, total, now));
                 yield TransitionResult.APPLIED;
             }
-            case CONFIRMED -> payment.equals(paymentId) ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
+            case CONFIRMED -> sameFact(payment, reservation) ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
             // invariant 8: a cancelled (or cancelling) order is never confirmed by a late event
             case CANCELLATION_PENDING, CANCELLED -> TransitionResult.ANOMALY;
         };
@@ -133,7 +133,7 @@ public final class Order {
                 updatedAt = now;
                 yield TransitionResult.APPLIED;
             }
-            case CANCELLATION_PENDING, CANCELLED -> sameOrUnknownPayment(payment);
+            case CANCELLATION_PENDING, CANCELLED -> sameOrUnknownPayment(payment, reservation);
             case CONFIRMED -> TransitionResult.ANOMALY;
         };
     }
@@ -165,7 +165,7 @@ public final class Order {
                 updatedAt = now;
                 yield TransitionResult.APPLIED;
             }
-            case CANCELLED -> sameOrUnknownPayment(payment);
+            case CANCELLED -> sameOrUnknownPayment(payment, reservation);
             case CONFIRMED -> TransitionResult.ANOMALY;
         };
     }
@@ -184,21 +184,30 @@ public final class Order {
                 updatedAt = now;
                 yield TransitionResult.APPLIED;
             }
-            case CANCELLED -> TransitionResult.NO_OP;
+            // a repeated rejection is a no-op; for an order cancelled after a payment denial a reservation existed
+            // (and was released), so "no stock" contradicts its history
+            case CANCELLED ->
+                cancellationReason.isReservationRejection() ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
             // a denied payment implies a reservation existed: a rejection now contradicts that
             case CANCELLATION_PENDING, CONFIRMED -> TransitionResult.ANOMALY;
         };
     }
 
     /**
-     * A repeated fact about the recorded payment is a no-op. A fact about another payment, or any payment fact for
-     * an order whose reservation was rejected (nothing was ever reserved, so nothing could be paid), is an anomaly.
+     * A repeated fact about the recorded payment and reservation is a no-op. A fact about another payment or another
+     * reservation, or any payment fact for an order whose reservation was rejected (nothing was ever reserved, so
+     * nothing could be paid), is an anomaly.
      */
-    private TransitionResult sameOrUnknownPayment(PaymentId payment) {
+    private TransitionResult sameOrUnknownPayment(PaymentId payment, ReservationId reservation) {
         if (cancellationReason != null && cancellationReason.isReservationRejection()) {
             return TransitionResult.ANOMALY;
         }
-        return paymentId == null || paymentId.equals(payment) ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
+        return paymentId == null || sameFact(payment, reservation) ? TransitionResult.NO_OP : TransitionResult.ANOMALY;
+    }
+
+    /** The event names the payment and the reservation already recorded on this order. */
+    private boolean sameFact(PaymentId payment, ReservationId reservation) {
+        return payment.equals(paymentId) && (reservationId == null || reservation.equals(reservationId));
     }
 
     /** Returns and clears the domain events recorded since the last call. */
