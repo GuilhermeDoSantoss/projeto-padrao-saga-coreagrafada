@@ -119,8 +119,12 @@ order_key_reuse_conflicts() {
     [[ "$(post_order "$SMOKE_KEY" 2)" == "409" ]] && grep -q '"code":"IDEMPOTENCY_KEY_REUSED"' "$SMOKE_TMP/body"
 }
 
+# The body is captured first: with pipefail, `curl | grep -q` fails whenever grep exits before curl finishes
+# writing (SIGPIPE), even on a match (shellcheck SC2337).
 order_is_readable() {
-    curl -fsS "$ORDERS_URL/$SMOKE_ORDER_ID" | grep -q "\"orderId\":\"$SMOKE_ORDER_ID\""
+    local body
+    body="$(curl -fsS "$ORDERS_URL/$SMOKE_ORDER_ID")" || return 1
+    grep -q "\"orderId\":\"$SMOKE_ORDER_ID\"" <<<"$body"
 }
 
 order_outbox_sent() {
@@ -201,9 +205,10 @@ reservation_is() {
 
 # stock_is <available> <reserved> <sold> [product-id]: polls, since the saga keeps moving the balances
 stock_is() {
+    local body
     for _ in $(seq 1 30); do
-        curl -fsS "$INVENTORY_URL/products/${4:-$SMOKE_INVENTORY_PRODUCT}/stock" 2>/dev/null \
-            | grep -q "\"available\":$1,\"reserved\":$2,\"sold\":$3" && return 0
+        body="$(curl -fsS "$INVENTORY_URL/products/${4:-$SMOKE_INVENTORY_PRODUCT}/stock" 2>/dev/null)" || body=""
+        grep -q "\"available\":$1,\"reserved\":$2,\"sold\":$3" <<<"$body" && return 0
         sleep 1
     done
     return 1
