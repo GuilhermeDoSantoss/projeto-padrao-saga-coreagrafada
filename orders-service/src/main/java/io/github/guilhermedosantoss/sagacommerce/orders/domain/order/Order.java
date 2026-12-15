@@ -254,6 +254,11 @@ public final class Order {
                         || totalAmount == null)) {
             throw new IllegalStateException("INV-06: order " + id + " is CONFIRMED without an authorized payment");
         }
+        if (status == OrderStatus.CANCELLATION_PENDING
+                && (paymentOutcome != PaymentOutcome.DENIED || paymentId == null || reservationId == null)) {
+            throw new IllegalStateException(
+                    "INV-14: order " + id + " waits for a compensation without the denied payment and reservation");
+        }
         if (status == OrderStatus.CANCELLED && cancellationReason == null) {
             throw new IllegalStateException("order " + id + " is CANCELLED without a reason");
         }

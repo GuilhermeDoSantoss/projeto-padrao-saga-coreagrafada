@@ -285,6 +285,18 @@ class OrderTest {
         assertThat(Order.restore(base).snapshot()).isEqualTo(base);
     }
 
+    /** D2 (review B): CANCELLATION_PENDING is only reached through a denial, which names its payment. */
+    @Test
+    void cancellationPendingRequiresTheDeniedPaymentAndTheReservation() {
+        OrderSnapshot base = pending().snapshot();
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> Order.restore(with(base, OrderStatus.CANCELLATION_PENDING, null, null)))
+                .withMessageContaining("INV-14");
+        OrderSnapshot denied = inState(OrderStatus.CANCELLATION_PENDING).snapshot();
+        assertThat(Order.restore(denied).status()).isEqualTo(OrderStatus.CANCELLATION_PENDING);
+    }
+
     private static Order pending() {
         return Order.place(
                 new OrderId(UUID.randomUUID()),

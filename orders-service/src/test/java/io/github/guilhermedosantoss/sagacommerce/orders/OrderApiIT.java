@@ -323,8 +323,8 @@ class OrderApiIT {
                 .as("INV-07")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_denied_released");
-        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLATION_PENDING", null, "DENIED", null, null))
-                .as("a denial always names its payment")
+        assertThatThrownBy(() -> insertOrder(id, 1, "PENDING", null, "DENIED", null, null))
+                .as("a denial always names its payment, whatever the status")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_denied_has_payment");
         assertThatThrownBy(() -> jdbc.update("""
@@ -334,6 +334,17 @@ class OrderApiIT {
                 .as("INV-06: orders.confirmed needs the reservation")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_confirmed_reservation");
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO orders (id, customer_id, product_id, quantity, payment_type, status, payment_outcome,
+                                    payment_id, created_at, updated_at)
+                VALUES (?, 'check-customer', ?, 1, 'PIX', 'CANCELLATION_PENDING', 'DENIED', ?, NOW(6), NOW(6))""", bytes(id), bytes(UUID.randomUUID()), bytes(UUID.randomUUID())))
+                .as("INV-14: the compensation waits for a denial that names its payment and reservation")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_cancellation_pending_denied");
+        assertThatThrownBy(() -> insertOrder(id, 1, "CANCELLATION_PENDING", null, null, null))
+                .as("INV-14: never CANCELLATION_PENDING without a payment outcome (NULL must not satisfy the CHECK)")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_orders_cancellation_pending_denied");
         assertThatThrownBy(() -> insertOrder(id, 1, "SHIPPED", null, null, null))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_orders_status");
