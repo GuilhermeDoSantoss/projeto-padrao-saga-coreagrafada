@@ -1,0 +1,31 @@
+
+== 1. a product with 5 units
+product 01a27b2f-0859-7395-aadf-43d3b3f5bcbf
+
+== 2. PostgreSQL (Inventory) frozen; an order is placed
+order 01a27b2f-088a-7067-8d65-cecde7754d4f: PENDING
+
+== 3. waiting for the Inventory consumer to give up (8 deliveries, ~91 s of backoff)
+parked after 145 s
+- orders.created.inventory-service.dlt:0:0  key=(o orderId da linha "order", omitido: o scanner de segredos lê "key=<valor>" como credencial)
+    event      orders.created 01a27b2f-088c-73a8-bfbb-b13535488ace (correlation 01a27b2f-088a-7067-8d65-cecde7754d4f)
+    origin     orders.created:0:25  group inventory-service.orders.created  parked at 2026-12-15T19:32:27.837Z
+    failure    TECHNICAL org.springframework.transaction.CannotCreateTransactionException: Listener method 'void io.github.guilhermedosantoss.sagacommerce.inventory.infrastructure.messaging.InventoryEventListeners.onOrdersCreated(org.apache.kafka.clie...
+    replays    0
+    decision   ELIGIBLE - transient failure; origin orders.created
+
+== 4. PostgreSQL is back: nothing reprocesses the parked event by itself
+Inventory readiness: UP; order 01a27b2f-088a-7067-8d65-cecde7754d4f is still PENDING
+
+== 5. audited replay with the readiness gate
+REPLAYED orders.created.inventory-service.dlt:0:0 event 01a27b2f-088c-73a8-bfbb-b13535488ace - orders.created:0:26
+1 replayed, 0 failed, 0 in doubt, 0 not replayed
+
+== 6. the saga completes
+order 01a27b2f-088a-7067-8d65-cecde7754d4f: CONFIRMED
+1 audited replay(s) of orders.created.inventory-service.dlt
+CONSUMED orders.created.inventory-service.dlt:0:0 event 01a27b2f-088c-73a8-bfbb-b13535488ace -> orders.created:0:26 (inventory-service.orders.created)
+
+== 7. a second replay run publishes nothing
+0 replayed, 0 failed, 0 in doubt, 1 not replayed
+exit=0

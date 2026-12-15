@@ -1,0 +1,30 @@
+[
+  {
+    "ms": 74,
+    "status": "PENDING",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 640,
+    "status": "CANCELLED",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 2659,
+    "status": "CANCELLED",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    },
+    "settled": true
+  }
+]

@@ -1,0 +1,39 @@
+[
+  {
+    "ms": 331,
+    "status": "PENDING",
+    "stock": {
+      "available": 3,
+      "reserved": 0,
+      "sold": 0
+    }
+  },
+  {
+    "ms": 855,
+    "status": "PENDING",
+    "stock": {
+      "available": 2,
+      "reserved": 1,
+      "sold": 0
+    }
+  },
+  {
+    "ms": 2608,
+    "status": "CONFIRMED",
+    "stock": {
+      "available": 2,
+      "reserved": 1,
+      "sold": 0
+    }
+  },
+  {
+    "ms": 4626,
+    "status": "CONFIRMED",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    },
+    "settled": true
+  }
+]

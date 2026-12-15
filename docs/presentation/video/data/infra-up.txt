@@ -1,0 +1,81 @@
+[info] starting profiles: core observability
+ Volume saga-commerce_kafka-data Creating 
+ Volume saga-commerce_postgres-data Creating 
+ Volume saga-commerce_prometheus-data Creating 
+ Volume saga-commerce_mysql-data Creating 
+ Volume saga-commerce_grafana-data Creating 
+ Network saga-commerce-net Creating 
+ Volume saga-commerce_loki-data Creating 
+ Volume saga-commerce_postgres-data Created 
+ Volume saga-commerce_grafana-data Created 
+ Volume saga-commerce_kafka-data Created 
+ Volume saga-commerce_mysql-data Created 
+ Volume saga-commerce_prometheus-data Created 
+ Volume saga-commerce_loki-data Created 
+ Network saga-commerce-net Created 
+ Container saga-commerce-jaeger-1 Creating 
+ Container saga-commerce-mysql-1 Creating 
+ Container saga-commerce-loki-1 Creating 
+ Container saga-commerce-postgres-1 Creating 
+ Container saga-commerce-prometheus-1 Creating 
+ Container saga-commerce-kafka-1 Creating 
+ Container saga-commerce-prometheus-1 Created 
+ Container saga-commerce-jaeger-1 Created 
+ Container saga-commerce-loki-1 Created 
+ Container saga-commerce-mysql-1 Created 
+ Container saga-commerce-otel-collector-1 Creating 
+ Container saga-commerce-grafana-1 Creating 
+ Container saga-commerce-kafka-1 Created 
+ Container saga-commerce-postgres-1 Created 
+ Container saga-commerce-otel-collector-1 Created 
+ Container saga-commerce-grafana-1 Created 
+ Container saga-commerce-kafka-1 Starting 
+ Container saga-commerce-jaeger-1 Starting 
+ Container saga-commerce-prometheus-1 Starting 
+ Container saga-commerce-postgres-1 Starting 
+ Container saga-commerce-loki-1 Starting 
+ Container saga-commerce-mysql-1 Starting 
+ Container saga-commerce-kafka-1 Started 
+ Container saga-commerce-jaeger-1 Started 
+ Container saga-commerce-jaeger-1 Waiting 
+ Container saga-commerce-prometheus-1 Started 
+ Container saga-commerce-prometheus-1 Waiting 
+ Container saga-commerce-postgres-1 Started 
+ Container saga-commerce-loki-1 Started 
+ Container saga-commerce-mysql-1 Started 
+ Container saga-commerce-jaeger-1 Healthy 
+ Container saga-commerce-otel-collector-1 Starting 
+ Container saga-commerce-prometheus-1 Healthy 
+ Container saga-commerce-grafana-1 Starting 
+ Container saga-commerce-otel-collector-1 Started 
+ Container saga-commerce-grafana-1 Started 
+ Container saga-commerce-grafana-1 Waiting 
+ Container saga-commerce-jaeger-1 Waiting 
+ Container saga-commerce-prometheus-1 Waiting 
+ Container saga-commerce-kafka-1 Waiting 
+ Container saga-commerce-postgres-1 Waiting 
+ Container saga-commerce-mysql-1 Waiting 
+ Container saga-commerce-loki-1 Waiting 
+ Container saga-commerce-otel-collector-1 Waiting 
+ Container saga-commerce-loki-1 Healthy 
+ Container saga-commerce-otel-collector-1 Healthy 
+ Container saga-commerce-postgres-1 Healthy 
+ Container saga-commerce-prometheus-1 Healthy 
+ Container saga-commerce-jaeger-1 Healthy 
+ Container saga-commerce-kafka-1 Healthy 
+ Container saga-commerce-mysql-1 Healthy 
+ Container saga-commerce-grafana-1 Healthy 
+SERVICE          STATUS                    PORTS
+grafana          Up 10 seconds (healthy)   127.0.0.1:3000->3000/tcp
+jaeger           Up 15 seconds (healthy)   4317-4318/tcp, 5778-5779/tcp, 9411/tcp, 13132-13133/tcp, 14250/tcp, 14268/tcp, 127.0.0.1:16686->16686/tcp
+kafka            Up 15 seconds (healthy)   127.0.0.1:9092->9092/tcp
+loki             Up 15 seconds             127.0.0.1:3100->3100/tcp
+mysql            Up 14 seconds (healthy)   127.0.0.1:3306->3306/tcp, 33060/tcp
+otel-collector   Up 10 seconds             127.0.0.1:4317-4318->4317-4318/tcp, 127.0.0.1:13133->13133/tcp, 55679/tcp
+postgres         Up 15 seconds (healthy)   127.0.0.1:5432->5432/tcp
+prometheus       Up 15 seconds (healthy)   127.0.0.1:9090->9090/tcp
+[ ok ] infrastructure is healthy
+
+real	0m16.221s
+user	0m0.270s
+sys	0m0.088s

@@ -1,0 +1,10 @@
+{
+  "total": 550,
+  "unit": 330,
+  "integration": 196,
+  "e2e": 24,
+  "failures": 0,
+  "commit": "6823442",
+  "main": "bada129",
+  "source": "./mvnw clean verify em worktree limpo de 6823442 (2026-12-15T18:33:04Z, relatórios surefire/failsafe); entre 6823442 e bada129 só arquivos Markdown mudaram (git diff --stat 6823442 bada129 -- . ':(exclude)*.md' vazio)"
+}

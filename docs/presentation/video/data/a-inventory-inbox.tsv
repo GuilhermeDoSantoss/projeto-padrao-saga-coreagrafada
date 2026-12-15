@@ -1,0 +1,3 @@
+consumer_name	event_type	outcome
+inventory-service.orders.created	orders.created	APPLIED
+inventory-service.orders.confirmed	orders.confirmed	APPLIED

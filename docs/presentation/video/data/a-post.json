@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/orders",
+  "idempotencyKey": "video-1797362367-a",
+  "request": {
+    "customerId": "cliente-demo-001",
+    "productId": "01a27b25-3dd2-709b-9b11-07b627867413",
+    "quantity": 1,
+    "paymentType": "PIX"
+  },
+  "response": {
+    "orderId": "01a27b25-3eb0-7175-a036-c395443c839a",
+    "status": "PENDING",
+    "createdAt": "2026-12-15T19:19:28.175584Z"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "method": "POST",
+  "path": "/api/v1/products",
+  "request": {
+    "name": "Teclado mecânico TKL",
+    "unitPriceCents": 34990,
+    "initialQuantity": 3
+  },
+  "response": {
+    "productId": "01a27b25-3dd2-709b-9b11-07b627867413",
+    "name": "Teclado mecânico TKL",
+    "unitPriceCents": 34990,
+    "currency": "BRL",
+    "active": true,
+    "stock": {
+      "available": 3,
+      "reserved": 0,
+      "sold": 0,
+      "updatedAt": "2026-12-15T19:19:27.953979Z"
+    },
+    "createdAt": "2026-12-15T19:19:27.953979Z",
+    "updatedAt": "2026-12-15T19:19:27.953979Z"
+  },
+  "stockBefore": {
+    "available": 3,
+    "reserved": 0,
+    "sold": 0
+  }
+}

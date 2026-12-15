@@ -1,0 +1,24 @@
+{
+  "paymentId": "01a27b25-4394-769b-959d-708c1eb3b45b",
+  "orderId": "01a27b25-3eb0-7175-a036-c395443c839a",
+  "reservationId": "01a27b25-412b-760c-965b-136e3c186c0b",
+  "amountCents": 34990,
+  "currency": "BRL",
+  "paymentType": "PIX",
+  "status": "AUTHORIZED",
+  "attemptCount": 1,
+  "requiresManualReview": false,
+  "createdAt": "2026-12-15T19:19:29.428805Z",
+  "updatedAt": "2026-12-15T19:19:30.204305Z",
+  "finalizedAt": "2026-12-15T19:19:30.204305Z",
+  "attempts": [
+    {
+      "attemptNumber": 1,
+      "operation": "AUTHORIZE",
+      "result": "AUTHORIZED",
+      "errorDetail": "reference sim-01a27b25-4394-769b-959d-708c1eb3b45b",
+      "startedAt": "2026-12-15T19:19:30.177012Z",
+      "finishedAt": "2026-12-15T19:19:30.204305Z"
+    }
+  ]
+}

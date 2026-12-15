@@ -1,0 +1,11 @@
+{
+  "orderId": "01a27b25-5b41-7514-aded-a9a035086d89",
+  "customerId": "sim-decline-cliente-003",
+  "productId": "01a27b25-3dd2-709b-9b11-07b627867413",
+  "quantity": 1,
+  "paymentType": "PIX",
+  "status": "CANCELLED",
+  "cancellationReason": "PAYMENT_DENIED",
+  "createdAt": "2026-12-15T19:19:35.488848Z",
+  "updatedAt": "2026-12-15T19:19:37.940553Z"
+}

@@ -1,0 +1,11 @@
+{
+  "orderId": "01a27b25-5099-7425-a0dc-438b182a15d5",
+  "customerId": "cliente-demo-002",
+  "productId": "01a27b25-3dd2-709b-9b11-07b627867413",
+  "quantity": 5,
+  "paymentType": "PIX",
+  "status": "CANCELLED",
+  "cancellationReason": "INSUFFICIENT_STOCK",
+  "createdAt": "2026-12-15T19:19:32.760776Z",
+  "updatedAt": "2026-12-15T19:19:33.361615Z"
+}

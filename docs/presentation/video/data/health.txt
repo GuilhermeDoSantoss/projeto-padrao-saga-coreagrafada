@@ -1,0 +1,6 @@
+$ curl -s http://172.17.0.1:9081/actuator/health | jq -c '{status, db: .components.db.status, kafka: .components.kafkaBroker.status, outboxRelay: .components.outboxRelay.status}'
+{"status":"UP","db":"UP","kafka":"UP","outboxRelay":"UP"}
+$ curl -s http://172.17.0.1:9082/actuator/health | jq -c '{status, db: .components.db.status, kafka: .components.kafkaBroker.status, outboxRelay: .components.outboxRelay.status}'
+{"status":"UP","db":"UP","kafka":"UP","outboxRelay":"UP"}
+$ curl -s http://172.17.0.1:9083/actuator/health | jq -c '{status, db: .components.db.status, kafka: .components.kafkaBroker.status, outboxRelay: .components.outboxRelay.status}'
+{"status":"UP","db":"UP","kafka":"UP","outboxRelay":"UP"}

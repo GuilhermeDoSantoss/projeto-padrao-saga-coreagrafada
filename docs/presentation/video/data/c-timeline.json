@@ -1,0 +1,57 @@
+[
+  {
+    "ms": 54,
+    "status": "PENDING",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 444,
+    "status": "PENDING",
+    "stock": {
+      "available": 1,
+      "reserved": 1,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 2173,
+    "status": "PENDING",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 2263,
+    "status": "CANCELLATION_PENDING",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 2539,
+    "status": "CANCELLED",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    }
+  },
+  {
+    "ms": 4561,
+    "status": "CANCELLED",
+    "stock": {
+      "available": 2,
+      "reserved": 0,
+      "sold": 1
+    },
+    "settled": true
+  }
+]

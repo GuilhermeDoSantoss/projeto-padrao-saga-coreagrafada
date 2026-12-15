@@ -1,0 +1,3 @@
+event_type	topic	status	attempts	created_at	published_at
+orders.created	orders.created	SENT	1	19:19:28.232871	19:19:28.738234
+orders.confirmed	orders.confirmed	SENT	1	19:19:30.566538	19:19:30.788000

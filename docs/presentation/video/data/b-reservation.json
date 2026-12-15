@@ -1,0 +1,10 @@
+{
+  "reservationId": "01a27b25-50e4-770e-8f13-5837ca9a22ed",
+  "orderId": "01a27b25-5099-7425-a0dc-438b182a15d5",
+  "productId": "01a27b25-3dd2-709b-9b11-07b627867413",
+  "quantity": 5,
+  "status": "REJECTED",
+  "rejectionReason": "INSUFFICIENT_STOCK",
+  "createdAt": "2026-12-15T19:19:32.836009Z",
+  "updatedAt": "2026-12-15T19:19:32.836009Z"
+}

@@ -1,0 +1,10 @@
+[info] starting orders-service on port 8081 (management 172.17.0.1:9081)
+[info] starting inventory-service on port 8082 (management 172.17.0.1:9082)
+[info] starting payments-service on port 8083 (management 172.17.0.1:9083)
+[ ok ] orders-service is ready (http://172.17.0.1:9081/actuator/health/readiness)
+[ ok ] inventory-service is ready (http://172.17.0.1:9082/actuator/health/readiness)
+[ ok ] payments-service is ready (http://172.17.0.1:9083/actuator/health/readiness)
+
+real	0m31.143s
+user	0m0.165s
+sys	0m0.096s

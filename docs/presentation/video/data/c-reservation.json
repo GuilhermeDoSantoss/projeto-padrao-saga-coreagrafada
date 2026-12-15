@@ -1,0 +1,13 @@
+{
+  "reservationId": "01a27b25-5cca-734c-91b5-6a515e308b61",
+  "orderId": "01a27b25-5b41-7514-aded-a9a035086d89",
+  "productId": "01a27b25-3dd2-709b-9b11-07b627867413",
+  "quantity": 1,
+  "unitPriceCents": 34990,
+  "totalAmountCents": 34990,
+  "currency": "BRL",
+  "status": "RELEASED",
+  "createdAt": "2026-12-15T19:19:35.882034Z",
+  "updatedAt": "2026-12-15T19:19:37.597710Z",
+  "releasedAt": "2026-12-15T19:19:37.597710Z"
+}
