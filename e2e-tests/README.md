@@ -8,7 +8,7 @@ Testes de ponta a ponta da **saga coreografada completa**. Os três serviços ro
 | PostgreSQL 18 | `inventory_db` com dono sem superusuário, criado pelo **mesmo script** do Compose (`infrastructure/docker/postgres/init`) |
 | Kafka 4.3 (KRaft) | Sem auto-criação de tópicos: cada serviço provisiona os seus, como no Compose (ADR-004) |
 | Orders, Inventory, Payments | Um JVM por serviço; logs JSON em `e2e-tests/target/e2e-logs/<serviço>.log` |
-| Jaeger 2.20 (Fase 6) | Recebe os traces dos três serviços por OTLP, com amostragem de 100%; os testes consultam a API de traces |
+| Jaeger 2.20 | Recebe os traces dos três serviços por OTLP, com amostragem de 100%; os testes consultam a API de traces |
 
 As senhas dos bancos são geradas a cada execução e não são gravadas em nenhum arquivo do repositório. Os testes só observam os serviços **de fora**, como um operador: APIs HTTP, as três bases (com o usuário de cada serviço) e os sete tópicos Kafka.
 
@@ -33,7 +33,7 @@ As senhas dos bancos são geradas a cada execução e não são gravadas em nenh
 | `ReliabilityIT` | Os 8 consumer groups reconsumindo tudo (E2E-06) | Três sagas encerradas, grupos rebobinados com os serviços parados: estados, saldos, pagamentos, cobranças, outbox e Inbox idênticos |
 | `ReliabilityIT` | Reentrega depois da retenção da Inbox (E2E-06) | O mesmo com a Inbox apagada: nada de negócio muda e toda linha nova da Inbox é `NO_OP` (as garantias de negócio bastam) |
 | `ReliabilityIT` | Duas JVMs do Payments (E2E-19) | Mesmo consumer group e mesmo banco: 12 pedidos simultâneos, 1 pagamento e 1 cobrança por pedido |
-| `SagaObservabilityIT` | Trace do pedido confirmado (Fase 6) | O mesmo `traceId` nos `traceparent` do outbox das três bases, na linha do pagamento e em cada registro Kafka (um único header); no Jaeger, spans dos três serviços numa única árvore conectada; o log JSON do Orders tem o `traceId` ao lado do `orderId` |
+| `SagaObservabilityIT` | Trace do pedido confirmado | O mesmo `traceId` nos `traceparent` do outbox das três bases, na linha do pagamento e em cada registro Kafka (um único header); no Jaeger, spans dos três serviços numa única árvore conectada; o log JSON do Orders tem o `traceId` ao lado do `orderId` |
 | `SagaObservabilityIT` | Rejeição e compensação no trace | Fluxo de estoque insuficiente e de pagamento recusado: `order.cancel-on-rejection`, `stock.release` (desfecho `RELEASED`), `order.begin-cancellation` e `order.complete-cancellation` no trace do pedido |
 | `SagaObservabilityIT` | Pedidos concorrentes | Dois pedidos simultâneos têm traces distintos e nenhum span de um cita o outro |
 | `SagaObservabilityIT` | Backend de traces fora | Com o Jaeger congelado, o pedido é confirmado, a reserva confirmada e há um único pagamento |

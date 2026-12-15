@@ -2,23 +2,23 @@
 
 Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado**: nenhum dinheiro real é movimentado. Porta **8083** (consulta operacional e gerenciamento), banco **MySQL `payments_db`**.
 
-## Estado atual (Fase 4)
+## Estado atual
 
 | Item | Estado |
 |---|---|
-| Aplicação Spring Boot, health, liveness e readiness | ✅ Validado (Fase 1) |
+| Aplicação Spring Boot, health, liveness e readiness | ✅ Validado |
 | Porta de gerenciamento (`PAYMENTS_MANAGEMENT_PORT`, padrão `9083`): `health`, `info` e `prometheus`; a API escuta só em `127.0.0.1` (`SERVER_ADDRESS`) e responde 404 em `/actuator/**` | ✅ Validado (revisão final) |
 | Revisão final: consulta de status com o **valor** registrado pelo provedor (outro valor → revisão manual `PROVIDER_AMOUNT_MISMATCH`); erros do provedor expostos só como códigos estáveis; conferência com *settle lag* que não pula commits tardios nem para num pagamento sem resposta; worker que drena o backlog (antes, ~10 pagamentos/s) | ✅ Validado (unitários, `PaymentFlowIT`, `PaymentWorkerIT`, benchmark) |
 | Aggregate `Payment` (`PENDING`, `PROCESSING`, `AUTHORIZED`, `DENIED`, `UNKNOWN`) e invariantes | ✅ Validado (unitários + CHECKs no banco) |
 | Consumer de `inventory.reserved` com Inbox, validação do contrato e DLT | ✅ Validado (Testcontainers) |
 | Worker em duas etapas (claim com `SKIP LOCKED` + lease, chamada ao provedor fora de transação, fencing) | ✅ Validado |
 | Provedor simulado determinístico, com consulta de status pela mesma chave | ✅ Validado |
-| `UNKNOWN` reconciliado por consulta (nunca vira recusa) | ✅ Validado (o mínimo seguro da Fase 4) |
+| `UNKNOWN` reconciliado por consulta (nunca vira recusa) | ✅ Validado |
 | Publicação de `payments.authorized` e `payments.denied` pela outbox | ✅ Validado (JSON Schemas) |
 | Saga completa com Orders e Inventory | ✅ Validado (módulo `e2e-tests`) |
-| Runbook e sinais para `UNKNOWN` em revisão manual (*gauges* `saga.payments.unknown`, `.manual.review`); replay da DLT pelo `ops-cli` | 🟢 Fase 5 ([runbook](../docs/operations/dlt-runbook.md)); painel *Payments & Reliability* na Fase 6 |
-| Observabilidade: `payments.traceparent` (migration 0007) para o worker continuar o trace do pedido; span `payment attempt` e `payment.provider` (timer por operação e desfecho; `UNCERTAIN` não é erro); `saga.payments.attempts{outcome}`; porta `PaymentTracing` sem tipos de telemetria na aplicação | 🟢 Fase 6 (`PaymentFlowIT.theWorkerContinuesTheTraceOfTheRequestThatCreatedThePayment`) |
-| Reconciliação com o provedor: decisões finais da última hora conferidas por consulta; divergência vira ERROR e *gauge*, **sem** mudar nada (`ReconcilePaymentsUseCase`) | 🟢 Fase 5 (`PaymentWorkerIT`) |
+| Runbook e sinais para `UNKNOWN` em revisão manual (*gauges* `saga.payments.unknown`, `.manual.review`); replay da DLT pelo `ops-cli` | ✅ Validado ([runbook](../docs/operations/dlt-runbook.md)); painel *Payments & Reliability* no Grafana |
+| Observabilidade: `payments.traceparent` (migration 0007) para o worker continuar o trace do pedido; span `payment attempt` e `payment.provider` (timer por operação e desfecho; `UNCERTAIN` não é erro); `saga.payments.attempts{outcome}`; porta `PaymentTracing` sem tipos de telemetria na aplicação | ✅ Validado (`PaymentFlowIT.theWorkerContinuesTheTraceOfTheRequestThatCreatedThePayment`) |
+| Reconciliação com o provedor: decisões finais da última hora conferidas por consulta; divergência vira ERROR e *gauge*, **sem** mudar nada (`ReconcilePaymentsUseCase`) | ✅ Validado (`PaymentWorkerIT`) |
 
 Não existe endpoint para **iniciar** pagamentos: o pagamento começa sempre a partir de `inventory.reserved` ([ADR-009](../docs/adr/ADR-009-simulated-payment-provider.md)). Detalhes: [arquitetura do Payments](../docs/architecture/payments-service.md).
 

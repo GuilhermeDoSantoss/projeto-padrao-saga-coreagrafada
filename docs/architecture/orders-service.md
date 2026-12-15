@@ -1,4 +1,6 @@
-# Orders Service — arquitetura implementada (Fase 2)
+# Orders Service — arquitetura implementada
+
+> **Registro da implementação.** Este documento descreve o serviço como ele foi entregue e preserva o contexto daquele momento (inclusive o que ainda não existia). Para o estado atual, veja o [README do módulo](../../orders-service/README.md), os [diagramas](diagrams.md) e as [máquinas de estado](state-machines.md).
 
 > Descreve o **código que existe** no fim da Fase 2. Os consumers de `payments.*` e `inventory.*` são da Fase 4 e aparecem só como trabalho futuro. Decisões: [ADR-002](../adr/ADR-002-bounded-contexts-and-hexagonal.md), [ADR-005](../adr/ADR-005-transactional-outbox-polling.md), [ADR-008](../adr/ADR-008-state-machines-and-compensation.md), [ADR-013](../adr/ADR-013-event-contract-versioning.md). Evidências: [phase-2.md](../testing/evidence/phase-2.md).
 
