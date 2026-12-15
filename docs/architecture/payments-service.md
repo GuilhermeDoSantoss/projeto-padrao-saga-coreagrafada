@@ -111,6 +111,7 @@ Determinístico, sem aleatoriedade (`SimulatedPaymentProvider`). Guarda as trans
 | `sim-timeout-` | Aprovado, mas a resposta se perde |
 | `sim-timeout-decline-` | Recusado, mas a resposta se perde |
 | `sim-unavailable-` | As 2 primeiras chamadas falham sem registro |
+| `sim-bug-` | Aprova e registra, depois falha com uma exceção não classificada: o pagamento vai para `UNKNOWN` com revisão manual e é reconciliado pela mesma chave, sem segunda cobrança (PEND-AUD-01) |
 
 Os prefixos `sim-*` só valem com `saga.payments.simulator.scenarios-enabled=true`, que existe apenas nos perfis `demo` (`application-demo.yml`) e `test` (só no classpath de teste). A configuração base deixa `false`. Se a propriedade for ligada sem um desses perfis (por exemplo, por uma variável de ambiente esquecida), o serviço **não sobe** (`PaymentsConfiguration.requireScenariosOnlyInDemoOrTest`, `SimulatorProfileGuardTest`). O Swagger também fica desligado fora do `demo` (PEND-F1-01, PEND-F2-03).
 

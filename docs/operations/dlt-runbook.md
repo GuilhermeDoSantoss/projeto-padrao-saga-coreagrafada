@@ -9,7 +9,7 @@
 |---|---|---|
 | Técnico (`TECHNICAL`) | Banco fora, `lock timeout`, timeout de socket, conexão recusada | Retry **bloqueante** na mesma partição: backoff 1 s → 2 → 4 → 8 → 16 → 30 → 30 s (jitter 0,5 s), **8 entregas, ~91 s**. Depois, DLT |
 | Contrato (`CONTRACT`) | Envelope inválido, produtor errado, `schemaVersion` desconhecida, payload impossível | DLT na **primeira** falha, sem retry |
-| Semântico (`SEMANTIC`) | Pedido ou reserva inexistente, reserva divergente, INV-13 violada | DLT na **primeira** falha, sem retry |
+| Semântico (`SEMANTIC`) | Pedido ou reserva inexistente, reserva divergente, INV-13 violada, violação de CHECK/NOT NULL/chave estrangeira no banco (uma chave duplicada continua técnica: é a perdedora de uma inserção concorrente, resolvida pelo *retry*) | DLT na **primeira** falha, sem retry |
 
 - **Os ~91 s são um limite de tentativas, não uma garantia de recuperação.** Se a causa durar mais, o evento fica na DLT, e o banco voltar **não** o reprocessa.
 - **Os ~91 s são só a soma das esperas entre tentativas.** Com o banco parado, cada tentativa também espera o pool ou o `socketTimeout` antes de falhar: na demonstração com a política de produção, o evento chegou à DLT **171 s** depois do pedido ([phase-5.md §1](../testing/evidence/phase-5.md#1-a-lacuna-dos-91-s-demonstrada)).
@@ -96,12 +96,13 @@ O que a ferramenta **não** faz:
 - reprocessar um registro já reprocessado;
 - passar de 3 replays do mesmo evento;
 - publicar sem operador e sem motivo.
+- aceitar argumento que o comando não consome: uma opção digitada errado (`--recrod`, `--dryrun`) é recusada com código 1, antes de conectar ao cluster. Antes, ela era ignorada, e um `replay` de um registro virava o replay do tópico inteiro.
 
 Um replay repetido é seguro de qualquer forma: a Inbox do consumidor descarta o mesmo `eventId`.
 
 ## 4. Evento `PARKED` no outbox
 
-Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, tópico inexistente ou registro grande demais). O relay não insiste.
+Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, tópico inexistente ou registro grande demais), ou que esgotou o limite de falhas **não classificadas** (10, contadas à parte das retriáveis em `unclassified_failures`). O relay não insiste.
 
 **Atenção:** a publicação respeita a ordem por pedido. Enquanto um evento do agregado não está `SENT`, os eventos **seguintes do mesmo pedido** esperam atrás dele (`OutboxRelay`, condição *head of aggregate*). Um `inventory.reserved` parado em `PARKED` segura, por exemplo, o `inventory.released` da mesma reserva. É intencional (ADR-005), e o WARN de `PARKED` e o *gauge* `saga.outbox.events{status="PARKED"}` avisam. Tratar um `PARKED` é, portanto, urgente.
 
@@ -113,7 +114,7 @@ Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, 
 scripts/outbox-requeue.sh orders-service <event-id> "topic recreated"
 ```
 
-Só `PARKED` vira `PENDING`. O relay republica com o **mesmo** `eventId`, e quem já o processou descarta na Inbox.
+Só `PARKED` vira `PENDING`, com `attempts` e `unclassified_failures` zerados. O relay republica com o **mesmo** `eventId`, e quem já o processou descarta na Inbox.
 
 ## 5. Sinais da reconciliação local (o que olhar)
 
@@ -124,7 +125,7 @@ Só `PARKED` vira `PENDING`. O relay republica com o **mesmo** `eventId`, e quem
 | `saga.inventory.invariant.violations` e ERROR "INV-13 violated" | Inventory | Saldos e reservas discordam: defeito | Investigar; não há correção automática |
 | `saga.payments.unknown`, `saga.payments.manual.review` e WARN | Payments | Pagamento sem resposta definitiva; depois de 30 min, marcado para revisão | Consultar o provedor; o worker continua reconciliando, e **nunca** vira recusa sozinho |
 | `saga.payments.overdue`, `saga.payments.expired.leases` e WARN | Payments | Worker parado ou que caiu no meio de uma tentativa | Ver se o serviço está vivo; o próximo worker retoma pela mesma chave |
-| `saga.payments.provider.mismatches` e ERROR | Payments (confere a última hora com o provedor) | Decisão final que o provedor não confirma | Defeito: investigar manualmente; nada é compensado nem cobrado de novo |
+| `saga.payments.provider.mismatches` e ERROR | Payments (confere cada decisão final uma vez, de forma incremental; depois de um restart, a última hora de novo) | Decisão final que o provedor não confirma | Defeito: investigar manualmente; nada é compensado nem cobrado de novo |
 | `saga.outbox.events{status}`, `saga.outbox.oldest.pending.age` e WARN de `PARKED` | Os três | Eventos esperando o broker | Kafka fora: esperar; `PARKED`: ver a seção 4 |
 | `saga.dlt.records{topic}` e WARN "new record(s) parked" | Os três | Mensagem estacionada | Seção 3 |
 

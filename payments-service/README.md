@@ -44,6 +44,7 @@ Cenários de falha (somente nos perfis `demo` e `test`), escolhidos pelo prefixo
 | `sim-timeout-` | Aprovado, mas a resposta se perde: `UNKNOWN` e depois `AUTHORIZED` por consulta |
 | `sim-timeout-decline-` | Recusado, mas a resposta se perde: `UNKNOWN` e depois `DENIED` por consulta |
 | `sim-unavailable-` | As 2 primeiras chamadas falham sem registro; depois segue as regras normais |
+| `sim-bug-` | Aprova e registra, depois falha com uma exceção não classificada: o pagamento vai para `UNKNOWN` com revisão manual e é reconciliado pela mesma chave, sem segunda cobrança (PEND-AUD-01) |
 
 ## Configuração
 
