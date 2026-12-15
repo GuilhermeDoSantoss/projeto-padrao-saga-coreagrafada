@@ -67,7 +67,7 @@ stateDiagram-v2
 | `CONFIRMED → RELEASED` | **proibido (ANOMALIA)** | — |
 | `RELEASED → CONFIRMED` | **proibido (ANOMALIA)** | — |
 | qualquer transição a partir de `REJECTED` | proibido: `payments.denied` ou `orders.confirmed` para uma reserva rejeitada é erro semântico e vai para a DLT | — |
-| criar uma segunda decisão para o mesmo `orderId` | barrado por `UNIQUE(order_id)` e tratado como no-op | — |
+| criar uma segunda decisão para o mesmo `orderId` | nunca é tomada: `UNIQUE(order_id)` barra a escrita. Mesmo produto e quantidade: `NO_OP` (repetição). Produto ou quantidade diferentes: `ANOMALY` (defeito do produtor), sem efeito nos saldos (`ReserveStockUseCase`) | — |
 
 **Por que existe o estado `REJECTED`?** A decisão de rejeição fica registrada como fato durável. Se um `orders.created` for reprocessado depois que a Inbox já purgou o registro, o `UNIQUE(order_id)` impede que um pedido já cancelado ganhe uma reserva. Sem isso, um estoque reabastecido poderia reservar, e depois cobrar, um pedido cancelado.
 
@@ -120,6 +120,8 @@ stateDiagram-v2
 |---|---|
 | `APPLIED` | O evento causou uma transição. |
 | `NO_OP` | O evento era válido, mas o estado já refletia o fato (repetição de negócio ou chegada tardia). |
-| `ANOMALY` | O evento contradiz um estado terminal. Foi rejeitado sem efeito e gerou alerta. |
+| `ANOMALY` | O evento contradiz um estado terminal (ou repete uma decisão com dados diferentes). Foi aceito pela Inbox sem efeito e gerou a métrica `saga_anomalies_total`. |
 
 Duplicatas de `eventId` **não** geram uma linha nova: o insert falha na PK, a transação é desfeita e o offset é confirmado.
+
+Nem toda contradição vira `ANOMALY`. Quando o evento não pode ser aplicado e também não pode ser registrado como fato sem efeito, o consumidor lança um erro `SEMANTIC` e o registro vai para a DLT na primeira falha (runbook [dlt-runbook.md](../operations/dlt-runbook.md)). No Inventory, esses casos são `payments.denied` ou `orders.confirmed` para uma reserva `REJECTED`, uma reserva de outro pedido e um valor divergente (§2). A transação é desfeita, então a Inbox não guarda linha para esses eventos.

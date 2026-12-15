@@ -224,7 +224,7 @@ mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).
 
 | Métrica Prometheus | Significado |
 |---|---|
-| `saga_outbox_events{status}` | linhas **atuais** do outbox por estado (`PENDING`, `IN_FLIGHT`, `PARKED`, `SENT`) — não é volume histórico |
+| `saga_outbox_events{status}` | linhas **atuais** do outbox ainda não confirmadas pelo broker, por estado (`PENDING`, `IN_FLIGHT`, `PARKED`; linhas `SENT` não são contadas) — não é volume histórico |
 | `saga_outbox_oldest_pending_age_seconds` | idade do evento não publicado mais antigo |
 | `saga_dlt_records{topic}` | registros **retidos** em cada DLT (estado atual, não volume) |
 | `saga_orders_stalled{status}` | pedidos não terminais sem progresso |
@@ -353,4 +353,8 @@ configuração `spring.kafka.admin.*` dos serviços limita essa consulta a 3 s (
 - Sem *tail sampling* e sem canal de notificação de alertas.
 - Os limiares *DEMO* não são SLOs.
 - A métrica `saga_consumer_lag` é atualizada a cada 15 s e conta também o registro em processamento.
+- `saga_consumer_lag` é medida pelo próprio serviço consumidor. Com o serviço fora do ar não há *scrape*: a série
+  desaparece em vez de crescer, e quem avisa é `SagaServiceDown` (`up == 0`). O acúmulo fica visível quando o serviço
+  volta. Os *gauges* do outbox e da reconciliação têm o mesmo limite: se a atualização falha, o último valor permanece
+  e a série volta a 0 num reinício; os alertas baseados neles usam `keep_firing_for` para não piscar.
 - Valores de latência medidos localmente não são baseline de capacidade (Fase 7).
