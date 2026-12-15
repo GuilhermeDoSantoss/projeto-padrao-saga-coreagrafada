@@ -17,3 +17,6 @@ databaseChangeLog:
   - include:
       file: changes/0006-add-reliability-indexes.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0007-add-outbox-unclassified-failures.sql
+      relativeToChangelogFile: true

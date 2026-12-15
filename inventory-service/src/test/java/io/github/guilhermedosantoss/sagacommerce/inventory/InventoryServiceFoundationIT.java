@@ -70,7 +70,8 @@ class InventoryServiceFoundationIT {
                         "inventory-0004-create-stock-levels",
                         "inventory-0005-create-stock-reservations",
                         "inventory-0006-create-stock-adjustments",
-                        "inventory-0007-add-outbox-purge-index");
+                        "inventory-0007-add-outbox-purge-index",
+                        "inventory-0008-add-outbox-unclassified-failures");
     }
 
     @Test

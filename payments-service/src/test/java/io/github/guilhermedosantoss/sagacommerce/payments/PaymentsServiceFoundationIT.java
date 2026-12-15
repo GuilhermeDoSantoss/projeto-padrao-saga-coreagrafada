@@ -84,7 +84,8 @@ class PaymentsServiceFoundationIT {
                         "payments-0005-create-simulated-provider",
                         "payments-0006-add-outbox-purge-index",
                         "payments-0007-add-payment-traceparent",
-                        "payments-0008-add-finalized-payments-index");
+                        "payments-0008-add-finalized-payments-index",
+                        "payments-0009-add-outbox-unclassified-failures");
     }
 
     @Test

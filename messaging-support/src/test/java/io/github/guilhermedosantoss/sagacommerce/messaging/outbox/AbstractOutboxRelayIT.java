@@ -386,6 +386,48 @@ abstract class AbstractOutboxRelayIT {
         assertThat(statuses()).containsOnly("PENDING");
     }
 
+    /**
+     * Review finding M1: the limit of unclassified failures used to be compared with {@code attempts}, which also
+     * counts retriable failures and lease reclaims. After a long broker outage, the first unclassified failure parked
+     * the event at once and blocked its aggregate. Only unclassified failures count now.
+     */
+    @Test
+    void anUnclassifiedFailureAfterALongOutageIsRetriedUntilItsOwnLimit() {
+        append(UUID.randomUUID(), "{}");
+        jdbc.update("UPDATE outbox_events SET attempts = 10"); // ten retriable failures during the outage
+        KafkaTemplate<String, String> broken = new KafkaTemplate<>(producerFactory(Map.of())) {
+            @Override
+            public java.util.concurrent.CompletableFuture<org.springframework.kafka.support.SendResult<String, String>>
+                    send(org.apache.kafka.clients.producer.ProducerRecord<String, String> record) {
+                return java.util.concurrent.CompletableFuture.failedFuture(
+                        new IllegalStateException("producer closed"));
+            }
+        };
+        OutboxRelay relay = new OutboxRelay(
+                jdbc,
+                transactions,
+                dialect(),
+                broken,
+                Clock.systemUTC(),
+                settings(50),
+                "relay-broken",
+                new PublishFailureClassifier());
+
+        for (int failure = 1; failure < 3; failure++) {
+            assertThat(relay.runOnce().retried())
+                    .as("unclassified failure %d of 3 is retried", failure)
+                    .isEqualTo(1);
+            assertThat(statuses()).containsExactly("PENDING");
+            makeAllDue();
+        }
+        assertThat(relay.runOnce().parked())
+                .as("the third one reaches the limit")
+                .isEqualTo(1);
+        assertThat(statuses()).containsExactly("PARKED");
+        assertThat(jdbc.queryForObject("SELECT unclassified_failures FROM outbox_events", Integer.class))
+                .isEqualTo(3);
+    }
+
     @Test
     void parksEventsThatCanNeverBePublished() {
         append(UUID.randomUUID(), "{\"blob\":\"" + "x".repeat(4_000) + "\"}");
