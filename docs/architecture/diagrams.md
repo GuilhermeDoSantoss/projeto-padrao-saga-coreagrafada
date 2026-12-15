@@ -1,6 +1,7 @@
 # Diagramas — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Diagramas de desenho em Mermaid; serão revisados contra o código real na Fase 7. Os diagramas **do código como implementado** ficam nos documentos de cada serviço: [orders-service.md](orders-service.md) (Fase 2) e [inventory-service.md](inventory-service.md) (Fase 3).
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Diagramas de desenho em Mermaid; serão revisados contra o código real na Fase 7. Os diagramas **do código como implementado** ficam nos documentos de cada serviço: [orders-service.md](orders-service.md) (Fase 2), [inventory-service.md](inventory-service.md) (Fase 3) e [payments-service.md](payments-service.md) (Fase 4).
+> **Conferência da Fase 4:** as sequências 4 a 7 (fluxos A, B, C e resposta perdida) foram comparadas com o código e são as que os testes de ponta a ponta exercitam (`e2e-tests`: `SagaFlowsIT`, `SagaResilienceIT`). Uma diferença de detalhe: no fluxo C, o `CANCELLATION_PENDING` grava `paymentOutcome = DENIED` e o `paymentId`; o `CANCELLED` só vem com o `inventory.released`.
 
 ## 1. C4 — Contexto
 

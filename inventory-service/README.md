@@ -10,7 +10,7 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 | Domínio: `Product`, `StockLevel`, `StockReservation`, `ReservationPolicy`, invariantes INV-01 a INV-04 | ✅ Validado (testes unitários) |
 | Migrations `0003`–`0006`: `products`, `stock_levels`, `stock_reservations` (`UNIQUE(order_id)`), `stock_adjustments` | ✅ Validado (Testcontainers e smoke) |
 | Consumo de `orders.created`: decisão durável `RESERVED` ou `REJECTED` por pedido | ✅ Validado com Kafka real |
-| Consumo de `orders.confirmed` (confirmação) e `payments.denied` (compensação) | ✅ Validado com eventos publicados pelos testes. Os produtores reais são da Fase 4 |
+| Consumo de `orders.confirmed` (confirmação) e `payments.denied` (compensação) | ✅ Validado: na Fase 3 com eventos publicados pelos testes; na Fase 4 com os produtores reais (Orders e Payments), no módulo `e2e-tests` |
 | Transactional Inbox (`processed_messages`) e Outbox (`inventory.reserved`, `inventory.insufficient-stock`, `inventory.released`) | ✅ Validado |
 | Lock pessimista em `stock_levels` com `lock_timeout` de 2s; concorrência real com até 20 threads | ✅ Validado |
 | Retry bloqueante e DLT por assinatura (`<tópico>.inventory-service.dlt`) | ✅ Validado |
@@ -29,7 +29,7 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 | `POST /products/{id}/stock/adjustments` | Header `Idempotency-Key`. Corpo `{delta ≠ 0, reason}` | `201` com os saldos logo depois do ajuste (`Idempotent-Replayed`); `409 INSUFFICIENT_AVAILABLE_STOCK`; `409 IDEMPOTENCY_KEY_REUSED`; `404` |
 | `GET /stock-reservations?orderId=` | Decisão de reserva do pedido | `200`; `404 RESERVATION_NOT_FOUND` |
 
-As reservas **não** são criadas por HTTP: só pelo consumo de `orders.created`. OpenAPI em `/swagger-ui.html`.
+As reservas **não** são criadas por HTTP: só pelo consumo de `orders.created`. OpenAPI em `/swagger-ui.html`, somente no perfil `demo` (sem perfil, `404`; PEND-F2-03).
 
 ```bash
 curl -i -X POST http://localhost:8082/api/v1/products \

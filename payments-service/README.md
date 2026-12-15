@@ -1,31 +1,65 @@
 # payments-service
 
-Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado**: nenhum dinheiro real é movimentado. Porta **8083** (gerenciamento e leitura operacional), banco **MySQL `payments_db`**.
+Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado**: nenhum dinheiro real é movimentado. Porta **8083** (consulta operacional e gerenciamento), banco **MySQL `payments_db`**.
 
-## Estado atual
+## Estado atual (Fase 4)
 
 | Item | Estado |
 |---|---|
 | Aplicação Spring Boot, health, liveness e readiness | ✅ Validado (Fase 1) |
-| Migrations técnicas (`outbox_events`, `processed_messages`) | ✅ Validado |
-| Tópicos de que é dono: `payments.authorized`, `payments.denied` | ✅ Provisionados |
-| Aggregate `Payment`, provedor simulado determinístico, estado `UNKNOWN`, worker com lease, consumer de `inventory.reserved` | ⚪ Fase 4 |
-| Reconciliação de pagamentos `UNKNOWN` | ⚪ Fase 5 |
+| Aggregate `Payment` (`PENDING`, `PROCESSING`, `AUTHORIZED`, `DENIED`, `UNKNOWN`) e invariantes | ✅ Validado (unitários + CHECKs no banco) |
+| Consumer de `inventory.reserved` com Inbox, validação do contrato e DLT | ✅ Validado (Testcontainers) |
+| Worker em duas etapas (claim com `SKIP LOCKED` + lease, chamada ao provedor fora de transação, fencing) | ✅ Validado |
+| Provedor simulado determinístico, com consulta de status pela mesma chave | ✅ Validado |
+| `UNKNOWN` reconciliado por consulta (nunca vira recusa) | ✅ Validado (o mínimo seguro da Fase 4) |
+| Publicação de `payments.authorized` e `payments.denied` pela outbox | ✅ Validado (JSON Schemas) |
+| Saga completa com Orders e Inventory | ✅ Validado (módulo `e2e-tests`) |
+| Painel e runbook para `UNKNOWN` em revisão manual; replay da DLT | ⚪ Fase 5 |
 
-Não existe endpoint público para iniciar pagamentos. O pagamento começa sempre a partir de `inventory.reserved` ([ADR-009](../docs/adr/ADR-009-simulated-payment-provider.md)).
+Não existe endpoint para **iniciar** pagamentos: o pagamento começa sempre a partir de `inventory.reserved` ([ADR-009](../docs/adr/ADR-009-simulated-payment-provider.md)). Detalhes: [arquitetura do Payments](../docs/architecture/payments-service.md).
+
+## API
+
+| Método | Caminho | Uso |
+|---|---|---|
+| `GET` | `/api/v1/payments?orderId={orderId}` | Estado do pagamento de um pedido, com a lista de tentativas (`404` se não houver) |
+
+O Swagger UI e o `/v3/api-docs` só ficam ligados no perfil `demo`.
+
+## Provedor simulado
+
+| Entrada | Resultado |
+|---|---|
+| PIX | Aprovado |
+| CREDIT_CARD até R$ 1.000,00 | Aprovado |
+| CREDIT_CARD acima de R$ 1.000,00 | Recusado (`AMOUNT_LIMIT_EXCEEDED`) |
+
+Cenários de falha (somente nos perfis `demo` e `test`), escolhidos pelo prefixo do `customerId` do pedido:
+
+| Prefixo | Comportamento |
+|---|---|
+| `sim-decline-` | Recusado (`CARD_DECLINED`) |
+| `sim-timeout-` | Aprovado, mas a resposta se perde: `UNKNOWN` e depois `AUTHORIZED` por consulta |
+| `sim-timeout-decline-` | Recusado, mas a resposta se perde: `UNKNOWN` e depois `DENIED` por consulta |
+| `sim-unavailable-` | As 2 primeiras chamadas falham sem registro; depois segue as regras normais |
 
 ## Configuração
 
-| Variável | Uso |
+| Variável ou propriedade | Uso |
 |---|---|
 | `PAYMENTS_DB_URL`, `PAYMENTS_DB_USERNAME`, `PAYMENTS_DB_PASSWORD` | Conexão com `payments_db`. O usuário é isolado do `orders_db` (decisão D3). |
 | `KAFKA_BOOTSTRAP_SERVERS` | Padrão `localhost:9092` |
 | `PAYMENTS_SERVICE_PORT` | Padrão `8083` |
+| `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger e os cenários `sim-*`; sem perfil, ficam desligados |
+| `saga.payments.worker.*` | Intervalo (1s), lote (10) e lease (30s) do worker |
+| `saga.payments.unknown.*` | Reconciliação de `UNKNOWN`: 5s até 5 min; revisão manual depois de 30 min |
 
 ## Testes
 
 ```bash
 ./mvnw -pl payments-service -am verify
 ```
+
+Unitários (domínio e casos de uso), integração com MySQL e Kafka reais (`PaymentFlowIT`, `PaymentWorkerIT`, `PaymentsServiceFoundationIT`), contratos (`PaymentEventContractTest`) e arquitetura (`HexagonalArchitectureTest`). Os cenários de ponta a ponta estão no módulo [`e2e-tests`](../e2e-tests/README.md).
 
 Documentação: [máquina de estados do pagamento](../docs/architecture/state-machines.md#3-payment-payments-service).

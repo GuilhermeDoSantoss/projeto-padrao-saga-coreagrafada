@@ -43,3 +43,12 @@ Provedores reais diferem na semântica de idempotência e de consulta de status.
 
 ## Reavaliar quando
 Houver integração com um provedor real (sandbox).
+
+## Nota de implementação (Fase 4, 2026-12-14)
+A decisão foi implementada sem mudança de direção. Detalhes e diagramas: [payments-service.md](../architecture/payments-service.md).
+- **Itens 1 a 5:** `PaymentProviderPort` (`authorize`, `status`), `SimulatedPaymentProvider` com `sim_provider_transactions` gravada em transação própria (`REQUIRES_NEW`), `provider_idempotency_key = paymentId` (`UNIQUE`), consumer que só grava Inbox + `Payment(PENDING)`, e worker (`PaymentWorker` → `ProcessPaymentsUseCase`) com claim `FOR UPDATE SKIP LOCKED`, lease de 30s, chamada ao provedor fora de transação e finalização com *fencing* por `attempt_count`.
+- **Item 7, um cenário a mais:** `sim-timeout-decline-*` (recusa registrada e resposta perdida). Ele prova o caminho simétrico ao `sim-timeout-*`: uma resposta perdida de **recusa** também é recuperada por consulta e só então compensa, nunca é tratada como aprovação nem como recusa sem evidência.
+- **Item 7, perfis:** os prefixos só valem com `saga.payments.simulator.scenarios-enabled=true`, definido apenas em `application-demo.yml` e no `application-test.yml` do classpath de teste (nunca empacotado). Ligar a propriedade fora desses perfis impede a inicialização do serviço.
+- **Revisão independente (achados R4-02, R4-03, R4-07, R4-08 e R4-10):** o claim deixou de priorizar `PENDING` sobre `UNKNOWN` (fila única por `next_attempt_at`, para não deixar `UNKNOWN` sem vez); o worker não chama o provedor se o lease do item já venceu e isola a falha de um item do resto do lote; as gravações exigem o estado e o `attempt_count` esperados no próprio `UPDATE`; uma resposta atrasada que contradiz a decisão final é reportada como anomalia; e o simulador recusa a mesma chave com outro valor, como um provedor real.
+- **Timeout do provedor (ADR-014, item 4):** o simulador roda no mesmo processo e não tem latência de rede, então o "timeout de 2s" é representado pela exceção de chamada incerta (`ProviderCallException`). Um adapter HTTP real precisaria configurar o timeout do cliente.
+- **Evidência:** `PaymentFlowIT` (9), `PaymentWorkerIT` (4), `PaymentTest` e `PaymentUseCasesTest`, e de ponta a ponta `SagaResilienceIT` (`e2e10…`, provedor indisponível) — ver [phase-4.md](../testing/evidence/phase-4.md).

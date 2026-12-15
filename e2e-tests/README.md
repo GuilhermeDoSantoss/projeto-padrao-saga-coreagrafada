@@ -1,0 +1,41 @@
+# e2e-tests
+
+Testes de ponta a ponta da **saga coreografada completa**. Os três serviços rodam como **processos separados**, a partir dos próprios jars executáveis (`java -jar`, perfil `demo`), contra containers reais:
+
+| Componente | Como sobe |
+|---|---|
+| MySQL 8.4 | `orders_db` e `payments_db` com usuários isolados, criados pelo **mesmo script** do Docker Compose (`infrastructure/docker/mysql/init`) |
+| PostgreSQL 18 | `inventory_db` com dono sem superusuário, criado pelo **mesmo script** do Compose (`infrastructure/docker/postgres/init`) |
+| Kafka 4.3 (KRaft) | Sem auto-criação de tópicos: cada serviço provisiona os seus, como no Compose (ADR-004) |
+| Orders, Inventory, Payments | Um JVM por serviço; logs em `e2e-tests/target/e2e-logs/<serviço>.log` |
+
+As senhas dos bancos são geradas a cada execução e não são gravadas em nenhum arquivo do repositório. Os testes só observam os serviços **de fora**, como um operador: APIs HTTP, as três bases (com o usuário de cada serviço) e os sete tópicos Kafka.
+
+## Cenários
+
+| Classe | Cenário | Verifica |
+|---|---|---|
+| `SagaFlowsIT` | E2E-01 pedido aprovado | `CONFIRMED`, pagamento `AUTHORIZED`, reserva `CONFIRMED`, saldos `8/0/2`, 4 eventos com cadeia de `causationId`, Inbox e Outbox das três bases |
+| `SagaFlowsIT` | E2E-02 estoque insuficiente | `CANCELLED` (`INSUFFICIENT_STOCK`), reserva `REJECTED`, saldos intactos, **nenhum** pagamento |
+| `SagaFlowsIT` | E2E-03 pagamento recusado | Pagamento `DENIED`, reserva `RELEASED`, saldos devolvidos, pedido `CANCELLED` só depois de `inventory.released` |
+| `SagaFlowsIT` | E2E-13 mesma `Idempotency-Key` | Um único pedido e uma única saga |
+| `SagaResilienceIT` | E2E-09 concorrência pelo estoque | 6 compradores, 2 unidades: exatamente 2 confirmados, saldos `0/0/2` |
+| `SagaResilienceIT` | E2E-10 resposta do provedor perdida | `UNKNOWN` → reconciliado por consulta (aprovado e recusado), uma única cobrança |
+| `SagaResilienceIT` | Provedor indisponível | Reenvio com a mesma chave, sem recusa nem cobrança dupla |
+| `SagaResilienceIT` | E2E-07 Payments parado | Pedido fica `PENDING` com estoque reservado e conclui quando o Payments volta |
+
+## Como executar
+
+O módulo é o último do reactor porque usa os jars gerados pelos três serviços:
+
+```bash
+./mvnw verify
+```
+
+Para rodar só o E2E depois de um build:
+
+```bash
+./mvnw -pl e2e-tests verify
+```
+
+Requer Docker. O primeiro start dos containers e dos três serviços leva cerca de 1 minuto.

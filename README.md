@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as Fases 0 (System Design), 1 (Foundation & Infrastructure) e 2 (Orders Service) estão integradas em `main`. A **Fase 3 (Inventory Service)** está implementada e validada no ambiente de nuvem, em revisão no PR da fase: o Inventory consome `orders.created` pelo Kafka com **Transactional Inbox**, decide a reserva com **lock pessimista** no PostgreSQL (sem overselling, provado com até 20 threads), publica `inventory.reserved` / `inventory.insufficient-stock` pelo **Outbox** e já processa confirmação e compensação (`orders.confirmed`, `payments.denied`), com retry e **DLT**. O **Payments (Fase 4) ainda não existe**: a saga não fecha de ponta a ponta e os pedidos continuam `PENDING` no Orders. Este README separa o que já está **validado** do que está **projetado**.
+> **Estado atual:** as Fases 0 a 3 (System Design, Foundation, Orders e Inventory) estão integradas em `main`. A **Fase 4 (Payments e saga completa)** está implementada e validada no ambiente de nuvem, em revisão no PR da fase: o pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e transações locais, e termina `CONFIRMED` (pagamento autorizado, unidades vendidas) ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). Os fluxos são provados por testes de ponta a ponta com os jars reais (`e2e-tests`). Reconciliação operacional, replay de DLT (Fase 5) e observabilidade (Fase 6) ainda não existem. Este README separa o que já está **validado** do que está **projetado**.
 
 ---
 
@@ -135,7 +135,7 @@ Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e
 | Hexagonal / Ports & Adapters | Estrutura interna dos serviços | Estrutura e regras ArchUnit validadas ([ADR-002](docs/adr/ADR-002-bounded-contexts-and-hexagonal.md)) |
 | DDD | Bounded contexts, aggregates, invariantes | `Order` (Fase 2); `Product`, `StockLevel`, `StockReservation` e `ReservationPolicy` (Fase 3); Payments projetado |
 | Database per service | Bancos isolados com usuários próprios | Validado ([ADR-003](docs/adr/ADR-003-database-per-service-and-identifiers.md)) |
-| Máquinas de estados | Transições guardadas (`APPLIED` / `NO_OP` / `ANOMALY`) | Reserva: **validada por eventos reais** (Fase 3). Pedido: validado no domínio, acionado por eventos na Fase 4 ([ADR-008](docs/adr/ADR-008-state-machines-and-compensation.md)) |
+| Máquinas de estados | Transições guardadas (`APPLIED` / `NO_OP` / `ANOMALY`) | Reserva, pedido e pagamento **validados por eventos reais**, incluindo eventos atrasados e contraditórios (Fases 3 e 4) ([ADR-008](docs/adr/ADR-008-state-machines-and-compensation.md)) |
 | Retry, DLT e reconciliação | Recuperação de falhas | Retry bloqueante e DLT por assinatura **validados** no Inventory (Fase 3); replay e reconciliação na Fase 5 ([ADR-014](docs/adr/ADR-014-timeouts-retries-reconciliation.md)) |
 
 CQRS completo, Event Sourcing e API Gateway foram avaliados e **não são adotados na v1** ([justificativa](docs/references.md#por-que-cqrs-completo-event-sourcing-e-api-gateway-ficam-fora-da-v1)).
@@ -151,7 +151,7 @@ Não existe orquestrador. Cada serviço reage a um **fato** publicado por outro,
 | **Autorizar pagamento** | **Pivô** | — |
 | Confirmar pedido e confirmar reserva | Retriáveis | — |
 
-> As seções 10 a 12 descrevem os fluxos **projetados**. A parte do Orders (Fase 2) e a do Inventory (Fase 3) estão implementadas; a saga completa depende do Payments (Fase 4). O fluxo implementado do Inventory, com diagramas de sequência do código real, está em [inventory-service.md](docs/architecture/inventory-service.md).
+> As seções 10 a 12 descrevem os três fluxos **implementados e validados de ponta a ponta na Fase 4** (`e2e-tests`: `SagaFlowsIT`). Diagramas do código real por serviço: [orders-service.md](docs/architecture/orders-service.md), [inventory-service.md](docs/architecture/inventory-service.md) e [payments-service.md](docs/architecture/payments-service.md).
 
 ## 10. Fluxo de sucesso
 
@@ -181,7 +181,7 @@ Estado final esperado: pedido `CONFIRMED`, pagamento `AUTHORIZED` e reserva `CON
 
 `orders.created` → o Inventory registra uma decisão **`REJECTED`**, sem alterar saldos → `inventory.insufficient-stock` → o Orders marca o pedido como `CANCELLED (INSUFFICIENT_STOCK)`. Nenhum pagamento é iniciado.
 
-A decisão `REJECTED` fica gravada com `UNIQUE(order_id)`. Assim, um reprocessamento posterior não consegue reservar estoque para um pedido que já foi cancelado. **Lado do Inventory validado na Fase 3** (estoque insuficiente, produto inexistente); o cancelamento no Orders é da Fase 4.
+A decisão `REJECTED` fica gravada com `UNIQUE(order_id)`. Assim, um reprocessamento posterior não consegue reservar estoque para um pedido que já foi cancelado. **Validado de ponta a ponta na Fase 4** (E2E-02): o pedido termina `CANCELLED` (`INSUFFICIENT_STOCK`, ou `PRODUCT_UNAVAILABLE` para produto inexistente ou inativo) e **nenhum pagamento** é criado.
 
 ## 12. Falha de pagamento e compensação
 
@@ -204,7 +204,7 @@ sequenceDiagram
 ```
 
 - O pedido **só vira `CANCELLED` com evidência da compensação** (`inventory.released`).
-- **Lado do Inventory validado na Fase 3:** a liberação acontece uma única vez mesmo com `payments.denied` entregue duas vezes; reserva `CONFIRMED` nunca é liberada (`ANOMALY`); reserva inexistente ou valor divergente vão para a DLT e **nunca** compensam.
+- **Validado de ponta a ponta na Fase 4** (E2E-03): pagamento `DENIED`, reserva `RELEASED`, saldos devolvidos e pedido `CANCELLED` só depois de `inventory.released`. Na Fase 3, o lado do Inventory: a liberação acontece uma única vez mesmo com `payments.denied` entregue duas vezes; reserva `CONFIRMED` nunca é liberada (`ANOMALY`); reserva inexistente ou valor divergente vão para a DLT e **nunca** compensam.
 - Se `inventory.released` chegar antes de `payments.denied`, o pedido passa direto de `PENDING` para `CANCELLED`, e o `payments.denied` atrasado é ignorado como no-op.
 - Máquinas de estado completas: [docs/architecture/state-machines.md](docs/architecture/state-machines.md).
 
@@ -228,9 +228,9 @@ Arquitetura implementada e diagramas: [docs/architecture/orders-service.md](docs
 | Consumo Kafka | `processed_messages` com PK `(consumer_name, event_id)`, primeira instrução da transação | **Validado** (Fase 3): duplicata, 8 entregas simultâneas, reentrega depois de reiniciar o consumer |
 | HTTP | `Idempotency-Key` durável com fingerprint do payload; mesma chave e payload diferente → **409**; 10 requisições concorrentes → 1 pedido | **Validado** (Fase 2) |
 | Publicação | `eventId` estável em toda republicação do outbox | **Validado** (Fase 2) |
-| Negócio | `UNIQUE(order_id)` em reservas e pagamentos; transições guardadas | Reservas **validadas** (Fase 3); pagamentos na Fase 4 |
+| Negócio | `UNIQUE(order_id)` em reservas e pagamentos; transições guardadas | Reservas (Fase 3) e pagamentos (Fase 4) **validados** |
 | HTTP — ajustes de estoque | `Idempotency-Key` com fingerprint em `stock_adjustments` (trilha de auditoria) | **Validado** (Fase 3), inclusive 6 requisições concorrentes com a mesma chave |
-| Provedor de pagamento | Chave idempotente estável (`paymentId`) | Planejado (Fase 4) |
+| Provedor de pagamento | Chave idempotente estável (`paymentId`); `UNKNOWN` reconciliado por consulta, sem segunda cobrança | **Validado** (Fase 4) |
 
 ## 15. Consistência eventual
 
@@ -264,6 +264,7 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 ├── orders-service/            MySQL orders_db       · porta 8081
 ├── inventory-service/         PostgreSQL inventory_db · porta 8082
 ├── payments-service/          MySQL payments_db     · porta 8083
+├── e2e-tests/                 saga completa: os 3 jars reais + MySQL, PostgreSQL e Kafka (Testcontainers)
 ├── infrastructure/docker/     compose.yaml e scripts de inicialização dos bancos
 ├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, verificações
 ├── contracts/                 JSON Schemas versionados dos eventos
@@ -271,7 +272,7 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 └── .github/                   workflow de CI e Dependabot
 ```
 
-READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
+READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](messaging-support/README.md) · [orders-service](orders-service/README.md) · [inventory-service](inventory-service/README.md) · [payments-service](payments-service/README.md) · [e2e-tests](e2e-tests/README.md) · [infraestrutura Docker](infrastructure/docker/README.md).
 
 ## 19. Pré-requisitos
 
@@ -306,16 +307,16 @@ scripts/smoke-test.sh --with-services
 scripts/stop-services.sh && scripts/infra-down.sh
 ```
 
-O `init-env.sh` gera um `.env` ignorado pelo git, com senhas aleatórias. Detalhes, topologia do Kafka e troubleshooting: [runbook da Fase 1](docs/operations/phase-1-runbook.md).
+O `start-services.sh` usa o perfil `demo` por padrão (Swagger e cenários de falha do provedor simulado). O `init-env.sh` gera um `.env` ignorado pelo git, com senhas aleatórias. Detalhes, topologia do Kafka e troubleshooting: [runbook da Fase 1](docs/operations/phase-1-runbook.md).
 
 ## 21. APIs disponíveis
 
 | Serviço | Endpoint | Status |
 |---|---|---|
 | Os três | `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` | **Validado** |
-| Orders | `POST /api/v1/orders` (header `Idempotency-Key`), `GET /api/v1/orders/{orderId}`; OpenAPI em `/swagger-ui.html` | **Validado** (Fase 2) |
-| Inventory | `POST/GET /api/v1/products` (paginado), `GET /api/v1/products/{id}`, `GET /api/v1/products/{id}/stock`, `POST /api/v1/products/{id}/stock/adjustments` (header `Idempotency-Key`), `GET /api/v1/stock-reservations?orderId=`; OpenAPI em `/swagger-ui.html` | **Validado** (Fase 3) |
-| Payments | `GET /api/v1/payments?orderId=` (somente leitura operacional) | Planejado (Fase 4) |
+| Orders | `POST /api/v1/orders` (header `Idempotency-Key`), `GET /api/v1/orders/{orderId}`; OpenAPI em `/swagger-ui.html` (perfil `demo`) | **Validado** (Fase 2) |
+| Inventory | `POST/GET /api/v1/products` (paginado), `GET /api/v1/products/{id}`, `GET /api/v1/products/{id}/stock`, `POST /api/v1/products/{id}/stock/adjustments` (header `Idempotency-Key`), `GET /api/v1/stock-reservations?orderId=`; OpenAPI em `/swagger-ui.html` (perfil `demo`) | **Validado** (Fase 3) |
+| Payments | `GET /api/v1/payments?orderId=` (somente leitura operacional, com as tentativas); OpenAPI em `/swagger-ui.html` (perfil `demo`) | **Validado** (Fase 4) |
 
 Contratos detalhados: [blueprint §17](docs/architecture/phase-0-blueprint.md#17-rest-api-contracts). Exemplo real de criação, replay e conflito: [evidências da Fase 2](docs/testing/evidence/phase-2.md#3-exemplos-reais-para-documentação-e-vídeo).
 
@@ -333,19 +334,19 @@ curl -i -X POST http://localhost:8082/api/v1/products \
   -d '{"name":"Teclado mecânico","unitPriceCents":12990,"initialQuantity":3}'
 ```
 
-Com o produto criado, um pedido para ele vira uma reserva em ~100 ms (`GET /api/v1/stock-reservations?orderId=...`). Exemplos reais: [evidências da Fase 3](docs/testing/evidence/phase-3.md#3-exemplos-reais-para-documentação-e-vídeo).
+Com o produto criado, um pedido para ele percorre a saga inteira: reserva, pagamento e confirmação. Consulte o resultado em `GET /api/v1/orders/{orderId}`, `GET /api/v1/stock-reservations?orderId=...` e `GET /api/v1/payments?orderId=...`. Para ver a compensação, peça mais de R$ 1.000,00 com `CREDIT_CARD`: o provedor simulado recusa e o estoque volta. Exemplos reais: [evidências da Fase 3](docs/testing/evidence/phase-3.md#3-exemplos-reais-para-documentação-e-vídeo) e [da Fase 4](docs/testing/evidence/phase-4.md).
 
 ## 22. Contratos de eventos
 
 | Tópico | Produtor | Consumidores | Provisionado |
 |---|---|---|---|
 | `orders.created` | Orders | Inventory | Publicado (Fase 2) e **consumido pelo Inventory** (Fase 3) ([schema](contracts/events/orders.created/v1.schema.json)) |
-| `orders.confirmed` | Orders | Inventory | Consumidor validado (Fase 3) ([schema](contracts/events/orders.confirmed/v1.schema.json)); produtor na Fase 4 |
-| `inventory.reserved` | Inventory | Payments | Publicado (Fase 3) ([schema](contracts/events/inventory.reserved/v1.schema.json)); consumidor na Fase 4 |
-| `inventory.insufficient-stock` | Inventory | Orders | Publicado (Fase 3) ([schema](contracts/events/inventory.insufficient-stock/v1.schema.json)); consumidor na Fase 4 |
-| `inventory.released` | Inventory | Orders | Publicado (Fase 3) ([schema](contracts/events/inventory.released/v1.schema.json)); consumidor na Fase 4 |
-| `payments.authorized` | Payments | Orders | Provisionado; produtor e consumidor na Fase 4 |
-| `payments.denied` | Payments | Inventory e Orders | Consumidor do Inventory validado (Fase 3) ([schema](contracts/events/payments.denied/v1.schema.json)); produtor e consumidor do Orders na Fase 4 |
+| `orders.confirmed` | Orders | Inventory | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/orders.confirmed/v1.schema.json)) |
+| `inventory.reserved` | Inventory | Payments | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/inventory.reserved/v1.schema.json)) |
+| `inventory.insufficient-stock` | Inventory | Orders | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/inventory.insufficient-stock/v1.schema.json)) |
+| `inventory.released` | Inventory | Orders | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/inventory.released/v1.schema.json)) |
+| `payments.authorized` | Payments | Orders | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/payments.authorized/v1.schema.json)) |
+| `payments.denied` | Payments | Inventory e Orders | **Validado** de ponta a ponta (Fase 4) ([schema](contracts/events/payments.denied/v1.schema.json)); nunca publicado por timeout |
 
 Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos usam `orderId` como chave. O Inventory declara as suas 3 DLTs (`<tópico>.inventory-service.dlt`, 1 partição, 14 dias). Envelope (`eventId`, `correlationId`, `causationId`, `schemaVersion`...) e payloads: [catálogo de eventos](docs/events/event-catalog.md).
 
@@ -415,7 +416,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 - **Kafka com um único broker** (RF 1): **não** há alta disponibilidade.
 - **Pagamento simulado**: nenhum dinheiro real é movimentado.
 - **`Idempotency-Key` com escopo global**: sem identidade autenticada, a chave não é associada a um cliente. Com autenticação, a chave passa a ser `(principal, chave)`.
-- **Swagger UI e `/v3/api-docs` habilitados** no Orders e no Inventory em qualquer ambiente, até existirem perfis de configuração (pendência PEND-F2-03).
+- **Swagger UI e `/v3/api-docs` só no perfil `demo`** (resolvido na Fase 4, PEND-F2-03): sem perfil, os três serviços respondem `404`. Os cenários de falha do provedor simulado (`sim-*`) também só existem nos perfis `demo` e `test`.
 - **Ajustes de estoque sem autenticação**, como toda a API da v1. A chave do ajuste não expira: a linha em `stock_adjustments` é a trilha de auditoria.
 - **Licença do repositório**: ainda não definida (ver [decisões pendentes](docs/PROJECT_CHECKLIST.md#10-decisões-pendentes)).
 
@@ -424,10 +425,10 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | Fase | Escopo | Status | Integração |
 |---|---|---|---|
 | 0 | Discovery, Product Thinking e System Design | **Validada** | [PR #2](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/2) → `main` |
-| 1 | Foundation & Infrastructure | **Validada** (perfis Spring adiados para a Fase 4) | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
+| 1 | Foundation & Infrastructure | **Validada** (perfis Spring entregues na Fase 4) | [PR #1](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/1) (via #2 em `main`) |
 | 2 | Orders Service | **Validada** (CI com os 4 jobs verdes) | [PR #17](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/17) e [PR #26](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/26) → `main` (integrados) |
-| 3 | Inventory Service | **Implementada e validada no Claude Code**; em revisão (CI no PR) | PR da Fase 3 → `main` (aberto, não integrado) |
-| 4 | Payments e Saga completa | Não iniciada | — |
+| 3 | Inventory Service | **Validada** (CI do PR com os 4 jobs verdes) | [PR #34](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/34) → `main` (integrado, merge `2eb811a`) |
+| 4 | Payments e Saga completa | **Implementada e validada no Claude Code**; em revisão (CI no PR) | PR da Fase 4 → `main` (aberto, não integrado) |
 | 5 | Reliability Engineering | Não iniciada | — |
 | 6 | Observability Engineering | Não iniciada | — |
 | 7 | Revisão final e portfólio | Não iniciada | — |
@@ -480,7 +481,7 @@ O **[docs/PROJECT_CHECKLIST.md](docs/PROJECT_CHECKLIST.md)** é a fonte de verda
 
 ## 31. Material para demonstração
 
-Depois das fases técnicas, o projeto vai virar material de apresentação. O material final **ainda não foi produzido**; as Fases 2 e 3 já deixaram evidências reutilizáveis (exemplos HTTP, registros Kafka, DLT, estado dos bancos, captura do OpenAPI e diagramas de sequência do Orders e do Inventory gerados a partir do código real):
+Depois das fases técnicas, o projeto vai virar material de apresentação. O material final **ainda não foi produzido**; as Fases 2, 3 e 4 já deixaram evidências reutilizáveis (exemplos HTTP, registros Kafka com a cadeia de causalidade da saga, DLT, estado dos três bancos, captura do OpenAPI e diagramas de sequência do Orders, do Inventory e do Payments a partir do código real):
 
 - guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais (base para o Orders já pronta em [orders-service.md](docs/architecture/orders-service.md#4-mapa-para-a-explicação-em-vídeo));
 - diagramas C4, de sequência, de compensação, de outbox/inbox, de estados, de observabilidade e de recuperação;
