@@ -354,12 +354,13 @@ Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos u
 
 | Nível | Ferramentas | Estado atual |
 |---|---|---|
-| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 182 testes |
-| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 133 testes, incluindo concorrência real (até 20 threads) e broker pausado |
-| Contrato de eventos | JSON Schema 2020-12 | 4 produtores validados (`orders.created` e os 3 do Inventory); 3 eventos consumidos validados pelo Inventory |
-| E2E (20 cenários) | Serviços reais | E2E-09, 13 e 14 validados; E2E-01 a 08, 15 a 17 e 19 com a parte do Orders e/ou do Inventory validada. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 89,4% de linhas no `messaging-support`, 95,3% no Orders, 95,7% no Inventory) | No `verify` |
-| Smoke test | `scripts/smoke-test.sh` | 48 verificações (27 da Fase 1 + 7 do Orders + 14 do Inventory) |
+| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 224 testes |
+| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 160 testes, incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes e broker pausado |
+| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL e Kafka | 9 testes: E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível |
+| Contrato de eventos | JSON Schema 2020-12 | **Os 7 eventos** validados contra a mensagem real produzida e na cadeia de causalidade de ponta a ponta |
+| Cenários E2E (20) | Registro | 11 validados (E2E-01 a 04, 08, 09, 10, 13, 14, 16, 17); 5 em andamento; 3 da Fase 5; 1 não aplicável. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
+| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 89,4% de linhas no `messaging-support`, 93,9% no Orders, 95,0% no Inventory, 87,8% no Payments) | No `verify` |
+| Smoke test | `scripts/smoke-test.sh` | 68 verificações (27 da Fase 1 + 7 do Orders + 13 do Inventory + 21 da saga completa) |
 
 Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
 
@@ -367,8 +368,10 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
-| Nuvem do Claude Code (branch da Fase 3, base `main` `f2161fc`, 2026-12-14) | `./mvnw clean verify` (com Spotless, SpotBugs e JaCoCo) | **315 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
-| Nuvem do Claude Code (mesmo branch) | `scripts/smoke-test.sh --with-services` | **48/48** |
+| Nuvem do Claude Code (branch da Fase 4, commit `f2e94c8`, 2026-12-15T00:11Z) | `./mvnw clean verify` (com Spotless, SpotBugs, JaCoCo e o E2E) | **393 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
+| GitHub Actions (push de `f2e94c8`, attempt 2) | Build, integração com o E2E (os mesmos 393 testes) e gitleaks | **Sucesso** ([run 49425382626](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49425382626)); a attempt 1 falhou ao baixar o POM pai do Maven Central (transitório) |
+| Nuvem do Claude Code (mesmo commit, volumes novos) | `scripts/smoke-test.sh --with-services` | **68/68** |
+| Nuvem do Claude Code (branch da Fase 3, base `main` `f2161fc`, 2026-12-14) | `./mvnw clean verify` | 315 testes, 0 falhas; smoke 48/48 |
 | Nuvem do Claude Code (`main` `1aa3e65`, Maven 3.10.3, 2026-12-14T08:11Z) | `./mvnw clean verify` (com Spotless, SpotBugs e JaCoCo) | **177 testes, 0 falhas**; SpotBugs 0 achados (BUILD SUCCESS) |
 | Nuvem do Claude Code (mesmo SHA, 2026-12-14T08:12Z) | `scripts/smoke-test.sh --with-services` | **34/34** |
 | GitHub Actions (`main`, push `c4b41e3`, 2026-12-14T11:52Z) | Build (Spotless, SpotBugs, unitários e arquitetura), integração e gitleaks | **Sucesso** ([run 49278766443](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49278766443)) |
@@ -378,7 +381,7 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 | GitHub Actions (`main`, push `401aed1`) | Build, integração e gitleaks | **Sucesso** ([run 49224531762](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49224531762)); o Dependency review só roda em PRs |
 | Notebook pessoal | — | Não executado (não é requisito) |
 
-Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui memória medida), [da Fase 2](docs/testing/evidence/phase-2.md) (Orders: testes, smoke, exemplos HTTP, MySQL e Kafka reais, defeitos corrigidos) e [da Fase 3](docs/testing/evidence/phase-3.md) (Inventory: concorrência, Inbox, Outbox, DLT, exemplos reais, revisão independente).
+Detalhes: [evidências da Fase 1](docs/testing/evidence/phase-1.md) (inclui memória medida), [da Fase 2](docs/testing/evidence/phase-2.md) (Orders: testes, smoke, exemplos HTTP, MySQL e Kafka reais, defeitos corrigidos) [da Fase 3](docs/testing/evidence/phase-3.md) (Inventory: concorrência, Inbox, Outbox, DLT, exemplos reais, revisão independente) e [da Fase 4](docs/testing/evidence/phase-4.md) (saga completa: os três fluxos, cadeia de eventos, resposta perdida do provedor, revisão independente).
 
 ## 25. CI/CD
 
@@ -406,7 +409,7 @@ scripts/infra-up.sh core && ./mvnw -DskipTests package && scripts/start-services
 
 O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar defeitos (exclusões justificadas em [`config/spotbugs/exclude.xml`](config/spotbugs/exclude.xml)) ou se qualquer teste falhar. A cobertura do JaCoCo é informativa, sem meta artificial: o critério são testes que exercitam regras de negócio e falhas distribuídas.
 
-> **Estado do CI:** os 4 jobs estão verdes em `main` ([run 49286380936](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49286380936), push de `f2161fc`). O *Dependency review* funciona desde a ativação do *Dependency graph*. **`main` é o branch padrão do GitHub** desde 2026-12-14 (troca feita pelo responsável); o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico. O CI do PR da Fase 3 fica registrado no [checklist](docs/PROJECT_CHECKLIST.md).
+> **Estado do CI:** os 4 jobs estão verdes em `main` ([run 49286380936](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49286380936), push de `f2161fc`). O *Dependency review* funciona desde a ativação do *Dependency graph*. **`main` é o branch padrão do GitHub** desde 2026-12-14 (troca feita pelo responsável); o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico. A Fase 3 foi integrada com os 4 jobs verdes no PR ([run 49411281626](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49411281626)). O módulo `e2e-tests` roda no job de integração (cerca de 1min40s no runner). O CI do PR da Fase 4 fica registrado no [checklist](docs/PROJECT_CHECKLIST.md).
 
 ## 26. Segurança e limitações
 
