@@ -1,7 +1,8 @@
 # Diagramas — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. Diagramas de desenho em Mermaid; serão revisados contra o código real na Fase 7. Os diagramas **do código como implementado** ficam nos documentos de cada serviço: [orders-service.md](orders-service.md) (Fase 2), [inventory-service.md](inventory-service.md) (Fase 3) e [payments-service.md](payments-service.md) (Fase 4).
-> **Conferência da Fase 4:** as sequências 4 a 7 (fluxos A, B, C e resposta perdida) foram comparadas com o código e são as que os testes de ponta a ponta exercitam (`e2e-tests`: `SagaFlowsIT`, `SagaResilienceIT`). Uma diferença de detalhe: no fluxo C, o `CANCELLATION_PENDING` grava `paymentOutcome = DENIED` e o `paymentId`; o `CANCELLED` só vem com o `inventory.released`.
+> Fontes Mermaid editáveis dos diagramas do projeto, conferidas contra o código. As versões ilustradas do README (arquitetura e roadmap) são geradas como SVG por [`docs/assets/generate_assets.py`](../assets/generate_assets.py) e seguem a mesma topologia do diagrama 2. Os diagramas por serviço, com as classes reais, ficam em [orders-service.md](orders-service.md), [inventory-service.md](inventory-service.md) e [payments-service.md](payments-service.md).
+>
+> As sequências 4 a 7 são as que os testes de ponta a ponta exercitam (`e2e-tests`: `SagaFlowsIT`, `SagaResilienceIT`). No fluxo C, o `CANCELLATION_PENDING` grava `paymentOutcome = DENIED`, o `paymentId` e o `reservationId` (invariante INV-14); o `CANCELLED` só vem com o `inventory.released`.
 
 ## 1. C4 — Contexto
 
@@ -19,21 +20,23 @@ flowchart LR
     sc -- "autoriza / consulta pagamento" --> psp
 ```
 
-## 2. C4 — Containers
+## 2. C4 — Containers (topologia do Docker Compose)
 
 ```mermaid
 flowchart TB
     client["Cliente HTTP"]
+    ops["Operador<br/>ops-cli"]
 
     subgraph saga["Saga Commerce"]
-        orders["orders-service<br/>Java 21 / Spring Boot<br/>:8081"]
-        inventory["inventory-service<br/>Java 21 / Spring Boot<br/>:8082"]
-        payments["payments-service<br/>Java 21 / Spring Boot<br/>:8083 (health/ops)"]
-        kafka[("Apache Kafka (KRaft)<br/>7 tópicos + 8 DLTs")]
+        orders["orders-service<br/>API :8081 · Actuator :9081<br/>outbox + inbox"]
+        inventory["inventory-service<br/>API :8082 · Actuator :9082<br/>outbox + inbox"]
+        payments["payments-service<br/>API :8083 · Actuator :9083<br/>outbox + inbox + worker"]
+        kafka[("Apache Kafka 4.3 (KRaft)<br/>7 tópicos · chave orderId")]
+        dlt[("8 DLTs<br/>tópico.serviço.dlt")]
         mysqlO[("MySQL<br/>orders_db")]
         pg[("PostgreSQL<br/>inventory_db")]
         mysqlP[("MySQL<br/>payments_db")]
-        sim["Payment Provider Simulator<br/>(adapter in-process, estado próprio)"]
+        sim["Provedor de pagamento simulado<br/>(adapter in-process, estado próprio)"]
     end
 
     subgraph obs["Observabilidade (perfil opcional)"]
@@ -46,24 +49,27 @@ flowchart TB
 
     client -- "REST /api/v1/orders" --> orders
     client -- "REST /api/v1/products" --> inventory
-    orders -- "outbox relay → publish" --> kafka
-    inventory -- "outbox relay → publish" --> kafka
-    payments -- "outbox relay → publish" --> kafka
-    kafka -- "consume" --> orders
-    kafka -- "consume" --> inventory
-    kafka -- "consume" --> payments
+    orders -- "relay do outbox publica" --> kafka
+    inventory -- "relay do outbox publica" --> kafka
+    payments -- "relay do outbox publica" --> kafka
+    kafka -. "consumo (Inbox)" .-> orders
+    kafka -. "consumo (Inbox)" .-> inventory
+    kafka -. "consumo (Inbox)" .-> payments
+    kafka -- "retry esgotado ou contrato inválido" --> dlt
+    ops -- "lê e audita" --> dlt
+    ops -- "replay no tópico de origem" --> kafka
     orders --- mysqlO
     inventory --- pg
     payments --- mysqlP
     payments -- "porta PaymentProvider" --> sim
-    orders & inventory & payments -- "OTLP traces/logs" --> otel
-    otel --> jaeger
-    otel --> loki
-    prom -- "scrape /actuator/prometheus" --> orders & inventory & payments
+    orders & inventory & payments -. "OTLP traces e logs" .-> otel
+    otel -.-> jaeger
+    otel -.-> loki
+    prom -. "scrape /actuator/prometheus<br/>(porta de gerenciamento)" .-> orders & inventory & payments
     grafana --> jaeger & loki & prom
 ```
 
-> `orders_db` e `payments_db` podem morar na mesma **instância** MySQL no perfil local de baixa memória, com databases e usuários separados (decisão pendente D3, ADR-003). Nunca há acesso cruzado.
+> `orders_db` e `payments_db` ficam na mesma **instância** MySQL no Docker Compose local, com databases e usuários separados e privilégios explícitos (decisão D3, ADR-003). Nunca há acesso cruzado. As APIs escutam em `127.0.0.1`; as portas de gerenciamento, onde o Prometheus as alcança.
 
 ## 3. Arquitetura interna (igual nos três serviços)
 
@@ -196,7 +202,7 @@ sequenceDiagram
     W->>DB: TX: AUTHORIZED + outbox(payments.authorized)
 ```
 
-## 8. Sequência — Falha prolongada → DLT → replay auditado (Fase 5, E2E-12)
+## 8. Sequência — Falha prolongada → DLT → replay auditado (E2E-12)
 
 Reproduz `ReliabilityIT.anOutageLongerThanTheRetryBudgetParksTheEventAndTheAuditedReplayRecoversItOnce`. Classes: `DeadLetterErrorHandlers` (retry e DLT), `DltReplayer`, `ReplayPolicy`, `ReplayAuditLog`, `ReadinessCheck` (`ops-cli`).
 
@@ -217,8 +223,8 @@ sequenceDiagram
     I->>DLT: registro original + kafka_dlt-* + x-error-category=TECHNICAL
     Note over I,K: offset confirmado: a partição não fica bloqueada
     Note over PG: banco volta — nada é reprocessado sozinho
-    Op->>DLT: list → ELIGIBLE (TECHNICAL, 0 replays)
-    Op->>I: GET /actuator/health/readiness → 200
+    Op->>DLT: list → ELIGIBLE (TECHNICAL, 0 replays, origem = tópico da DLT)
+    Op->>I: GET /actuator/health/readiness (porta de gerenciamento) → 200
     Op->>A: STARTED (operador, motivo)
     Op->>K: mesmo key/value (eventId E) + x-replay-of, x-replay-count=1
     Op->>A: REPLAYED (orders.created:p:o)
@@ -230,7 +236,7 @@ sequenceDiagram
     I->>PG: inbox(E) já existe → descartado, sem efeito
 ```
 
-## 9. Reconciliação local — diagnostica, não decide (Fase 5)
+## 9. Reconciliação local — diagnostica, não decide
 
 Sem orquestrador e sem chamadas entre serviços: cada job lê só o próprio banco (o Payments também consulta o próprio provedor). Classes: `OrderReconciliationJob`/`ReconcileStalledOrdersUseCase`, `InventoryReconciliationJob`/`ReconcileInventoryUseCase`, `PaymentReconciliationJob`/`ReconcilePaymentsUseCase`.
 
@@ -254,7 +260,7 @@ flowchart LR
     DLT -.-> Payments
 ```
 
-## 10. Observabilidade — instrumentação, coleta e exportação (Fase 6)
+## 10. Observabilidade — instrumentação, coleta e exportação
 
 Como implementado ([ADR-010](../adr/ADR-010-distributed-observability.md), [guia](../operations/observability.md)). As setas pontilhadas são telemetria: nenhuma decisão de negócio depende delas.
 
@@ -266,7 +272,7 @@ flowchart LR
         OBS["Micrometer Observation<br/>saga.step · payment.provider · saga.reconciliation"]
         TR["Micrometer Tracing → OTel SDK<br/>(W3C traceparent)"]
         MDC["Logback JSON + MDC<br/>traceId · orderId · eventId"]
-        REG["Registry Prometheus<br/>/actuator/prometheus"]
+        REG["Registry Prometheus<br/>/actuator/prometheus (porta de gerenciamento)"]
         A --> OBS
         OBS --> TR
         OBS --> REG
@@ -276,13 +282,13 @@ flowchart LR
     MDC -. "OTLP/HTTP (appender OTel)" .-> COL
     COL -. traces .-> JAE["Jaeger"]
     COL -. logs .-> LOKI["Loki"]
-    PROM["Prometheus<br/>+ 14 regras de alerta"] -. "scrape 15 s" .-> REG
+    PROM["Prometheus<br/>37 regras (SLIs e alertas)"] -. "scrape 15 s" .-> REG
     GRAF["Grafana<br/>4 dashboards"] --> PROM
     GRAF --> LOKI
     GRAF --> JAE
 ```
 
-## 11. Observabilidade — um pedido, um trace, três serviços (Fase 6)
+## 11. Observabilidade — um pedido, um trace, três serviços
 
 O contexto viaja **com o fato**: na linha do outbox (as três bases), no header Kafka e na linha do pagamento. Por isso o relay (outra thread), o worker (outra thread ou instância) e um restart não quebram o trace.
 

@@ -175,9 +175,9 @@ Revisor sem acesso às conclusões da implementação, só ao código. **Nenhum 
 |---|---|
 | Kafka fora e o outbox preservando o evento | §3; `ReliabilityIT.ordersAreAccepted…` |
 | Mensagem chegando à DLT e a causa registrada | §1 e §1.1 |
-| Recuperação depois de falha prolongada e replay seguro | §1; [diagrama 8](../../architecture/diagrams.md#8-sequência--falha-prolongada--dlt--replay-auditado-fase-5-e2e-12) |
+| Recuperação depois de falha prolongada e replay seguro | §1; [diagrama 8](../../architecture/diagrams.md#8-sequência--falha-prolongada--dlt--replay-auditado-e2e-12) |
 | Eventos duplicados sem efeito | §1 (passo 6) |
-| Reconciliação local | [diagrama 9](../../architecture/diagrams.md#9-reconciliação-local--diagnostica-não-decide-fase-5); [runbook §5](../../operations/dlt-runbook.md#5-sinais-da-reconciliação-local-o-que-olhar) |
+| Reconciliação local | [diagrama 9](../../architecture/diagrams.md#9-reconciliação-local--diagnostica-não-decide); [runbook §5](../../operations/dlt-runbook.md#5-sinais-da-reconciliação-local-o-que-olhar) |
 | Reinício de serviços e pagamento `UNKNOWN` | §3 |
 | Decisões arquiteturais | [ADR-017](../../adr/ADR-017-dlt-replay-operations.md), notas da Fase 5 nos ADRs 005, 006 e 014 |
 
