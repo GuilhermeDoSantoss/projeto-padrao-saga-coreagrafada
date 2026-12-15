@@ -567,7 +567,7 @@ ${pl.slice(0, 3).map(([k, x]) => `    <span class="k">"${k}"</span>: ${v(x)}`).j
     const LO = V.longOutage;
     const parked = Number((LO.find((l) => /^parked after/.test(l)) ?? '').match(/(\d+)/)?.[1]);
     const orderLine = LO.find((l) => /^order .*PENDING$/.test(l)) ?? '';
-    const oid = orderLine.split(' ')[1] ?? '';
+    const oid = (orderLine.split(' ')[1] ?? '').replace(/:$/, '');
     const dlt = (LO.find((l) => /^- .*\.dlt:/.test(l)) ?? '').match(/- (\S+?):\d/)?.[1] ?? '';
     const decision = (LO.find((l) => /decision/.test(l)) ?? '').replace(/\s*decision\s*/, '');
     const replayed = LO.find((l) => /replayed, \d+ failed/.test(l)) ?? '';
@@ -575,7 +575,7 @@ ${pl.slice(0, 3).map(([k, x]) => `    <span class="k">"${k}"</span>: ${v(x)}`).j
     const confirmed = LO.find((l) => /: CONFIRMED$/.test(l)) ? 'CONFIRMED' : '?';
     const AX = 640;
     const markers = [
-      { x: 210, at: 215.6, color: C.inventory, h: 'PostgreSQL do Inventory pausado', s: `pedido ${oid.slice(-6)} fica PENDING`, m: 'docker pause postgres' },
+      { x: 210, at: 215.6, color: C.inventory, h: 'PostgreSQL do Inventory pausado', s: `pedido …${oid.slice(-6)} fica PENDING`, m: 'docker pause postgres' },
       { x: 900, at: 222.6, color: C.dlt, h: `DLT após ${parked} s`, s: dlt, m: `TECHNICAL · ${decision.split(' - ')[0]}` },
       { x: 1170, at: 226.2, color: '#fbbf24', h: 'Banco de volta', s: 'readiness UP; pedido ainda PENDING: nada reprocessa sozinho', m: '' },
       { x: 1440, at: 229.6, color: '#c084fc', h: 'Replay manual e auditado', s: 'ops-cli, com checagem de readiness', m: replayed },
@@ -602,7 +602,7 @@ ${pl.slice(0, 3).map(([k, x]) => `    <span class="k">"${k}"</span>: ${v(x)}`).j
         });
         this.retryLbl = at(h('div', { cls: 'mk', html: '<div class="h" style="color:#5eead4">8 entregas com backoff</div><div class="s">o consumidor tenta sozinho, até o limite</div>' }), 540, AX + 34, 400);
         this.brRetry = at(h('div', { cls: 'bracket', style: { borderColor: C.kafka, color: '#5eead4' }, html: '<span>RETRY AUTOMÁTICO · LIMITADO</span>' }), 300, AX - 92, 480);
-        this.brManual = at(h('div', { cls: 'bracket', style: { borderColor: '#c084fc', color: '#c084fc' }, html: '<span>MANUAL · OPERADOR · AUDITADO</span>' }), 1290, AX - 92, 300);
+        this.brManual = at(h('div', { cls: 'bracket', style: { borderColor: '#c084fc', color: '#c084fc' }, html: '<span style="white-space:nowrap">MANUAL · OPERADOR · AUDITADO</span>' }), 1250, AX - 92, 380);
         this.fast = at(h('div', { cls: 'badge', style: { background: '#f59e0b', color: '#1a1200' } }, `⏩ tempo acelerado: ${parked} s reais em 6 s`), 370, AX - 170);
         this.timeTitle = at(h('div', { style: { position: 'absolute', fontSize: '28px', fontWeight: 800 } }, 'Falha prolongada, executada na stack local'), 120, 400);
         this.foot = at(h('div', { style: { position: 'absolute', display: 'flex', gap: '18px', justifyContent: 'center' }, html:
