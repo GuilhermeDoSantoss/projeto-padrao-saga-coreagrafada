@@ -1,5 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
@@ -11,6 +13,9 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
@@ -31,6 +36,8 @@ import org.springframework.util.backoff.ExponentialBackOff;
  *       {@value #ERROR_CATEGORY_HEADER}.
  *   <li>If publishing to the DLT fails, the recoverer throws, the offset is not committed and the record is
  *       delivered again (§15.2): a record is never dropped silently.
+ *   <li>Each dead-lettered record is logged with {@code errorCategory} in the MDC and counted in {@code
+ *       saga.dlt.published{topic,category}} (ADR-010), where {@code topic} is the dead-letter topic.
  * </ul>
  */
 public final class DeadLetterErrorHandlers {
@@ -38,6 +45,10 @@ public final class DeadLetterErrorHandlers {
     /** Header carrying the {@link ErrorCategory} of a dead-lettered record. */
     public static final String ERROR_CATEGORY_HEADER = "x-error-category";
 
+    /** MDC key of the error category while a record is dead-lettered. */
+    public static final String ERROR_CATEGORY_MDC = "errorCategory";
+
+    private static final Logger log = LoggerFactory.getLogger(DeadLetterErrorHandlers.class);
     private static final Pattern NAME = Pattern.compile("[a-z0-9]+(?:[.-][a-z0-9]+)*");
 
     private DeadLetterErrorHandlers() {}
@@ -60,6 +71,19 @@ public final class DeadLetterErrorHandlers {
             String serviceName,
             ConsumerRetryProperties retry,
             Map<Class<? extends Exception>, ErrorCategory> classified) {
+        return create(template, serviceName, retry, classified, null);
+    }
+
+    /**
+     * As {@link #create(KafkaOperations, String, ConsumerRetryProperties, Map)}, counting dead letters in {@code
+     * meters} when it is not {@code null}.
+     */
+    public static DefaultErrorHandler create(
+            KafkaOperations<?, ?> template,
+            String serviceName,
+            ConsumerRetryProperties retry,
+            Map<Class<? extends Exception>, ErrorCategory> classified,
+            MeterRegistry meters) {
         Objects.requireNonNull(template, "template");
         Objects.requireNonNull(retry, "retry");
         requireName(serviceName, "serviceName");
@@ -77,7 +101,9 @@ public final class DeadLetterErrorHandlers {
         recoverer.setFailIfSendResultIsError(true);
         recoverer.setHeadersFunction((record, ex) -> categoryHeader(categorize(ex, categories)));
 
-        var handler = new DefaultErrorHandler(pausingOnFailure(recoverer, retry.maxInterval()), backOff(retry));
+        var handler = new DefaultErrorHandler(
+                recorded(pausingOnFailure(recoverer, retry.maxInterval()), serviceName, categories, meters),
+                backOff(retry));
         @SuppressWarnings("unchecked")
         Class<? extends Exception>[] notRetryable = categories.keySet().toArray(new Class[0]);
         handler.addNotRetryableExceptions(notRetryable);
@@ -100,6 +126,37 @@ public final class DeadLetterErrorHandlers {
                     Thread.currentThread().interrupt();
                 }
                 throw failure;
+            }
+        };
+    }
+
+    /** Logs and counts each record once it has been published to its dead-letter topic. */
+    static ConsumerAwareRecordRecoverer recorded(
+            ConsumerAwareRecordRecoverer recoverer,
+            String serviceName,
+            Map<Class<? extends Exception>, ErrorCategory> categories,
+            MeterRegistry meters) {
+        return (record, consumer, exception) -> {
+            ErrorCategory category = categorize(exception, categories);
+            String deadLetterTopic = deadLetterTopic(record.topic(), serviceName);
+            try (MDC.MDCCloseable ignored = MDC.putCloseable(ERROR_CATEGORY_MDC, category.name())) {
+                recoverer.accept(record, consumer, exception);
+                log.error(
+                        "Record {}-{}@{} dead-lettered to {} ({}): {}",
+                        record.topic(),
+                        record.partition(),
+                        record.offset(),
+                        deadLetterTopic,
+                        category,
+                        exception.toString());
+            }
+            if (meters != null) {
+                Counter.builder("saga.dlt.published")
+                        .description("Records this service published to its dead-letter topics")
+                        .tag("topic", deadLetterTopic)
+                        .tag("category", category.name())
+                        .register(meters)
+                        .increment();
             }
         };
     }

@@ -7,6 +7,7 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay.Cl
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay.CycleResult;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay.Outcome;
 import io.github.guilhermedosantoss.sagacommerce.messaging.support.UuidV7Generator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.OtelTestTracing;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -132,6 +133,85 @@ abstract class AbstractOutboxRelayIT {
         assertThat(header(record, "event-type")).isEqualTo("it.event");
         assertThat(header(record, "schema-version")).isEqualTo("1");
         assertThat(record.value()).contains("hello");
+    }
+
+    @Test
+    void theWriterStoresTheContextOfTheActiveSpanWithTheFact() {
+        try (OtelTestTracing otel = new OtelTestTracing()) {
+            OutboxWriter traced = new OutboxWriter(jdbc, dialect(), Clock.systemUTC(), otel.messageTracing);
+            io.micrometer.tracing.Span request =
+                    otel.tracer.nextSpan().name("http post").start();
+            try (var ignored = otel.tracer.withSpan(request)) {
+                transactions.executeWithoutResult(status -> traced.append(message(UUID.randomUUID(), "{}")));
+            } finally {
+                request.end();
+            }
+            assertThat(jdbc.queryForObject("SELECT traceparent FROM outbox_events", String.class))
+                    .startsWith("00-" + request.context().traceId() + "-"
+                            + request.context().spanId() + "-")
+                    // flags 01 (sampled) or 03 (sampled + random trace id, W3C Trace Context level 2)
+                    .matches(".*-0[13]$");
+        }
+    }
+
+    @Test
+    void anExplicitContextWinsAndNoContextStaysNull() {
+        try (OtelTestTracing otel = new OtelTestTracing()) {
+            OutboxWriter traced = new OutboxWriter(jdbc, dialect(), Clock.systemUTC(), otel.messageTracing);
+            transactions.executeWithoutResult(status -> traced.append(message(UUID.randomUUID(), "{}")));
+            OutboxMessage explicit = withTrace(message(UUID.randomUUID(), "{}"), STORED_TRACEPARENT);
+            transactions.executeWithoutResult(status -> traced.append(explicit));
+            assertThat(jdbc.queryForList("SELECT traceparent FROM outbox_events ORDER BY created_at", String.class))
+                    .containsExactly(null, STORED_TRACEPARENT);
+        }
+    }
+
+    @Test
+    void theRelayPublishesInsideAChildSpanOfTheStoredContextAndRecordsItsMetrics() {
+        try (OtelTestTracing otel = new OtelTestTracing()) {
+            var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            OutboxRelay relay = new OutboxRelay(
+                    jdbc,
+                    transactions,
+                    dialect(),
+                    kafka,
+                    Clock.systemUTC(),
+                    settings(50),
+                    "relay-traced",
+                    new PublishFailureClassifier(),
+                    otel.messageTracing,
+                    new OutboxRelayMetrics(meters));
+            OutboxMessage message = withTrace(message(UUID.randomUUID(), "{}"), STORED_TRACEPARENT);
+            transactions.executeWithoutResult(status -> writer.append(message));
+
+            assertThat(relay.runOnce().sent()).isEqualTo(1);
+
+            var span = otel.finished().getFirst();
+            assertThat(span.getName()).isEqualTo("outbox publish");
+            assertThat(span.getTraceId()).isEqualTo(STORED_TRACE_ID);
+            assertThat(span.getParentSpanId()).as("child of the stored context").isEqualTo("00f067aa0ba902b7");
+            assertThat(span.getAttributes().asMap().toString()).contains("messaging.message.id=" + message.eventId());
+            ConsumerRecord<String, String> record = consume(1).getFirst();
+            assertThat(record.headers().headers("traceparent")).hasSize(1);
+            assertThat(header(record, "traceparent")).startsWith("00-" + STORED_TRACE_ID + "-");
+            assertThat(meters.get("saga.outbox.publications")
+                            .tag("topic", topic)
+                            .tag("outcome", "SENT")
+                            .counter()
+                            .count())
+                    .isEqualTo(1.0);
+            assertThat(meters.get("saga.outbox.publish.delay").timer().count()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void withoutATracerTheStoredContextStillTravelsInTheHeader() {
+        transactions.executeWithoutResult(
+                status -> writer.append(withTrace(message(UUID.randomUUID(), "{}"), STORED_TRACEPARENT)));
+
+        relay("relay-plain").runOnce();
+
+        assertThat(header(consume(1).getFirst(), "traceparent")).isEqualTo(STORED_TRACEPARENT);
     }
 
     @Test
@@ -415,6 +495,25 @@ abstract class AbstractOutboxRelayIT {
                 aggregateId,
                 null,
                 null,
+                null);
+    }
+
+    private static final String STORED_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
+    private static final String STORED_TRACEPARENT = "00-" + STORED_TRACE_ID + "-00f067aa0ba902b7-01";
+
+    private static OutboxMessage withTrace(OutboxMessage message, String traceparent) {
+        return new OutboxMessage(
+                message.eventId(),
+                message.aggregateType(),
+                message.aggregateId(),
+                message.eventType(),
+                message.topic(),
+                message.messageKey(),
+                message.schemaVersion(),
+                message.payload(),
+                message.correlationId(),
+                message.causationId(),
+                traceparent,
                 null);
     }
 

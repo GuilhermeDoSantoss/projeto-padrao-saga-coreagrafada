@@ -1,5 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.messaging.outbox;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.MessageTracing;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.W3cTraceContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -12,15 +14,25 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <p>Calling it without an active transaction is a programming error and fails fast: writing the
  * event in its own transaction would reintroduce the dual-write problem the outbox exists to solve.
+ *
+ * <p>A message without trace context gets the W3C context of the span active on the caller's thread (an HTTP
+ * request, a Kafka consumer, a worker step): the relay publishes it later as a child of that span, so the saga stays
+ * one trace across the asynchronous hop (ADR-010). Capturing the context never fails the transaction.
  */
 public final class OutboxWriter {
 
     private final JdbcTemplate jdbc;
     private final OutboxSqlDialect dialect;
     private final Clock clock;
+    private final MessageTracing tracing;
     private final String insertSql;
 
     public OutboxWriter(JdbcTemplate jdbc, OutboxSqlDialect dialect, Clock clock) {
+        this(jdbc, dialect, clock, MessageTracing.NOOP);
+    }
+
+    public OutboxWriter(JdbcTemplate jdbc, OutboxSqlDialect dialect, Clock clock, MessageTracing tracing) {
+        this.tracing = Objects.requireNonNull(tracing, "tracing");
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.dialect = Objects.requireNonNull(dialect, "dialect");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -43,6 +55,9 @@ public final class OutboxWriter {
                     "outbox append must run inside the business transaction (event " + message.eventId() + ")");
         }
         Instant now = clock.instant();
+        W3cTraceContext trace = message.traceparent() != null
+                ? W3cTraceContext.of(message.traceparent(), message.tracestate())
+                : tracing.current();
         jdbc.update(
                 insertSql,
                 dialect.bindUuid(message.eventId()),
@@ -55,8 +70,8 @@ public final class OutboxWriter {
                 message.payload(),
                 dialect.bindUuid(message.correlationId()),
                 dialect.bindUuid(message.causationId()),
-                message.traceparent(),
-                message.tracestate(),
+                trace.traceparent(),
+                trace.tracestate(),
                 dialect.bindInstant(now),
                 dialect.bindInstant(now));
     }

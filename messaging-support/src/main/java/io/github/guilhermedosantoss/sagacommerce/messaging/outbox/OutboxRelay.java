@@ -2,12 +2,16 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.outbox;
 
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.PublishFailureClassifier.Kind;
 import io.github.guilhermedosantoss.sagacommerce.messaging.support.ExponentialBackoff;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.MessageTracing;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.TracedOperation;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.W3cTraceContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -41,6 +45,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Delivery is at-least-once: a crash between the acknowledgement and {@code SENT} republishes
  * the same {@code eventId}, which consumers deduplicate (ADR-006).
+ *
+ * <p>Observability (ADR-010): each record is sent inside an {@code outbox publish} span, a child of the trace context
+ * stored with the fact, so the Kafka producer span and the consumer that follows join the trace of the request that
+ * produced the event. The stored {@code traceparent} is also copied to the record: with producer observation enabled
+ * Spring Kafka replaces it by the producer span's context; without a tracer it still carries the original context.
+ * {@link OutboxRelayMetrics} counts each finalization and the delay between the fact and its acknowledgement.
  */
 public final class OutboxRelay {
 
@@ -56,6 +66,8 @@ public final class OutboxRelay {
     private final String instanceId;
     private final PublishFailureClassifier classifier;
     private final ExponentialBackoff backoff;
+    private final MessageTracing tracing;
+    private final OutboxRelayMetrics metrics;
     private final String claimExpiredLeasesSql;
     private final String claimDueEventsSql;
 
@@ -68,6 +80,32 @@ public final class OutboxRelay {
             OutboxProperties.Relay settings,
             String instanceId,
             PublishFailureClassifier classifier) {
+        this(
+                jdbc,
+                transactions,
+                dialect,
+                kafka,
+                clock,
+                settings,
+                instanceId,
+                classifier,
+                MessageTracing.NOOP,
+                OutboxRelayMetrics.NONE);
+    }
+
+    public OutboxRelay(
+            JdbcTemplate jdbc,
+            TransactionTemplate transactions,
+            OutboxSqlDialect dialect,
+            KafkaTemplate<String, String> kafka,
+            Clock clock,
+            OutboxProperties.Relay settings,
+            String instanceId,
+            PublishFailureClassifier classifier,
+            MessageTracing tracing,
+            OutboxRelayMetrics metrics) {
+        this.tracing = Objects.requireNonNull(tracing, "tracing");
+        this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.dialect = Objects.requireNonNull(dialect, "dialect");
@@ -79,7 +117,7 @@ public final class OutboxRelay {
         this.backoff = new ExponentialBackoff(settings.initialBackoff(), settings.maxBackoff());
         String columns = """
                 SELECT o.id, o.topic, o.message_key, o.payload, o.event_type, o.schema_version,
-                       o.traceparent, o.tracestate, o.attempts
+                       o.traceparent, o.tracestate, o.attempts, o.created_at
                   FROM outbox_events o
                 """;
         // An older unsent event of the same aggregate blocks this one: per-aggregate publication order.
@@ -112,21 +150,34 @@ public final class OutboxRelay {
         // The whole cycle, including a producer blocked on metadata (max.block.ms), must fit in sendTimeout,
         // which is shorter than the lease: otherwise another relay could reclaim rows still being sent.
         long deadline = System.nanoTime() + settings.sendTimeout().toNanos();
-        List<CompletableFuture<?>> sends = sendAll(claimed, deadline);
+        List<TracedOperation> spans = claimed.stream().map(this::startSpan).toList();
+        List<CompletableFuture<?>> sends = sendAll(claimed, spans, deadline);
         int sent = 0;
         int retried = 0;
         int parked = 0;
         int leaseLost = 0;
-        for (int i = 0; i < claimed.size(); i++) {
-            ClaimedEvent event = claimed.get(i);
-            Throwable failure = await(sends.get(i), deadline);
-            Outcome outcome = failure == null ? markSent(event) : markFailed(event, failure);
-            switch (outcome) {
-                case SENT -> sent++;
-                case RETRY_SCHEDULED -> retried++;
-                case PARKED -> parked++;
-                case LEASE_LOST -> leaseLost++;
+        int ended = 0;
+        try {
+            for (int i = 0; i < claimed.size(); i++) {
+                ClaimedEvent event = claimed.get(i);
+                Throwable failure = await(sends.get(i), deadline);
+                Outcome outcome = failure == null ? markSent(event) : markFailed(event, failure);
+                endSpan(spans.get(i), failure);
+                ended++;
+                metrics.finalized(event.topic(), outcome);
+                if (outcome == Outcome.SENT) {
+                    metrics.published(Duration.between(event.createdAt(), clock.instant()));
+                }
+                switch (outcome) {
+                    case SENT -> sent++;
+                    case RETRY_SCHEDULED -> retried++;
+                    case PARKED -> parked++;
+                    case LEASE_LOST -> leaseLost++;
+                }
             }
+        } finally {
+            // a finalization that failed (database down) leaves its rows to the lease; their spans still end
+            spans.subList(ended, spans.size()).forEach(TracedOperation::end);
         }
         CycleResult result = new CycleResult(claimed.size(), sent, retried, parked, leaseLost);
         log.debug("Outbox relay cycle by {}: {}", instanceId, result);
@@ -162,10 +213,11 @@ public final class OutboxRelay {
      * no broker metadata, or the deadline passes, the remaining records are not sent: they fail with the same
      * cause and are rescheduled, instead of each blocking for max.block.ms.
      */
-    private List<CompletableFuture<?>> sendAll(List<ClaimedEvent> claimed, long deadline) {
+    private List<CompletableFuture<?>> sendAll(List<ClaimedEvent> claimed, List<TracedOperation> spans, long deadline) {
         List<CompletableFuture<?>> sends = new ArrayList<>(claimed.size());
         Throwable abort = null;
-        for (ClaimedEvent event : claimed) {
+        for (int i = 0; i < claimed.size(); i++) {
+            ClaimedEvent event = claimed.get(i);
             if (abort == null && System.nanoTime() >= deadline) {
                 abort = new TimeoutException("send-timeout elapsed before the record could be sent");
             }
@@ -173,7 +225,7 @@ public final class OutboxRelay {
                 sends.add(CompletableFuture.failedFuture(abort));
                 continue;
             }
-            CompletableFuture<?> future = send(event);
+            CompletableFuture<?> future = spans.get(i).inScope(() -> send(event));
             if (future.isCompletedExceptionally()) {
                 Throwable failure = future.exceptionNow();
                 if (classifier.classify(failure) == Kind.RETRIABLE) {
@@ -200,6 +252,28 @@ public final class OutboxRelay {
         }
     }
 
+    /** Span of one publication, child of the context stored with the fact (a new trace when there is none). */
+    private TracedOperation startSpan(ClaimedEvent event) {
+        return tracing.start(
+                "outbox publish",
+                W3cTraceContext.of(event.traceparent(), event.tracestate()),
+                Map.of(
+                        "messaging.system", "kafka",
+                        "messaging.destination.name", event.topic(),
+                        "messaging.message.id", event.id().toString(),
+                        "saga.event.type", event.eventType(),
+                        "saga.order.id", event.messageKey(),
+                        "outbox.attempt", Integer.toString(event.attempts()),
+                        "outbox.relay", instanceId));
+    }
+
+    private static void endSpan(TracedOperation span, Throwable failure) {
+        if (failure != null) {
+            span.fail(failure);
+        }
+        span.end();
+    }
+
     private static void header(ProducerRecord<String, String> record, String name, String value) {
         if (value != null) {
             record.headers().add(name, value.getBytes(StandardCharsets.UTF_8));
@@ -218,7 +292,8 @@ public final class OutboxRelay {
                         rs.getInt("schema_version"),
                         rs.getString("traceparent"),
                         rs.getString("tracestate"),
-                        rs.getInt("attempts") + 1),
+                        rs.getInt("attempts") + 1,
+                        dialect.readInstant(rs, "created_at")),
                 dialect.bindInstant(now),
                 limit);
     }
@@ -329,7 +404,8 @@ public final class OutboxRelay {
             int schemaVersion,
             String traceparent,
             String tracestate,
-            int attempts) {}
+            int attempts,
+            Instant createdAt) {}
 
     /** Result of finalizing one claimed row. */
     enum Outcome {

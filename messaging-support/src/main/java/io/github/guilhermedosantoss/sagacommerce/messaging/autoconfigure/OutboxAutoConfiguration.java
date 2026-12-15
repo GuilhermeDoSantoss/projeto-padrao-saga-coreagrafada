@@ -6,10 +6,12 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxMaintena
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayMetrics;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayScheduler;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxSqlDialect;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.PublishFailureClassifier;
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.MessageTracing;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.DatabaseMetaData;
 import java.time.Clock;
@@ -41,7 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
             "org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration",
             "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration",
             "org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration",
-            "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration"
+            "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration",
+            "io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure.ObservabilityAutoConfiguration"
         })
 @ConditionalOnClass(JdbcTemplate.class)
 @ConditionalOnBean({JdbcTemplate.class, DataSource.class})
@@ -55,8 +58,16 @@ public class OutboxAutoConfiguration {
     }
 
     @Bean
-    OutboxWriter outboxWriter(JdbcTemplate jdbcTemplate, OutboxSqlDialect dialect, ObjectProvider<Clock> clock) {
-        return new OutboxWriter(jdbcTemplate, dialect, clock.getIfAvailable(Clock::systemUTC));
+    OutboxWriter outboxWriter(
+            JdbcTemplate jdbcTemplate,
+            OutboxSqlDialect dialect,
+            ObjectProvider<Clock> clock,
+            ObjectProvider<MessageTracing> tracing) {
+        return new OutboxWriter(
+                jdbcTemplate,
+                dialect,
+                clock.getIfAvailable(Clock::systemUTC),
+                tracing.getIfAvailable(() -> MessageTracing.NOOP));
     }
 
     @Bean
@@ -69,8 +80,11 @@ public class OutboxAutoConfiguration {
             KafkaTemplate<String, String> kafkaTemplate,
             ObjectProvider<Clock> clock,
             OutboxProperties properties,
-            Environment environment) {
+            Environment environment,
+            ObjectProvider<MessageTracing> tracing,
+            ObjectProvider<MeterRegistry> meters) {
         OutboxProperties.Relay relay = properties.relay();
+        MeterRegistry registry = meters.getIfAvailable();
         String instanceId = relay.instanceId() != null
                 ? relay.instanceId()
                 : environment.getProperty("spring.application.name", "service") + "-"
@@ -83,7 +97,9 @@ public class OutboxAutoConfiguration {
                 clock.getIfAvailable(Clock::systemUTC),
                 relay,
                 instanceId,
-                new PublishFailureClassifier());
+                new PublishFailureClassifier(),
+                tracing.getIfAvailable(() -> MessageTracing.NOOP),
+                registry == null ? OutboxRelayMetrics.NONE : new OutboxRelayMetrics(registry));
     }
 
     @Bean
