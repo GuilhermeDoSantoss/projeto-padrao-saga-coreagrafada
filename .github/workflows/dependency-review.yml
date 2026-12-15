@@ -1,0 +1,25 @@
+name: dependency-review
+
+# Pull requests only, in a workflow of its own: inside ci.yml this job was "skipped" on every push run, and a
+# skipped check run counts as passing, so a push run on the same commit could satisfy the required
+# "Dependency review" check of the main ruleset before the pull request run had reviewed anything.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
