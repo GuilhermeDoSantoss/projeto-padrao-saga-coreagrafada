@@ -122,6 +122,8 @@ saga:
       # Decision D12: the worker polls every second; the provider is never called inside a transaction (ADR-009).
       poll-interval: 1s
       batch-size: 10
+      # a full batch is followed at once by another (up to this many per poll), like the outbox relay
+      max-batches-per-poll: 50
       lease: 30s
     unknown:
       # ADR-014: an UNKNOWN payment reconciles from 5s to 5 min and is flagged for a human after 30 min.

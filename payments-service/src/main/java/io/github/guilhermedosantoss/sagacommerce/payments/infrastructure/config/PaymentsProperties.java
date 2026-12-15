@@ -66,11 +66,13 @@ public record PaymentsProperties(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("1s") Duration pollInterval,
             @DefaultValue("10") int batchSize,
-            @DefaultValue("30s") Duration lease) {
+            @DefaultValue("30s") Duration lease,
+            @DefaultValue("50") int maxBatchesPerPoll) {
 
         public Worker {
-            if (batchSize < 1 || lease.isNegative() || lease.isZero()) {
-                throw new IllegalArgumentException("saga.payments.worker needs batch-size >= 1 and a positive lease");
+            if (batchSize < 1 || lease.isNegative() || lease.isZero() || maxBatchesPerPoll < 1) {
+                throw new IllegalArgumentException(
+                        "saga.payments.worker needs batch-size >= 1, a positive lease and max-batches-per-poll >= 1");
             }
         }
     }
