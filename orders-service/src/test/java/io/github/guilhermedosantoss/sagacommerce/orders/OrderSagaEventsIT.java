@@ -1,5 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.orders;
 
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.bytes;
+import static io.github.guilhermedosantoss.sagacommerce.orders.BinaryUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -119,8 +121,8 @@ class OrderSagaEventsIT {
         Map<String, Object> row = orderRow(order);
         assertThat(row.get("payment_outcome")).isEqualTo("AUTHORIZED");
         assertThat(row.get("total_amount_cents")).isEqualTo(TOTAL);
-        assertThat(uuid(row.get("payment_id"))).isEqualTo(payment);
-        assertThat(uuid(row.get("reservation_id"))).isEqualTo(reservation);
+        assertThat(uuid((byte[]) row.get("payment_id"))).isEqualTo(payment);
+        assertThat(uuid((byte[]) row.get("reservation_id"))).isEqualTo(reservation);
         assertThat(row.get("confirmed_at")).isNotNull();
 
         ConsumerRecord<String, String> confirmed =
@@ -640,17 +642,5 @@ class OrderSagaEventsIT {
         } catch (IOException ex) {
             throw new IllegalStateException("cannot read " + schema.toAbsolutePath(), ex);
         }
-    }
-
-    private static UUID uuid(Object binary) {
-        var buffer = java.nio.ByteBuffer.wrap((byte[]) binary);
-        return new UUID(buffer.getLong(), buffer.getLong());
-    }
-
-    private static byte[] bytes(UUID uuid) {
-        return java.nio.ByteBuffer.allocate(16)
-                .putLong(uuid.getMostSignificantBits())
-                .putLong(uuid.getLeastSignificantBits())
-                .array();
     }
 }
