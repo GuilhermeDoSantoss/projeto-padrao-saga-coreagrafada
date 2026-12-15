@@ -33,8 +33,8 @@ import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Failure scenarios of the Transactional Outbox with the real application (E2E-05 and E2E-07, partial
- * for Phase 2): the broker is paused while orders are accepted, and the service is restarted between
+ * Failure scenarios of the Transactional Outbox with the real application (E2E-05 and E2E-07, on the
+ * Orders side): the broker is paused while orders are accepted, and the service is restarted between
  * commit and publication. Each application instance is a full {@code SpringApplication} run against
  * the same containers, so a "restart" is a real new process context on the same database.
  */
@@ -108,7 +108,7 @@ class OrderOutboxResilienceIT {
             orderId = created.getBody().get("orderId").asString();
             assertThat(outboxRow(orderId).get("status")).isEqualTo("PENDING");
         }
-        // Phase 6: the HTTP request's trace context was committed with the fact, not kept in the dead process
+        // the HTTP request's trace context was committed with the fact, not kept in the dead process
         String stored = (String) outboxRow(orderId).get("traceparent");
         assertThat(stored).as("traceparent stored with the event").matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}");
 

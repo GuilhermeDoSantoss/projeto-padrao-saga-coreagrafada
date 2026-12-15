@@ -43,12 +43,12 @@
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- Not managed by the Spring Boot parent; pinned so the enforcer's requirePluginVersions rule passes. -->
         <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
-        <!-- Quality gates (Phase 2 review): formatting, static analysis and coverage visibility. -->
+        <!-- Quality gates (code review): formatting, static analysis and coverage visibility. -->
         <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
         <palantir-java-format.version>2.81.0</palantir-java-format.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-        <!-- Phase 6 (ADR-010): OTLP log export. The instrumentation line 2.34.x depends on OpenTelemetry API 1.68.0, the
+        <!-- ADR-010: OTLP log export. The instrumentation line 2.34.x depends on OpenTelemetry API 1.68.0, the
              version managed by Spring Boot 4.2.0, so upgrade it only together with Boot's OpenTelemetry line. The
              "-alpha" suffix marks this library module as not yet stable upstream (configuration and emitted attributes
              may change between minor releases). It is pinned here and guarded in CI by OpenTelemetryLogExportIT (the

@@ -44,7 +44,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Phase 2 gate: the Orders API end to end against real MySQL and Kafka — atomic order + key + outbox,
+ * Gate of the Orders API end to end against real MySQL and Kafka — atomic order + key + outbox,
  * publication of a schema-valid orders.created, HTTP idempotency (replay, conflict, concurrency,
  * retention), migrations and OpenAPI.
  */

@@ -70,7 +70,7 @@ class PaymentsServiceFoundationIT {
 
     @Test
     void scheduledJobsDoNotQueueBehindOneThread() {
-        // the payment worker shares this scheduler with the purges, the reconciliation and the DLT gauges (Phase 5)
+        // the payment worker shares this scheduler with the purges, the reconciliation and the DLT gauges
         assertThat(taskScheduler.getPoolSize()).isGreaterThanOrEqualTo(4);
         assertThat(taskScheduler.getThreadNamePrefix()).isEqualTo("payments-scheduling-");
     }
@@ -219,7 +219,7 @@ class PaymentsServiceFoundationIT {
                     .contains("saga_outbox_events")
                     .contains("application=\"payments-service\"");
         });
-        // Phase 6 (ADR-015): no other actuator endpoint is reachable over HTTP
+        // ADR-015: no other actuator endpoint is reachable over HTTP
         for (String endpoint : List.of("/actuator/env", "/actuator/beans", "/actuator/metrics", "/actuator/loggers")) {
             assertThat(get(client, endpoint).getStatusCode().value())
                     .as(endpoint)

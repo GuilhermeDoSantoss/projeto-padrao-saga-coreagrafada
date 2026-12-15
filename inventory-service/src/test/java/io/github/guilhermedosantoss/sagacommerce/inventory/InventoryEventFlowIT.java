@@ -22,7 +22,7 @@ import org.springframework.kafka.listener.MessageListenerContainer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Phase 3 gate, event side: real Kafka records go through the listeners, the inbox, the domain and the
+ * Inventory gate, event side: real Kafka records go through the listeners, the inbox, the domain and the
  * outbox, and the produced events come back from Kafka (E2E-01/02/03 Inventory part, E2E-04, E2E-06,
  * E2E-08, E2E-16, E2E-17 Inventory part).
  */

@@ -38,7 +38,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * RFC 9457 problem details for every error (blueprint §17): standard members plus {@code code},
  * {@code timestamp} and, for validation, {@code validationErrors}. {@code type} is {@code
  * urn:saga-commerce:problem:<code>}. Never exposes stack traces, SQL or framework messages.
- * ({@code traceId} is added with OpenTelemetry in Phase 6.)
+ * ({@code traceId} is the current trace, when there is one.)
  */
 @RestControllerAdvice
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {

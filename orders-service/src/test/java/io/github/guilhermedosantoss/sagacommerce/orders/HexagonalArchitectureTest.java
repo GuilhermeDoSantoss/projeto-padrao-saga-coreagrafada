@@ -8,7 +8,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
-/** Dependency rules of ADR-002 (the layers are populated since Phase 2, so empty subjects fail). */
+/** Dependency rules of ADR-002 (every layer has classes, so empty subjects fail). */
 class HexagonalArchitectureTest {
 
     private static final String BASE = "io.github.guilhermedosantoss.sagacommerce.orders";

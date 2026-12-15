@@ -11,7 +11,7 @@ spring:
   task:
     scheduling:
       # Several jobs share this scheduler (purges, reconciliation, DLT gauges): a slow one,
-      # e.g. a DLT gauge waiting on a broker that is down, must not hold up the others (Phase 5 review). The outbox
+      # e.g. a DLT gauge waiting on a broker that is down, must not hold up the others (reliability review). The outbox
       # relay has its own executor.
       pool:
         size: 4
@@ -26,7 +26,7 @@ spring:
       minimum-idle: 1
       connection-timeout: 5000
       # Checking a borrowed connection that went silent (frozen database) must not take Hikari's 5 s default on top of
-      # the pool wait (Phase 5, ReliabilityIT). A query already running on a frozen connection is bounded by
+      # the pool wait (ReliabilityIT). A query already running on a frozen connection is bounded by
       # socketTimeout instead.
       validation-timeout: 2000
       # Blueprint §16: READ COMMITTED everywhere (MySQL defaults to REPEATABLE READ).
@@ -58,7 +58,7 @@ spring:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     analytics-enabled: false # ADR-016: no usage data sent to the vendor
   kafka:
-    # Phase 6: producer and consumer spans; the W3C traceparent header links them across services (ADR-010).
+    # producer and consumer spans; the W3C traceparent header links them across services (ADR-010).
     template:
       observation-enabled: true
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -66,7 +66,7 @@ spring:
     admin:
       auto-create: false # topics are provisioned by messaging-support, with retry
       fail-fast: false
-      # Phase 6: with producer observation on, the first send asks KafkaAdmin for the cluster id (a span attribute)
+      # with producer observation on, the first send asks KafkaAdmin for the cluster id (a span attribute)
       # through a short-lived admin client. With the client defaults the lookup, and the client's close, wait ~30s
       # while the broker is down, blocking the outbox relay (OrderOutboxResilienceIT). 3s keeps it well inside the
       # relay's send-timeout and lease; the lookup is retried later and the id is cached once the broker answers.
@@ -179,7 +179,7 @@ management:
   endpoints:
     web:
       exposure:
-        # Phase 6 (ADR-010, ADR-015): prometheus is read-only metrics for the scraper; no other endpoint is exposed.
+        # ADR-010, ADR-015: prometheus is read-only metrics for the scraper; no other endpoint is exposed.
         include: health,info,prometheus
   metrics:
     tags:

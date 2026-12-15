@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
-/** Phase 3 gate, HTTP side (blueprint §17.2): catalog, balances, idempotent adjustments and RFC 9457 errors. */
+/** Inventory gate, HTTP side (blueprint §17.2): catalog, balances, idempotent adjustments and RFC 9457 errors. */
 class InventoryApiIT extends InventoryIntegrationTest {
 
     @Test

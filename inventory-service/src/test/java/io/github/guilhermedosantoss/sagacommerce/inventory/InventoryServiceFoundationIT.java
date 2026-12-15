@@ -237,7 +237,7 @@ class InventoryServiceFoundationIT {
                     .contains("saga_outbox_events")
                     .contains("application=\"inventory-service\"");
         });
-        // Phase 6 (ADR-015): no other actuator endpoint is reachable over HTTP
+        // ADR-015: no other actuator endpoint is reachable over HTTP
         for (String endpoint : List.of("/actuator/env", "/actuator/beans", "/actuator/metrics", "/actuator/loggers")) {
             assertThat(get(client, endpoint).getStatusCode().value())
                     .as(endpoint)

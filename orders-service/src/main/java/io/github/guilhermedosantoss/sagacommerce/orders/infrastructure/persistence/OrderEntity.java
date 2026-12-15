@@ -55,7 +55,7 @@ class OrderEntity {
     @Column(name = "stock_released_at")
     Instant stockReleasedAt;
 
-    /** Owned by the local reconciliation (Phase 5): written on insert, never by an order update (PEND-F2-08). */
+    /** Owned by the local reconciliation: written on insert, never by an order update (PEND-F2-08). */
     @Column(name = "stalled_since", updatable = false)
     Instant stalledSince;
 

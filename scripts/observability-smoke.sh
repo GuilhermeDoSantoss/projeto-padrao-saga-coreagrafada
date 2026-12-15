@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Observability smoke test (Phase 6, ADR-010) against the running stack:
+# Observability smoke test (ADR-010) against the running stack:
 #   scripts/infra-up.sh core observability
 #   SPRING_PROFILES_ACTIVE=demo,observability scripts/start-services.sh
 #   scripts/observability-smoke.sh

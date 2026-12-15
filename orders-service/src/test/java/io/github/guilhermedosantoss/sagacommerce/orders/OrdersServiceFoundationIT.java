@@ -34,7 +34,7 @@ import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.web.client.RestClient;
 
 /**
- * Phase 1 gate for orders-service: migrations, constraints, health, topics and client settings. The
+ * Foundation gate for orders-service: migrations, constraints, health, topics and client settings. The
  * outbox relay is off so the hand-written outbox rows below stay untouched (relay behaviour is
  * covered by OrderApiIT and OrderOutboxResilienceIT).
  */
@@ -235,7 +235,7 @@ class OrdersServiceFoundationIT {
                     .contains("saga_outbox_events")
                     .contains("application=\"orders-service\"");
         });
-        // Phase 6 (ADR-015): no other actuator endpoint is reachable over HTTP
+        // ADR-015: no other actuator endpoint is reachable over HTTP
         for (String endpoint : List.of("/actuator/env", "/actuator/beans", "/actuator/metrics", "/actuator/loggers")) {
             assertThat(get(client, endpoint).getStatusCode().value())
                     .as(endpoint)

@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Phase 6 (ADR-010): distributed tracing across the three services, observed from the outside with real MySQL,
+ * ADR-010: distributed tracing across the three services, observed from the outside with real MySQL,
  * PostgreSQL, Kafka and Jaeger. The trace id is never taken from the services' own word: it is read from the outbox
  * rows, from the Kafka headers and from Jaeger, and the three must agree.
  *

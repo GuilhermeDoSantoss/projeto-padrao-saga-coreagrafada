@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Demonstration (Phase 5, docs/operations/dlt-runbook.md): an outage longer than the ~91 s retry budget parks the
+# Demonstration (docs/operations/dlt-runbook.md): an outage longer than the ~91 s retry budget parks the
 # event in the dead-letter topic, nothing reprocesses it when the database returns, and the audited replay recovers
 # it once. Runs against the local Compose stack with the services started (scripts/start-services.sh) and the
 # ops-cli jar built. It freezes the PostgreSQL container for about two minutes.

@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Reliability scenarios across the three real services (Phase 5): an outage longer than the retry budget parks the
+ * Reliability scenarios across the three real services: an outage longer than the retry budget parks the
  * event in a dead-letter topic and nothing heals by itself; the audited replay recovers it exactly once; invalid
  * events are never replayed; Kafka and MySQL outages and crashed services recover without losing or duplicating
  * effects. Containers are frozen with {@code docker pause}, the harshest outage: connections are accepted and never
