@@ -125,7 +125,9 @@ class ReliabilityIT extends SagaEndToEndTest {
         UUID order = UUID.randomUUID();
         // produced by the wrong service: a contract violation, the same every time it is read
         republish(
-                "orders.created", order, ordersCreatedOf(order).replace("\"orders-service\"", "\"payments-service\""));
+                "orders.created",
+                order,
+                syntheticOrdersCreated(order).replace("\"orders-service\"", "\"payments-service\""));
 
         try (DltReplayer replayer = replayer()) {
             ReplayDecision parked = awaitParked(replayer, ORDERS_CREATED_DLT, order);
@@ -256,12 +258,17 @@ class ReliabilityIT extends SagaEndToEndTest {
         try {
             order = placeOrder("demo-customer-r6", product, 1, "CREDIT_CARD");
             await().atMost(SAGA).until(() -> "RESERVED".equals(reservationStatus(order)));
+            // only once inventory.reserved left Inventory's outbox: otherwise Payments has nothing to decide on
+            await().atMost(SAGA).untilAsserted(() -> assertThat(outbox(inventoryDb(), order))
+                    .containsExactly("inventory.reserved:SENT"));
             inventory.kill();
         } finally {
             payments.start();
         }
         try {
-            awaitOrderStatus(order, "CANCELLATION_PENDING", SAGA);
+            // the killed Payments member stays in its group until the session timeout (45 s) before the new one
+            // gets the partitions, hence the longer wait
+            awaitOrderStatus(order, "CANCELLATION_PENDING", SAGA.plusSeconds(60));
             sleep(Duration.ofSeconds(3));
             assertThat(orderRow(order).get("status"))
                     .as("never cancelled without the evidence of the release")
@@ -326,6 +333,16 @@ class ReliabilityIT extends SagaEndToEndTest {
                 .as("the event republished must be the one Orders really produced")
                 .hasSize(1);
         return String.valueOf(rows.getFirst().get("payload"));
+    }
+
+    /** A well-formed orders.created for an order that does not exist (only for the invalid-event test). */
+    private static String syntheticOrdersCreated(UUID order) {
+        return """
+                {"eventId":"%s","eventType":"orders.created","schemaVersion":1,"producer":"orders-service",
+                 "aggregateType":"Order","aggregateId":"%s","correlationId":"%s","causationId":null,
+                 "occurredAt":"2026-12-15T10:00:00Z",
+                 "payload":{"orderId":"%s","customerId":"demo-customer-001","productId":"%s","quantity":1,
+                            "paymentType":"PIX"}}""".formatted(UUID.randomUUID(), order, order, order, UUID.randomUUID());
     }
 
     /** Waits until {@code group} committed past {@code record}: it was delivered and processed (or deduplicated). */

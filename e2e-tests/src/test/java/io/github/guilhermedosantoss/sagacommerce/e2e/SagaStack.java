@@ -103,7 +103,10 @@ final class SagaStack {
                 Map.entry("SAGA_MESSAGING_CONSUMER_RETRY_MAX_DELIVERIES", "4"),
                 Map.entry("ORDERS_DB_SOCKET_TIMEOUT_MS", "5000"),
                 Map.entry("PAYMENTS_DB_SOCKET_TIMEOUT_MS", "5000"),
-                Map.entry("INVENTORY_DB_SOCKET_TIMEOUT_SECONDS", "5"));
+                Map.entry("INVENTORY_DB_SOCKET_TIMEOUT_SECONDS", "5"),
+                // a frozen database must turn into a 503 well inside the 10 s HTTP timeout of these tests
+                Map.entry("SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT", "3000"),
+                Map.entry("SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT", "1000"));
         services.put(
                 "orders-service", newService("orders-service", "ORDERS", mysqlUrl("orders_db"), orders, common, logs));
         services.put(
