@@ -1,0 +1,156 @@
+package io.github.guilhermedosantoss.sagacommerce.e2e;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * One service running from its executable jar in its own JVM, exactly as {@code scripts/start-services.sh}
+ * starts it. Output goes to {@code target/e2e-logs/<service>.log}, kept as evidence.
+ */
+final class ServiceProcess {
+
+    private static final HttpClient HTTP =
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+
+    private final String name;
+    private final int port;
+    private final Map<String, String> environment;
+    private final Path log;
+    private Process process;
+    private boolean logStarted;
+
+    ServiceProcess(String name, int port, Map<String, String> environment, Path logDirectory) {
+        this.name = name;
+        this.port = port;
+        this.environment = Map.copyOf(environment);
+        this.log = logDirectory.resolve(name + ".log");
+    }
+
+    String name() {
+        return name;
+    }
+
+    URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    /** Starts the JVM and waits until the readiness probe answers 200. */
+    void start() {
+        Path jar = executableJar(name);
+        ProcessBuilder builder = new ProcessBuilder(
+                        List.of(javaExecutable(), "-Xmx256m", "-XX:+UseSerialGC", "-jar", jar.toString()))
+                .redirectErrorStream(true)
+                // a fresh log per test run; a restart inside the run appends, so the log shows both lives
+                .redirectOutput(
+                        logStarted
+                                ? ProcessBuilder.Redirect.appendTo(log.toFile())
+                                : ProcessBuilder.Redirect.to(log.toFile()));
+        logStarted = true;
+        builder.environment().putAll(environment);
+        try {
+            Files.createDirectories(log.getParent());
+            process = builder.start();
+        } catch (IOException ex) {
+            throw new IllegalStateException("cannot start " + name, ex);
+        }
+        awaitReady(Duration.ofSeconds(120));
+    }
+
+    /** Stops the JVM gracefully (SIGTERM), as an orchestrator would, and waits for it to exit. */
+    void stop() {
+        if (process == null || !process.isAlive()) {
+            return;
+        }
+        process.destroy();
+        try {
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                process.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+        }
+    }
+
+    private void awaitReady(Duration timeout) {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadline) {
+            if (!process.isAlive()) {
+                throw new IllegalStateException(name + " exited during startup:\n" + tail());
+            }
+            if (readinessStatus() == 200) {
+                return;
+            }
+            sleep(500);
+        }
+        throw new IllegalStateException(name + " not ready after " + timeout + ":\n" + tail());
+    }
+
+    private int readinessStatus() {
+        try {
+            return HTTP.send(
+                            HttpRequest.newBuilder(uri("/actuator/health/readiness"))
+                                    .timeout(Duration.ofSeconds(2))
+                                    .build(),
+                            HttpResponse.BodyHandlers.discarding())
+                    .statusCode();
+        } catch (IOException ex) {
+            return -1; // not listening yet
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private String tail() {
+        try {
+            List<String> lines = Files.readAllLines(log, StandardCharsets.UTF_8);
+            return String.join("\n", lines.subList(Math.max(0, lines.size() - 40), lines.size()));
+        } catch (IOException ex) {
+            return "(no log: " + ex + ")";
+        }
+    }
+
+    /**
+     * The repackaged jar of this build: {@code <service>-<saga.version>.jar}, set by the module's Failsafe
+     * configuration, so a jar of another version left in {@code target/} is never picked by accident.
+     */
+    private static Path executableJar(String service) {
+        String version = System.getProperty("saga.version");
+        if (version == null) {
+            throw new IllegalStateException("saga.version is not set; run the E2E tests through Maven (Failsafe)");
+        }
+        Path jar = Path.of(System.getProperty("saga.root", ".."))
+                .resolve(service)
+                .resolve("target")
+                .resolve(service + "-" + version + ".jar");
+        if (!Files.isRegularFile(jar)) {
+            throw new IllegalStateException(
+                    jar.toAbsolutePath() + " not found; build the services first (./mvnw verify)");
+        }
+        return jar;
+    }
+
+    private static String javaExecutable() {
+        return Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+}
