@@ -42,6 +42,8 @@ final class InMemoryPayments
     final Deque<Object> scriptedAuthorize = new ArrayDeque<>();
     /** Payments whose result cannot be stored (simulates a database failure inside {@code finish}). */
     final Set<PaymentId> failingSaves = new HashSet<>();
+    /** Idempotency keys whose status query fails as unavailable (no answer). */
+    final Set<String> unavailableFor = new HashSet<>();
 
     @Override
     public void register(EventReceipt receipt, OrderId orderId) {
@@ -152,6 +154,9 @@ final class InMemoryPayments
     @Override
     public ProviderStatus status(String idempotencyKey) {
         providerCalls.add("status:" + idempotencyKey);
+        if (unavailableFor.contains(idempotencyKey)) {
+            throw new ProviderCallException("provider unavailable");
+        }
         PaymentDecision recorded = providerRecords.get(idempotencyKey);
         return recorded == null ? new ProviderStatus.NotFound() : new ProviderStatus.Found(recorded);
     }
