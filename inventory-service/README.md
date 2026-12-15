@@ -7,6 +7,8 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 | Item | Estado |
 |---|---|
 | Aplicação Spring Boot, health, liveness (com `outboxRelay`) e readiness | ✅ Validado |
+| Porta de gerenciamento (`INVENTORY_MANAGEMENT_PORT`, padrão `9082`): `health`, `info` e `prometheus`; a API escuta só em `127.0.0.1` (`SERVER_ADDRESS`) e responde 404 em `/actuator/**` | ✅ Validado (revisão final) |
+| Limite do corpo das requisições (`saga.http.max-request-body`, 16 KB): 413 `PAYLOAD_TOO_LARGE` | ✅ Validado (revisão final) |
 | Domínio: `Product`, `StockLevel`, `StockReservation`, `ReservationPolicy`, invariantes INV-01 a INV-04 | ✅ Validado (testes unitários) |
 | Migrations `0003`–`0006`: `products`, `stock_levels`, `stock_reservations` (`UNIQUE(order_id)`), `stock_adjustments` | ✅ Validado (Testcontainers e smoke) |
 | Consumo de `orders.created`: decisão durável `RESERVED` ou `REJECTED` por pedido | ✅ Validado com Kafka real |

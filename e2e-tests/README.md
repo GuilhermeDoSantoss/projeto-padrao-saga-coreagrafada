@@ -37,7 +37,7 @@ As senhas dos bancos são geradas a cada execução e não são gravadas em nenh
 | `SagaObservabilityIT` | Rejeição e compensação no trace | Fluxo de estoque insuficiente e de pagamento recusado: `order.cancel-on-rejection`, `stock.release` (desfecho `RELEASED`), `order.begin-cancellation` e `order.complete-cancellation` no trace do pedido |
 | `SagaObservabilityIT` | Pedidos concorrentes | Dois pedidos simultâneos têm traces distintos e nenhum span de um cita o outro |
 | `SagaObservabilityIT` | Backend de traces fora | Com o Jaeger congelado, o pedido é confirmado, a reserva confirmada e há um único pagamento |
-| `SagaObservabilityIT` | Métricas e cardinalidade | `/actuator/prometheus` dos três serviços com as métricas da saga; nenhum id de pedido, pagamento ou trace como label; `/actuator/env` responde 404 |
+| `SagaObservabilityIT` | Métricas e cardinalidade | `/actuator/prometheus` dos três serviços, na porta de gerenciamento, com as métricas da saga; nenhum id de pedido, pagamento ou trace como label; `/actuator/env` responde 404; a porta da API responde 404 em `/actuator/prometheus` |
 
 ## Como executar
 

@@ -7,6 +7,8 @@ Dono do **pedido** e do estado da saga visto pelo cliente. Porta de desenvolvime
 | Item | Estado |
 |---|---|
 | Aplicação Spring Boot, health, liveness e readiness | ✅ Validado (Fase 1) |
+| Porta de gerenciamento (`ORDERS_MANAGEMENT_PORT`, padrão `9081`): `health`, `info` e `prometheus`; a API escuta só em `127.0.0.1` (`SERVER_ADDRESS`) e responde 404 em `/actuator/**` | ✅ Validado (revisão final) |
+| Limite do corpo das requisições (`saga.http.max-request-body`, 16 KB): 413 `PAYLOAD_TOO_LARGE`, inclusive com corpo *chunked*; invariante INV-14 de `CANCELLATION_PENDING` (domínio e CHECK da migration 0008); contratos dos 4 eventos consumidos testados contra o JSON Schema e o desserializador | ✅ Validado (revisão final) |
 | Aggregate `Order`, value objects e máquina de estados (todas as transições do [state-machines.md](../docs/architecture/state-machines.md#1-order-orders-service)) | ✅ Validado (Fase 2, testes de domínio) |
 | `POST /api/v1/orders` e `GET /api/v1/orders/{orderId}` com Bean Validation, RFC 9457 e OpenAPI | ✅ Validado |
 | Idempotência HTTP durável (`Idempotency-Key`, fingerprint SHA-256, replay, 409, concorrência, retenção de 7 dias) | ✅ Validado |

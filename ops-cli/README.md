@@ -37,6 +37,8 @@ scripts/ops-cli.sh inventory
 | A auditoria é relida antes de cada `STARTED` (dois operadores ao mesmo tempo) | `DltReplayer.replayOne` |
 | Mesma key (`orderId`), mesmo value (mesmo `eventId`, `correlationId`, `causationId`, `schemaVersion`) e headers de negócio; os `kafka_dlt-*` são retirados e os `x-replay-*` acrescentados | `DltReplayer` |
 | Produtor idempotente com `acks=all` e `delivery.timeout.ms` (20 s) menor que a espera (30 s) | `DltReplayer` |
+| O destino é o tópico que dá nome à DLT (`<origem>.<serviço>.dlt`); um cabeçalho `kafka_dlt-original-topic` que não bate vira `MANUAL` (revisão final, achado F5) | `ReplayPolicy` |
+| A ferramenta só fala com o Kafka: ArchUnit proíbe `java.sql` e dependência dos serviços, então todo replay passa pela Inbox e pelo caso de uso | `OpsCliArchitectureTest` |
 | Portão de prontidão **obrigatório** antes de publicar, a menos que o operador escreva `--skip-ready-check` (auditoria D6) | `ReadinessCheck`, `OpsCli.replay` |
 
 Um replay repetido seria descartado de qualquer forma pela Inbox do consumidor (mesmo `eventId`, [ADR-006](../docs/adr/ADR-006-transactional-inbox-idempotency.md)).

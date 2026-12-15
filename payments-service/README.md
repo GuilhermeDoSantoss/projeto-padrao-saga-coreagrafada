@@ -7,6 +7,8 @@ Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado*
 | Item | Estado |
 |---|---|
 | Aplicação Spring Boot, health, liveness e readiness | ✅ Validado (Fase 1) |
+| Porta de gerenciamento (`PAYMENTS_MANAGEMENT_PORT`, padrão `9083`): `health`, `info` e `prometheus`; a API escuta só em `127.0.0.1` (`SERVER_ADDRESS`) e responde 404 em `/actuator/**` | ✅ Validado (revisão final) |
+| Revisão final: consulta de status com o **valor** registrado pelo provedor (outro valor → revisão manual `PROVIDER_AMOUNT_MISMATCH`); erros do provedor expostos só como códigos estáveis; conferência com *settle lag* que não pula commits tardios nem para num pagamento sem resposta; worker que drena o backlog (antes, ~10 pagamentos/s) | ✅ Validado (unitários, `PaymentFlowIT`, `PaymentWorkerIT`, benchmark) |
 | Aggregate `Payment` (`PENDING`, `PROCESSING`, `AUTHORIZED`, `DENIED`, `UNKNOWN`) e invariantes | ✅ Validado (unitários + CHECKs no banco) |
 | Consumer de `inventory.reserved` com Inbox, validação do contrato e DLT | ✅ Validado (Testcontainers) |
 | Worker em duas etapas (claim com `SKIP LOCKED` + lease, chamada ao provedor fora de transação, fencing) | ✅ Validado |
@@ -54,9 +56,9 @@ Cenários de falha (somente nos perfis `demo` e `test`), escolhidos pelo prefixo
 | `KAFKA_BOOTSTRAP_SERVERS` | Padrão `localhost:9092` |
 | `PAYMENTS_SERVICE_PORT` | Padrão `8083` |
 | `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger e os cenários `sim-*`; sem perfil, ficam desligados |
-| `saga.payments.worker.*` | Intervalo (1s), lote (10) e lease (30s) do worker |
+| `saga.payments.worker.*` | Intervalo (1s), lote (10), lease (30s) e `max-batches-per-poll` (50: um lote cheio é seguido de outro na hora, até esse número por ciclo) |
 | `saga.payments.unknown.*` | Reconciliação de `UNKNOWN`: 5s até 5 min; revisão manual depois de 30 min (sem virar recusa) |
-| `saga.payments.reconciliation.*` | A cada `interval` (1 min): atrasos depois de `overdue-after` (1 min) e conferência com o provedor na `check-window` (1 h, até 200) |
+| `saga.payments.reconciliation.*` | A cada `interval` (1 min): atrasos depois de `overdue-after` (1 min) e conferência com o provedor na `check-window` (1 h, até 200), só de pagamentos finalizados há mais de `settle-lag` (1 min) |
 | `PAYMENTS_DB_SOCKET_TIMEOUT_MS` | Timeout de socket do MySQL, padrão `30000` |
 
 ## Testes

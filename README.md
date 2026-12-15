@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as **Fases 0 a 6 estão integradas e validadas em `main`** (Fase 6 pelo [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40), merge `db544e5`, com os 4 checks verdes). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. A Fase 6 acrescentou a **observabilidade**: um trace por pedido atravessando os três serviços e o outbox, logs no Loki, métricas no Prometheus e 4 dashboards no Grafana. **Baseline de `main` (`db544e5`): 487 testes verdes** no CI de push e de novo no Claude Code sobre o código integrado (278 unitários e de arquitetura + 186 de integração + 23 E2E). A **Fase 7** (revisão final e portfólio) está planejada no [checklist](docs/PROJECT_CHECKLIST.md#fase-7--revisão-final-de-engenharia-e-portfólio--não-iniciada-plano-fechado-em-2026-12-15) e só começa com autorização. Este README separa o que está **validado** do que está **projetado**.
+> **Estado atual:** as **Fases 0 a 6 estão integradas e validadas em `main`** (Fase 6 pelo [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40), merge `db544e5`, com os 4 checks verdes). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. A Fase 6 acrescentou a **observabilidade**: um trace por pedido atravessando os três serviços e o outbox, logs no Loki, métricas no Prometheus e 4 dashboards no Grafana. A revisão final está em andamento: as correções estão integradas (`main` `06b978b`, 512 testes verdes no CI), e a revisão de segurança, arquitetura, performance e SLOs foi validada com **550 testes verdes**, benchmarks e alertas na stack real ([checklist](docs/PROJECT_CHECKLIST.md#fase-7--revisão-final-de-engenharia-e-portfólio); [baseline de performance](docs/testing/evidence/performance-baseline.md); [SLOs](docs/operations/slos.md)). Este README separa o que está **validado** do que está **projetado**.
 
 ---
 
@@ -336,7 +336,7 @@ O `start-services.sh` usa o perfil `demo` por padrão (Swagger e cenários de fa
 
 | Serviço | Endpoint | Status |
 |---|---|---|
-| Os três | `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` | **Validado** |
+| Os três (porta de gerenciamento: 9081, 9082 e 9083) | `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info`, `/actuator/prometheus`; na porta da API, `/actuator/**` responde 404 | **Validado** |
 | Orders | `POST /api/v1/orders` (header `Idempotency-Key`), `GET /api/v1/orders/{orderId}`; OpenAPI em `/swagger-ui.html` (perfil `demo`) | **Validado** (Fase 2) |
 | Inventory | `POST/GET /api/v1/products` (paginado), `GET /api/v1/products/{id}`, `GET /api/v1/products/{id}/stock`, `POST /api/v1/products/{id}/stock/adjustments` (header `Idempotency-Key`), `GET /api/v1/stock-reservations?orderId=`; OpenAPI em `/swagger-ui.html` (perfil `demo`) | **Validado** (Fase 3) |
 | Payments | `GET /api/v1/payments?orderId=` (somente leitura operacional, com as tentativas); OpenAPI em `/swagger-ui.html` (perfil `demo`) | **Validado** (Fase 4) |
@@ -456,7 +456,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 - **`Idempotency-Key` com escopo global**: sem identidade autenticada, a chave não é associada a um cliente. Com autenticação, a chave passa a ser `(principal, chave)`.
 - **Swagger UI e `/v3/api-docs` só no perfil `demo`** (resolvido na Fase 4, PEND-F2-03): sem perfil, os três serviços respondem `404`. Os cenários de falha do provedor simulado (`sim-*`) também só existem nos perfis `demo` e `test`.
 - **Ajustes de estoque sem autenticação**, como toda a API da v1. A chave do ajuste não expira: a linha em `stock_adjustments` é a trilha de auditoria.
-- **Actuator HTTP**: só `health`, `info` e `prometheus` (Fase 6, testado). Em produção, `/actuator/prometheus` deve ficar numa porta de gerência ou rede interna. O Grafana exige login (senha gerada no `.env`).
+- **Actuator HTTP**: só `health`, `info` e `prometheus`, numa porta de gerenciamento separada da API (9081 a 9083); a API escuta só em `127.0.0.1` e limita o corpo das requisições a 16 KB (testado). O Grafana exige login (senha gerada no `.env`).
 - **Licença do repositório**: ainda não definida (ver [decisões pendentes](docs/PROJECT_CHECKLIST.md#10-decisões-pendentes)).
 
 ## 27. Status de implementação
@@ -470,7 +470,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | 4 | Payments e Saga completa | **Validada** (CI do PR com os 4 jobs verdes) | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) → `main` (integrado, merge `cf248f0`) |
 | 5 | Reliability Engineering | **Validada** (CI do PR com os 4 jobs verdes; `main` verde depois do merge) | [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) → `main` (integrado, merge `a1a4bd6`) |
 | 6 | Observability Engineering | **Validada** (CI do PR com os 4 jobs verdes; `main` **verde** depois do merge) | [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) → `main` (integrado, merge `db544e5`) |
-| 7 | Revisão final e portfólio | Não iniciada; plano com critérios de aceite no [checklist](docs/PROJECT_CHECKLIST.md#fase-7--revisão-final-de-engenharia-e-portfólio--não-iniciada-plano-fechado-em-2026-12-15) | — |
+| 7 | Revisão final e portfólio | Em andamento: correções integradas; segurança, arquitetura, performance e SLOs validados e em revisão; apresentação pendente ([checklist](docs/PROJECT_CHECKLIST.md#fase-7--revisão-final-de-engenharia-e-portfólio)) | — |
 
 ## 28. Roadmap
 
