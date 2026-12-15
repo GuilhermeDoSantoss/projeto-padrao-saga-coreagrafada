@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+# Supply chain (A-F9): third-party actions are pinned to a commit (the tag in the comment is the release it was
+# resolved from with git ls-remote; a tag can be moved, a commit cannot), checkouts do not keep the token in
+# .git/config, the gitleaks image is pinned by digest and the wrapper verifies the Maven distribution's SHA-256.
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -19,8 +23,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
@@ -29,7 +35,7 @@ jobs:
       # from Maven Central, which answered HTTP 429 (runs 49425382626 and 49426960539). The fallback restores the
       # closest earlier cache; Maven still resolves the exact versions the POMs ask for.
       - name: Cache the local Maven repository (falls back to the closest earlier cache when a pom.xml changes)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
@@ -38,7 +44,7 @@ jobs:
             maven-repository-${{ runner.os }}-
             setup-java-${{ runner.os }}-x64-maven-
       - name: Cache the Maven distribution used by the wrapper
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -52,7 +58,7 @@ jobs:
         run: ./mvnw -B -ntp -DskipITs verify
       - name: Upload unit test reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: surefire-reports
           path: "**/target/surefire-reports/"
@@ -64,8 +70,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
@@ -74,7 +82,7 @@ jobs:
       # from Maven Central, which answered HTTP 429 (runs 49425382626 and 49426960539). The fallback restores the
       # closest earlier cache; Maven still resolves the exact versions the POMs ask for.
       - name: Cache the local Maven repository (falls back to the closest earlier cache when a pom.xml changes)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
@@ -83,7 +91,7 @@ jobs:
             maven-repository-${{ runner.os }}-
             setup-java-${{ runner.os }}-x64-maven-
       - name: Cache the Maven distribution used by the wrapper
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/wrapper/dists
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -93,14 +101,14 @@ jobs:
         run: ./mvnw -B -ntp verify
       - name: Upload integration test reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failsafe-reports
           path: "**/target/failsafe-reports/"
           if-no-files-found: warn
       - name: Upload coverage reports (JaCoCo, unit + integration)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-reports
           path: "**/target/site/jacoco/"
@@ -111,10 +119,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Scan full git history
         run: >
-          docker run --rm -v "$PWD:/repo:ro" -w /repo zricethezav/gitleaks:v8.30.1
+          docker run --rm -v "$PWD:/repo:ro" -w /repo zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git . --redact --no-banner --verbose

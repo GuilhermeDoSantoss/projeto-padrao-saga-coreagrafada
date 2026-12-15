@@ -7,7 +7,7 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 command -v docker >/dev/null || die "docker is required to run gitleaks"
 
-GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1" # official image, Docker Hub mirror of ghcr.io/gitleaks/gitleaks
+GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f" # official image, Docker Hub mirror of ghcr.io/gitleaks/gitleaks
 gitleaks() {
     docker run --rm -v "$REPO_ROOT:/repo:ro" -w /repo "$GITLEAKS_IMAGE" "$@"
 }
