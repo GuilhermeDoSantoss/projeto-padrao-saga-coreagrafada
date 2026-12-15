@@ -75,6 +75,18 @@
 
 Fontes Mermaid editáveis deste e dos outros diagramas: [docs/architecture/diagrams.md](docs/architecture/diagrams.md).
 
+### Por que coreografia (e quando orquestrar)
+
+| | Coreografia (este projeto) | Orquestração |
+|---|---|---|
+| Quem decide o próximo passo | Cada serviço, ao reagir a um fato | Um orquestrador central envia comandos |
+| Acoplamento | Só aos contratos de evento | Ao orquestrador, que conhece o fluxo inteiro |
+| Visibilidade do fluxo | Distribuída: exige tracing e reconciliação | Explícita num lugar só |
+| Mudar o fluxo | Muda contratos em vários serviços | Muda o orquestrador |
+| Indicada quando | Poucos passos, fluxo linear e estável | Muitos passos, ramificações, fluxo que muda com frequência |
+
+Aqui o fluxo tem três participantes e é linear, por isso a coreografia ([ADR-001](docs/adr/ADR-001-choreographed-saga.md)). Ela elimina o orquestrador como ponto de falha, mas não elimina o Kafka e os bancos, e cobra seu preço em observabilidade, compensações e reconciliação, tratados abaixo.
+
 ## Os três desfechos da Saga
 
 A autorização do pagamento é a **transação pivô**: antes dela, tudo é compensável; depois dela, o pedido só avança. O cliente recebe `201 Created` quando o pedido é **gravado**, não quando a saga termina, e acompanha o estado pelo `GET /api/v1/orders/{orderId}`.
