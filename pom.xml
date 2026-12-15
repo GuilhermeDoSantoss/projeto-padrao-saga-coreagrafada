@@ -48,6 +48,9 @@
         <palantir-java-format.version>2.81.0</palantir-java-format.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+        <!-- Phase 6 (ADR-010): OTLP log export. The instrumentation line 2.34.x targets OpenTelemetry API 1.68.0, the
+             version managed by Spring Boot 4.2.0; the "-alpha" suffix marks the instrumentation API, not the appender. -->
+        <opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
     </properties>
 
     <dependencyManagement>
@@ -71,6 +74,11 @@
                 <groupId>com.networknt</groupId>
                 <artifactId>json-schema-validator</artifactId>
                 <version>${json-schema-validator.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry.instrumentation</groupId>
+                <artifactId>opentelemetry-logback-appender-1.0</artifactId>
+                <version>${opentelemetry-logback-appender.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
