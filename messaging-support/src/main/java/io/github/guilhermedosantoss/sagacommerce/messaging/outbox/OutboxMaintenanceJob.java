@@ -3,6 +3,7 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.outbox;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
@@ -23,6 +24,10 @@ public final class OutboxMaintenanceJob {
     private final OutboxMaintenanceProperties properties;
     private final Clock clock;
     private final AtomicReference<OutboxBacklog> backlog = new AtomicReference<>(OutboxBacklog.EMPTY);
+    // Measured when the snapshot is taken, the only moment it is true: computed at scrape time, the age of an event
+    // published right after the snapshot kept growing until the next refresh (up to backlog-interval, 30 s; the
+    // final review benchmark showed 29 s while the measured publication delay was 0.5 s at p95).
+    private final AtomicReference<Duration> oldestPendingAge = new AtomicReference<>(Duration.ZERO);
 
     public OutboxMaintenanceJob(
             OutboxMaintenance maintenance, OutboxMaintenanceProperties properties, Clock clock, MeterRegistry meters) {
@@ -33,11 +38,12 @@ public final class OutboxMaintenanceJob {
             gauge(meters, "PENDING", () -> backlog.get().pending());
             gauge(meters, "IN_FLIGHT", () -> backlog.get().inFlight());
             gauge(meters, "PARKED", () -> backlog.get().parked());
-            Gauge.builder("saga.outbox.oldest.pending.age", () -> backlog.get()
-                            .oldestPendingAge(this.clock.instant())
-                            .toSeconds())
+            Gauge.builder(
+                            "saga.outbox.oldest.pending.age",
+                            () -> oldestPendingAge.get().toSeconds())
                     .baseUnit("seconds")
-                    .description("Age of the oldest outbox event not yet acknowledged by the broker")
+                    .description("Age of the oldest outbox event not yet acknowledged by the broker, when the backlog "
+                            + "was last measured (every backlog-interval)")
                     .register(meters);
         }
     }
@@ -63,6 +69,7 @@ public final class OutboxMaintenanceJob {
         try {
             OutboxBacklog current = maintenance.backlog();
             backlog.set(current);
+            oldestPendingAge.set(current.oldestPendingAge(clock.instant()));
             if (current.parked() > 0) {
                 log.warn(
                         "Outbox has {} PARKED event(s): they will never be published without an operator "

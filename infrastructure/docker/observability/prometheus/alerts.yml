@@ -108,7 +108,9 @@ groups:
     rules:
       - alert: OutboxEventsWaiting
         # By age, not by count: a count grows with load (rate x relay delay) and fires without a fault (N3).
-        # DEMO threshold 2 min; the benchmark's p95 publication delay is in performance-baseline.md.
+        # The age is measured every 30 s (backlog-interval) and reported as measured. Threshold 2 min: the benchmark
+        # measured a publication delay of 0.5-0.6 s at p95 and 22 s at p95 across a 30 s broker freeze
+        # (docs/testing/evidence/performance-baseline.md).
         expr: max by (service) (saga_outbox_oldest_pending_age_seconds) > 120
         for: 1m
         labels:

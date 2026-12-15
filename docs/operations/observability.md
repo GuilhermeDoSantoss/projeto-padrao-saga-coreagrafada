@@ -225,7 +225,7 @@ mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).
 | Métrica Prometheus | Significado |
 |---|---|
 | `saga_outbox_events{status}` | linhas **atuais** do outbox ainda não confirmadas pelo broker, por estado (`PENDING`, `IN_FLIGHT`, `PARKED`; linhas `SENT` não são contadas) — não é volume histórico |
-| `saga_outbox_oldest_pending_age_seconds` | idade do evento não publicado mais antigo |
+| `saga_outbox_oldest_pending_age_seconds` | idade do evento não publicado mais antigo, medida a cada 30 s (`backlog-interval`) e publicada como medida (até a revisão final era recalculada no *scrape* e crescia até 30 s depois de o evento já ter sido publicado) |
 | `saga_dlt_records{topic}` | registros **retidos** em cada DLT (estado atual, não volume) |
 | `saga_orders_stalled{status}` | pedidos não terminais sem progresso |
 | `saga_inventory_reservations_aged`, `saga_inventory_invariant_violations` | diagnóstico do Inventory |
