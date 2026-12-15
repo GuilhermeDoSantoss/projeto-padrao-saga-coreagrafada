@@ -56,11 +56,13 @@ scripts/smoke-test.sh --with-services
 
 ## 4. Endpoints de gerenciamento
 
-| Serviço | Health | Liveness | Readiness |
+Desde a revisão final, o Actuator fica numa **porta de gerenciamento** própria; a porta da API devolve 404 em `/actuator/**`. No Linux, `scripts/start-services.sh` liga essa porta ao *gateway* da bridge do Docker, onde o Prometheus a alcança; use `scripts/lib.sh` → `management_url <serviço> <caminho>` para montar a URL.
+
+| Serviço | Porta da API (loopback) | Porta de gerenciamento | Health, liveness e readiness |
 |---|---|---|---|
-| orders | `localhost:8081/actuator/health` | `/actuator/health/liveness` | `/actuator/health/readiness` |
-| inventory | `localhost:8082/actuator/health` | idem | idem |
-| payments | `localhost:8083/actuator/health` | idem | idem |
+| orders | 8081 | 9081 | `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` |
+| inventory | 8082 | 9082 | idem |
+| payments | 8083 | 9083 | idem |
 
 - `health` mostra o status de cada componente (`db`, `kafkaBroker`, `kafkaTopics`, `diskSpace`...) **sem detalhes** (`show-details=never`).
 - **Readiness = `readinessState` + `db`.** O Kafka fica fora de propósito: com o broker indisponível, o serviço continua *ready*, e o `health` geral responde 503 com `kafkaBroker` DOWN. Comportamento validado por `KafkaOutageIT` e no teste ao vivo (evidências, seção 5).
