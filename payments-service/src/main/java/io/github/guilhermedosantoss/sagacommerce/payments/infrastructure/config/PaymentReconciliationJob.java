@@ -29,7 +29,7 @@ final class PaymentReconciliationJob {
 
     private final ReconcilePaymentsUseCase reconcile;
     private final AtomicReference<PaymentReconciliationReport> last =
-            new AtomicReference<>(new PaymentReconciliationReport(new PaymentBacklog(0, 0, 0, 0), 0, List.of()));
+            new AtomicReference<>(new PaymentReconciliationReport(new PaymentBacklog(0, 0, 0, 0), 0, List.of(), 0, 0));
 
     PaymentReconciliationJob(
             ReconcilePaymentsUseCase reconcile, MeterRegistry meters, ObjectProvider<SagaStepObserver> steps) {
@@ -56,6 +56,11 @@ final class PaymentReconciliationJob {
                 "saga.payments.provider.mismatches",
                 "Final decisions the provider does not confirm",
                 () -> last.get().mismatches().size());
+        gauge(
+                meters,
+                "saga.payments.provider.unanswered",
+                "Finalized payments the provider has not confirmed yet (asked again on the next runs)",
+                () -> last.get().unanswered());
     }
 
     @Scheduled(
@@ -84,6 +89,11 @@ final class PaymentReconciliationJob {
                     "{} UNKNOWN payment(s) flagged for manual review; they keep reconciling and are never turned"
                             + " into a refusal (runbook: docs/operations/dlt-runbook.md)",
                     backlog.manualReview());
+        }
+        if (report.expiredUnconfirmed() > 0) {
+            log.warn(
+                    "{} finalized payment(s) left the check window without any answer from the provider: not confirmed",
+                    report.expiredUnconfirmed());
         }
         report.mismatches()
                 .forEach(m -> log.error(

@@ -62,10 +62,10 @@ public final class SimulatedPaymentProvider implements PaymentProviderPort {
     public PaymentDecision authorize(AuthorizationRequest request) {
         String customer = request.customerId().value();
         String key = request.idempotencyKey();
-        Optional<PaymentDecision> previous = find(key);
+        Optional<ProviderStatus.Found> previous = find(key);
         if (previous.isPresent()) {
             requireSameAmount(key, request.amount().amountCents());
-            return previous.get(); // idempotent: the same key never charges twice
+            return previous.get().decision(); // idempotent: the same key never charges twice
         }
         if (scenario(customer, UNAVAILABLE) && registerFailure(key) <= settings.unavailableFailures()) {
             throw new ProviderCallException("simulated provider unavailable (nothing recorded)");
@@ -83,9 +83,7 @@ public final class SimulatedPaymentProvider implements PaymentProviderPort {
 
     @Override
     public ProviderStatus status(String idempotencyKey) {
-        return find(idempotencyKey)
-                .<ProviderStatus>map(ProviderStatus.Found::new)
-                .orElseGet(ProviderStatus.NotFound::new);
+        return find(idempotencyKey).<ProviderStatus>map(found -> found).orElseGet(ProviderStatus.NotFound::new);
     }
 
     private PaymentDecision decide(AuthorizationRequest request) {
@@ -104,13 +102,15 @@ public final class SimulatedPaymentProvider implements PaymentProviderPort {
         return settings.scenariosEnabled() && customerId.startsWith(prefix);
     }
 
-    private Optional<PaymentDecision> find(String key) {
-        return jdbc.sql(
-                        "SELECT outcome, decline_reason, provider_reference FROM sim_provider_transactions WHERE idempotency_key = ?")
+    private Optional<ProviderStatus.Found> find(String key) {
+        return jdbc.sql("SELECT outcome, decline_reason, provider_reference, amount_cents"
+                        + " FROM sim_provider_transactions WHERE idempotency_key = ?")
                 .param(key)
-                .query((rs, row) -> "APPROVED".equals(rs.getString("outcome"))
-                        ? (PaymentDecision) new PaymentDecision.Approved(rs.getString("provider_reference"))
-                        : new PaymentDecision.Declined(DenialReason.valueOf(rs.getString("decline_reason"))))
+                .query((rs, row) -> new ProviderStatus.Found(
+                        "APPROVED".equals(rs.getString("outcome"))
+                                ? (PaymentDecision) new PaymentDecision.Approved(rs.getString("provider_reference"))
+                                : new PaymentDecision.Declined(DenialReason.valueOf(rs.getString("decline_reason"))),
+                        rs.getLong("amount_cents")))
                 .optional();
     }
 
@@ -136,7 +136,7 @@ public final class SimulatedPaymentProvider implements PaymentProviderPort {
                     .update());
             return decision;
         } catch (DuplicateKeyException concurrentFirstCall) {
-            return find(key).orElseThrow(() -> concurrentFirstCall);
+            return find(key).map(ProviderStatus.Found::decision).orElseThrow(() -> concurrentFirstCall);
         }
     }
 

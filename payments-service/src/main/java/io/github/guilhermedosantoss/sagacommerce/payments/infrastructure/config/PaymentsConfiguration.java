@@ -142,6 +142,7 @@ class PaymentsConfiguration {
                 clock,
                 reconciliation.overdueAfter(),
                 reconciliation.checkWindow(),
-                reconciliation.checkLimit());
+                reconciliation.checkLimit(),
+                reconciliation.settleLag());
     }
 }

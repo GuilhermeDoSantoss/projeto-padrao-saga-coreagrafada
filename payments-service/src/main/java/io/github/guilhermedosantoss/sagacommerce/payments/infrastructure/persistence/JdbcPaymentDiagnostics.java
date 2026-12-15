@@ -46,14 +46,16 @@ class JdbcPaymentDiagnostics implements PaymentDiagnostics {
     }
 
     @Override
-    public List<FinalizedPayment> finalizedAfter(Instant afterFinalizedAt, PaymentId afterPaymentId, int limit) {
+    public List<FinalizedPayment> finalizedAfter(
+            Instant afterFinalizedAt, PaymentId afterPaymentId, Instant finalizedUntil, int limit) {
         // a null position id starts at afterFinalizedAt inclusive: no UUID sorts below sixteen zero bytes
         byte[] afterId = afterPaymentId == null ? new byte[16] : bytes(afterPaymentId.value());
         return jdbc.query(
                 """
-                SELECT id, status, provider_idempotency_key, finalized_at FROM payments
+                SELECT id, status, provider_idempotency_key, finalized_at, amount_cents FROM payments
                  WHERE status IN ('AUTHORIZED', 'DENIED')
                    AND (finalized_at > ? OR (finalized_at = ? AND id > ?))
+                   AND finalized_at <= ?
                  ORDER BY finalized_at, id
                  LIMIT ?
                 """,
@@ -61,10 +63,12 @@ class JdbcPaymentDiagnostics implements PaymentDiagnostics {
                         new PaymentId(uuid(rs, "id")),
                         PaymentStatus.valueOf(rs.getString("status")),
                         rs.getString("provider_idempotency_key"),
-                        instant(rs, "finalized_at")),
+                        instant(rs, "finalized_at"),
+                        rs.getLong("amount_cents")),
                 utc(afterFinalizedAt),
                 utc(afterFinalizedAt),
                 afterId,
+                utc(finalizedUntil),
                 limit);
     }
 }

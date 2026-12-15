@@ -24,12 +24,15 @@ public record PaymentsProperties(
      * @param overdueAfter a PENDING or UNKNOWN payment due for longer than this means the worker is not keeping up
      * @param checkWindow finalized payments checked against the provider (by status query) on each run
      * @param checkLimit payments checked per run
+     * @param settleLag payments finalized more recently than this are checked on a later run (their transaction may
+     *     not have committed yet)
      */
     public record Reconciliation(
             @DefaultValue("1m") Duration interval,
             @DefaultValue("1m") Duration overdueAfter,
             @DefaultValue("1h") Duration checkWindow,
-            @DefaultValue("200") int checkLimit) {}
+            @DefaultValue("200") int checkLimit,
+            @DefaultValue("1m") Duration settleLag) {}
 
     /**
      * @param retention how long a processed event stays deduplicated; longer than the DLT retention plus a replay

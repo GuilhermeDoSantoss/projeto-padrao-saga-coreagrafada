@@ -41,7 +41,13 @@ import org.springframework.test.context.TestPropertySource;
  * workers, a crash after the provider answered, and a worker fenced out after its lease expired.
  */
 // worker off; the scheduled reconciliation pushed out so that only the test moves its checkpoint
-@TestPropertySource(properties = {"saga.payments.worker.enabled=false", "saga.payments.reconciliation.interval=1h"})
+@TestPropertySource(
+        properties = {
+            "saga.payments.worker.enabled=false",
+            "saga.payments.reconciliation.interval=1h",
+            // the test reads payments it has just finalized; production keeps 1 minute (A-F4)
+            "saga.payments.reconciliation.settle-lag=0s"
+        })
 class PaymentWorkerIT extends PaymentsIntegrationTest {
 
     @Autowired

@@ -6,4 +6,8 @@ import java.time.Instant;
 
 /** A payment with a final decision, as stored locally. */
 public record FinalizedPayment(
-        PaymentId paymentId, PaymentStatus status, String providerIdempotencyKey, Instant finalizedAt) {}
+        PaymentId paymentId,
+        PaymentStatus status,
+        String providerIdempotencyKey,
+        Instant finalizedAt,
+        long amountCents) {}

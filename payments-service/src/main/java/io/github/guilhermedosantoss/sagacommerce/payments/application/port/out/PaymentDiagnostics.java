@@ -18,6 +18,8 @@ public interface PaymentDiagnostics {
      *
      * @param afterPaymentId the last payment already read at {@code afterFinalizedAt}, or {@code null} to start at
      *     {@code afterFinalizedAt} inclusive
+     * @param finalizedUntil only payments finalized at or before this instant
      */
-    List<FinalizedPayment> finalizedAfter(Instant afterFinalizedAt, PaymentId afterPaymentId, int limit);
+    List<FinalizedPayment> finalizedAfter(
+            Instant afterFinalizedAt, PaymentId afterPaymentId, Instant finalizedUntil, int limit);
 }
