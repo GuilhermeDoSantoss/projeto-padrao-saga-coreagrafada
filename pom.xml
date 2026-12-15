@@ -51,8 +51,8 @@
         <!-- Phase 6 (ADR-010): OTLP log export. The instrumentation line 2.34.x depends on OpenTelemetry API 1.68.0, the
              version managed by Spring Boot 4.2.0, so upgrade it only together with Boot's OpenTelemetry line. The
              "-alpha" suffix marks this library module as not yet stable upstream (configuration and emitted attributes
-             may change between minor releases). It is pinned here; today only scripts/observability-smoke.sh (Loki by
-             trace id and orderId) exercises it, so run that smoke test on every bump until a CI test exists (PEND-F6-08). -->
+             may change between minor releases). It is pinned here and guarded in CI by OpenTelemetryLogExportIT (the
+             real logback-spring.xml, trace correlation and MDC capture) and end to end by observability-smoke.sh. -->
         <opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
     </properties>
 
