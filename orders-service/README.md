@@ -17,7 +17,7 @@ Dono do **pedido** e do estado da saga visto pelo cliente. Porta de desenvolvime
 | Publicação de `orders.confirmed` v1 via outbox, com `causationId` = evento `payments.authorized` | ✅ Validado (JSON Schema) |
 | Saga completa com Inventory e Payments (E2E-01/02/03) | ✅ Validado (módulo `e2e-tests`) |
 | Reconciliação de pedidos parados: marca `stalled_since` em `PENDING`/`CANCELLATION_PENDING` sem evidência nova e **nunca** muda o status (`ReconcileStalledOrdersUseCase`, `JdbcStalledOrders` com `SKIP LOCKED`) | 🟢 Fase 5 (`OrderSagaEventsIT.reconciliationMarksStalledOrdersWithoutEverChangingTheirStatus`) |
-| Purga do outbox (`SENT` com mais de 7 dias) e timeout de socket do MySQL (30 s → `503`, não requisição pendurada) | 🟢 Fase 5 |
+| Purga do outbox (`SENT` com mais de 7 dias) e limites de tempo no MySQL (`socketTimeout` 30 s, validação 2 s): banco parado vira `503` | 🟢 Fase 5 |
 
 Arquitetura implementada, diagramas e mapa de classes: [docs/architecture/orders-service.md](../docs/architecture/orders-service.md). Evidências: [phase-2.md](../docs/testing/evidence/phase-2.md).
 

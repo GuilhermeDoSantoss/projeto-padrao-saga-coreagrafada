@@ -23,6 +23,9 @@ spring:
       maximum-pool-size: 5
       minimum-idle: 1
       connection-timeout: 5000
+      # Checking a borrowed connection that went silent (frozen database) must not take Hikari's 5 s default: with it,
+      # a request waited ~10 s (validation + pool wait) before its 503 (Phase 5, ReliabilityIT).
+      validation-timeout: 2000
       # Blueprint §16: READ COMMITTED everywhere (MySQL defaults to REPEATABLE READ).
       transaction-isolation: TRANSACTION_READ_COMMITTED
       # A row lock not granted in 2s fails as a retryable lock timeout (error 1205), as in Inventory (ADR-007).

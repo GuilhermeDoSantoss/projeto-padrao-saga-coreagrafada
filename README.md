@@ -245,7 +245,7 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 | Provisionamento de tópicos com retry até o broker voltar | **Validado** |
 | Retry bloqueante com backoff (1s → 30s, 8 entregas) e DLT por assinatura; offset não confirmado se a DLT falhar | **Validado** (Fase 3: `DeadLetterErrorHandlersIT`, `InventoryEventFlowIT`) |
 | `lock_timeout` de 2s vira erro retriável, sem deixar rastro | **Validado** (`StockConcurrencyIT`) |
-| Timeout de socket nas conexões de banco (30 s): banco congelado vira `503` e erro retriável, não requisição pendurada | **Fase 5** (`ReliabilityIT.aShortMySqlOutageIsAbsorbedByTheRetriesWithoutAnyDeadLetter`) |
+| Limites de tempo no banco (`socketTimeout` 30 s, validação 2 s, espera do pool 5 s): banco que para de responder vira `503` e erro retriável, nunca espera sem limite | **Fase 5** (`ReliabilityIT.aShortMySqlOutageIsAbsorbedByTheRetriesWithoutAnyDeadLetter`) |
 | Falha mais longa que os ~91 s de retry: o evento fica na DLT **sem** reprocessamento automático; replay manual auditado (`ops-cli`), com portão de prontidão, no máximo 3 replays e só para erro técnico | **Fase 5** (`DltReplayerIT`, `ReliabilityIT.anOutageLongerThanTheRetryBudget…`) — [runbook](docs/operations/dlt-runbook.md) |
 | Evento inválido fica na DLT para investigação e nunca entra em replay | **Fase 5** (`ReliabilityIT.anInvalidEventIsParkedForInvestigationAndNeverReplayed`) |
 | Pagamento `UNKNOWN`: consulta ao provedor com a mesma chave, sem segunda cobrança; revisão manual após 30 min **sem** virar recusa | **Validado** (Fase 4) e sinalizado em métricas (Fase 5) |

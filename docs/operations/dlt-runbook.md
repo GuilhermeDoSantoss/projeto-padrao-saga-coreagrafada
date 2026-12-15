@@ -14,7 +14,7 @@
 - **Os ~91 s são um limite de tentativas, não uma garantia de recuperação.** Se a causa durar mais, o evento fica na DLT, e o banco voltar **não** o reprocessa.
 - Se a própria publicação na DLT falhar, o offset não é confirmado e o registro volta depois de 30 s. Ele nunca é descartado em silêncio.
 - Os números estão em `saga.messaging.consumer.retry.*` e são verificados por `DeadLetterErrorHandlersTest`. Os E2E usam 4 entregas, só para caber no tempo do teste.
-- Desde a Fase 5, toda conexão de banco tem **timeout de socket** (30 s), para que um banco congelado vire erro técnico e não um consumidor travado (achado F5-D01).
+- Desde a Fase 5, toda conexão de banco tem **timeout de socket** (30 s) e validação de conexão de no máximo 2 s. Assim, um banco que para de responder vira erro técnico (retry, e depois DLT) no consumidor e `503` na API (em cerca de 7 s no pior caso), nunca uma espera sem limite (F5-D01).
 
 ## 2. Inventário das 8 DLTs
 
