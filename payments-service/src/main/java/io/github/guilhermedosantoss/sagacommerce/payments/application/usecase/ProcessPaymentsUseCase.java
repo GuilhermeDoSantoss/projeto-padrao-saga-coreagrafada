@@ -49,9 +49,10 @@ public final class ProcessPaymentsUseCase {
      * Runs one cycle and returns how each claimed attempt ended.
      *
      * <p>The batch shares one lease but is processed one attempt at a time: an attempt whose lease already ran out
-     * is skipped without calling the provider (another worker may own it now), and an unexpected failure of one
-     * attempt does not hold back the others. That attempt keeps its claim until the lease expires and is then
-     * reconciled; the first failure is rethrown after the batch, with the others suppressed, so it is never lost.
+     * is skipped without calling the provider (another worker may own it now). A failure of the provider call is an
+     * outcome of that attempt ({@link #callProvider}); a failure to store the result (database) does not hold back
+     * the others: that attempt keeps its claim until the lease expires and is then reconciled, and the first such
+     * failure is rethrown after the batch, with the others suppressed, so it is never lost.
      */
     public Map<AttemptFinish, Integer> runOnce(int batchSize, String workerId, Duration lease) {
         Map<AttemptFinish, Integer> summary = new EnumMap<>(AttemptFinish.class);
@@ -97,6 +98,10 @@ public final class ProcessPaymentsUseCase {
             return new AttemptResult.Decided(provider.authorize(attempt.request()));
         } catch (ProviderCallException uncertain) {
             return new AttemptResult.Uncertain(uncertain.getMessage());
+        } catch (RuntimeException unexpected) {
+            // PEND-AUD-01: the provider may have decided before failing, so this is UNKNOWN (never DENIED) and is
+            // reconciled with the same key; rethrowing would keep the payment PROCESSING, re-claimed every lease.
+            return new AttemptResult.Failed(unexpected.getClass().getName() + ": " + unexpected.getMessage());
         }
     }
 }

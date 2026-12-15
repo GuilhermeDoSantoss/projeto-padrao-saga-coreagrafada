@@ -125,6 +125,31 @@ class PaymentFlowIT extends PaymentsIntegrationTest {
         assertThat(records("payments.authorized", order, 1)).hasSize(1);
     }
 
+    /** PEND-AUD-01 against MySQL: an unclassified failure after the provider decided is never a second charge. */
+    @Test
+    void anUnclassifiedProviderFailureIsUnknownForReviewAndRecoveredWithoutASecondCharge() {
+        UUID order = UUID.randomUUID();
+
+        publish(
+                "inventory.reserved",
+                order,
+                inventoryReserved(UUID.randomUUID(), order, UUID.randomUUID(), "sim-bug-001", "PIX", 1, 7_000));
+
+        Map<String, Object> payment = awaitPayment(order, "AUTHORIZED");
+        UUID paymentId = uuid((byte[]) payment.get("id"));
+        assertThat(attemptResults(paymentId))
+                .as("UNKNOWN (not PROCESSING re-claimed every lease), then reconciled by the status of the same key")
+                .containsExactly("AUTHORIZE:UNKNOWN", "RECONCILE:AUTHORIZED");
+        assertThat(providerRecords(paymentId))
+                .as("the provider charged exactly once")
+                .isEqualTo(1);
+        assertThat(payment.get("requires_manual_review"))
+                .as("the decision resolves the review the failure asked for")
+                .isIn(false, 0, (byte) 0);
+        assertThat(outboxRows("payments.denied", order)).as("never a denial").isZero();
+        assertThat(records("payments.authorized", order, 1)).hasSize(1);
+    }
+
     @Test
     void aLostDeclineIsRecoveredAsADenialNeverAsAnApproval() {
         UUID order = UUID.randomUUID();

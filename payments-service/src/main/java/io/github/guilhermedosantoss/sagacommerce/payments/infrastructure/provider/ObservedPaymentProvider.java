@@ -65,6 +65,13 @@ public final class ObservedPaymentProvider implements PaymentProviderPort {
             safely(observation::stop);
             throw uncertain;
         } catch (RuntimeException ex) {
+            // the only place with the stack trace: the worker records the attempt as UNKNOWN for manual review
+            log.error(
+                    "Unexpected failure of the payment provider ({} {}); the outcome is unknown and is reconciled "
+                            + "with the same key",
+                    operation,
+                    key,
+                    ex);
             safely(() -> {
                 observation.lowCardinalityKeyValue("outcome", "FAILED");
                 observation.error(ex);
