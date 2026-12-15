@@ -1,0 +1,212 @@
+{
+  "scenario": "insufficient-stock",
+  "label": "",
+  "note": "estoque insuficiente: rejeição e cancelamento",
+  "config": {
+    "rate": 10,
+    "duration": "60s",
+    "products": 20,
+    "stock": 0,
+    "customer": "demo-customer-bench",
+    "payment": "PIX",
+    "quantity": 1
+  },
+  "run_id": "insufficient-stock-91eea165",
+  "started_utc": "2026-12-15T12:31:44Z",
+  "load_seconds": 60.3,
+  "drain_seconds_after_load": 1.0,
+  "orders_requested": 601,
+  "orders_accepted_201": 601,
+  "orders_rejected_http": 0,
+  "dropped_iterations": 0,
+  "throughput_accepted_per_s": 9.97,
+  "sagas_finished": 601,
+  "http_client_ms": {
+    "med": 7.2,
+    "p(95)": 11.8,
+    "p(99)": 15.2,
+    "max": 16.3
+  },
+  "http_server_ms": {
+    "p50": 6.6,
+    "p95": 11.0,
+    "p99": 14.7,
+    "count": 601
+  },
+  "saga_duration_ms": {
+    "CANCELLED_INSUFFICIENT_STOCK": {
+      "p50": 578.7,
+      "p95": 891.1,
+      "p99": 984.2,
+      "count": 601
+    }
+  },
+  "steps_ms": {
+    "order.create": {
+      "p50": 5.8,
+      "p95": 10.1,
+      "p99": 13.4,
+      "count": 601
+    },
+    "stock.reserve": {
+      "p50": 2.1,
+      "p95": 4.5,
+      "p99": 6.8,
+      "count": 601
+    },
+    "stock.confirm": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "count": 0
+    },
+    "stock.release": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "count": 0
+    },
+    "payment.request": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "count": 0
+    },
+    "payment.provider.authorize": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "count": 0
+    }
+  },
+  "outbox_publish_delay_ms": {
+    "orders": {
+      "p50": 274.0,
+      "p95": 509.2,
+      "p99": 531.3,
+      "count": 601
+    },
+    "inventory": {
+      "p50": 293.0,
+      "p95": 500.5,
+      "p99": 529.6,
+      "count": 601
+    },
+    "payments": {
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "count": 0
+    }
+  },
+  "gauges": {
+    "inventory.consumer_lag": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "inventory.cpu": {
+      "max": 0.318,
+      "avg": 0.017
+    },
+    "inventory.heap_mb": {
+      "max": 63.598,
+      "avg": 51.447
+    },
+    "inventory.hikari_active": {
+      "max": 1.0,
+      "avg": 0.033
+    },
+    "inventory.hikari_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "inventory.outbox_oldest_age_s": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "inventory.outbox_pending": {
+      "max": 6.0,
+      "avg": 2.9
+    },
+    "orders.consumer_lag": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "orders.cpu": {
+      "max": 0.087,
+      "avg": 0.025
+    },
+    "orders.heap_mb": {
+      "max": 87.587,
+      "avg": 71.73
+    },
+    "orders.hikari_active": {
+      "max": 1.0,
+      "avg": 0.167
+    },
+    "orders.hikari_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "orders.outbox_oldest_age_s": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "orders.outbox_pending": {
+      "max": 4.0,
+      "avg": 2.0
+    },
+    "payments.consumer_lag": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "payments.cpu": {
+      "max": 0.115,
+      "avg": 0.008
+    },
+    "payments.heap_mb": {
+      "max": 62.358,
+      "avg": 50.38
+    },
+    "payments.hikari_active": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "payments.hikari_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "payments.outbox_oldest_age_s": {
+      "max": 0.0,
+      "avg": 0.0
+    },
+    "payments.outbox_pending": {
+      "max": 0.0,
+      "avg": 0.0
+    }
+  },
+  "containers": {
+    "saga-commerce-mysql-1": {
+      "cpu": "1.97%",
+      "memory": "252.2MiB"
+    },
+    "saga-commerce-postgres-1": {
+      "cpu": "0.10%",
+      "memory": "76.42MiB"
+    },
+    "saga-commerce-kafka-1": {
+      "cpu": "2.07%",
+      "memory": "575.1MiB"
+    }
+  },
+  "jvm_rss": {
+    "orders-service": "492 MiB",
+    "inventory-service": "405 MiB",
+    "payments-service": "398 MiB"
+  },
+  "k6_stdout_tail": [
+    "    NETWORK",
+    "    data_received..................: 197 kB 3.3 kB/s",
+    "    data_sent......................: 187 kB 3.1 kB/s"
+  ]
+}
