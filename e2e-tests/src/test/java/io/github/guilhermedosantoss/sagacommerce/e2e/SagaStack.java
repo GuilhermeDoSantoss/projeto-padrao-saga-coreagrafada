@@ -89,8 +89,26 @@ final class SagaStack {
         postgres.start();
         kafka.start();
         Path logs = Path.of("target", "e2e-logs");
-        Map<String, String> common =
-                Map.of("SPRING_PROFILES_ACTIVE", "demo", "KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
+        // Same policies as production, shorter numbers: a technical consumer error reaches the DLT after 4
+        // deliveries (~1.4s of backoff) instead of 8 (~91s), and a query on a frozen database fails after 5s, so a
+        // prolonged-outage scenario fits in a test run. The 91s production budget is asserted by unit tests.
+        Map<String, String> common = Map.ofEntries(
+                Map.entry("SAGA_ORDERS_RECONCILIATION_STALLED_AFTER", "10s"),
+                Map.entry("SAGA_ORDERS_RECONCILIATION_INTERVAL", "2s"),
+                Map.entry("SPRING_PROFILES_ACTIVE", "demo"),
+                Map.entry("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers()),
+                Map.entry("SAGA_MESSAGING_CONSUMER_RETRY_INITIAL_INTERVAL", "200ms"),
+                Map.entry("SAGA_MESSAGING_CONSUMER_RETRY_MAX_INTERVAL", "1s"),
+                Map.entry("SAGA_MESSAGING_CONSUMER_RETRY_JITTER", "0ms"),
+                Map.entry("SAGA_MESSAGING_CONSUMER_RETRY_MAX_DELIVERIES", "4"),
+                Map.entry("ORDERS_DB_SOCKET_TIMEOUT_MS", "5000"),
+                Map.entry("PAYMENTS_DB_SOCKET_TIMEOUT_MS", "5000"),
+                Map.entry("INVENTORY_DB_SOCKET_TIMEOUT_SECONDS", "5"),
+                // a frozen database must turn into a 503 well inside the 10 s HTTP timeout of these tests (pool wait 5
+                // s
+                // plus this). Not ..._HIKARI_CONNECTION_TIMEOUT: relaxed binding also reads it as "connection.timeout"
+                // and calls HikariDataSource.getConnection() to bind it, which starts the pool before it is configured.
+                Map.entry("SPRING_DATASOURCE_HIKARI_VALIDATION_TIMEOUT", "1000"));
         services.put(
                 "orders-service", newService("orders-service", "ORDERS", mysqlUrl("orders_db"), orders, common, logs));
         services.put(
@@ -119,6 +137,21 @@ final class SagaStack {
 
     ServiceProcess service(String name) {
         return services.get(name);
+    }
+
+    /** Freezes a container (docker pause): its port still accepts connections, but nothing answers. */
+    void pause(org.testcontainers.containers.GenericContainer<?> container) {
+        container
+                .getDockerClient()
+                .pauseContainerCmd(container.getContainerId())
+                .exec();
+    }
+
+    void unpause(org.testcontainers.containers.GenericContainer<?> container) {
+        container
+                .getDockerClient()
+                .unpauseContainerCmd(container.getContainerId())
+                .exec();
     }
 
     String mysqlUrl(String database) {

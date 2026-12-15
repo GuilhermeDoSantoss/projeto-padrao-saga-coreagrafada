@@ -8,6 +8,7 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.Ord
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderIdGenerator;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderRepository;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.ProcessedEvents;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.StalledOrders;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.BeginOrderCancellationUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.CancelOrderOnRejectedReservationUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.CompleteOrderCancellationUseCase;
@@ -15,6 +16,7 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.Conf
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.GetOrderUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.OrderPlacementTransactions;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.PlaceOrderUseCase;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.ReconcileStalledOrdersUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderId;
 import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.messaging.OutboxOrderEventPublisher;
 import java.time.Clock;
@@ -100,5 +102,13 @@ class OrdersConfiguration {
     CancelOrderOnRejectedReservationUseCase cancelOrderOnRejectedReservationUseCase(
             ProcessedEvents inbox, OrderRepository orders, OrderEventOutbox outbox, Clock clock) {
         return new CancelOrderOnRejectedReservationUseCase(inbox, orders, outbox, clock);
+    }
+
+    @Bean
+    ReconcileStalledOrdersUseCase reconcileStalledOrdersUseCase(
+            StalledOrders stalledOrders, Clock clock, OrdersProperties properties) {
+        OrdersProperties.Reconciliation reconciliation = properties.reconciliation();
+        return new ReconcileStalledOrdersUseCase(
+                stalledOrders, clock, reconciliation.stalledAfter(), reconciliation.batchSize());
     }
 }

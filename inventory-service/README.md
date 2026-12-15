@@ -15,7 +15,8 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 | Lock pessimista em `stock_levels` com `lock_timeout` de 2s; concorrência real com até 20 threads | ✅ Validado |
 | Retry bloqueante e DLT por assinatura (`<tópico>.inventory-service.dlt`) | ✅ Validado |
 | API REST de catálogo, saldos, ajustes idempotentes e leitura de reservas (RFC 9457, OpenAPI) | ✅ Validado |
-| Reconciliação de reservas antigas e de INV-13, replay de DLT | ⚪ Fase 5 |
+| Reconciliação: reservas `RESERVED` antigas e verificação de INV-13 — **só diagnostica**, nunca libera estoque por idade (`ReconcileInventoryUseCase`) | 🟢 Fase 5 (`InventoryReconciliationIT`) |
+| Replay das 3 DLTs pelo `ops-cli` ([runbook](../docs/operations/dlt-runbook.md)) | 🟢 Fase 5 (`ReliabilityIT`) |
 | Métricas expostas (Prometheus) e tracing | ⚪ Fase 6 |
 
 ## API (`/api/v1`)
@@ -59,6 +60,9 @@ Contratos: [contracts/events](../contracts/README.md) e [catálogo de eventos](.
 | `saga.messaging.outbox.relay.*` | Relay ligado; `send-timeout` 40s < lease 60s |
 | `saga.inventory.inbox.*` | Retenção da Inbox (30 dias, maior que a da DLT) e purga em lotes |
 | `spring.datasource.hikari.data-source-properties.options` | `-c lock_timeout=2s` (ADR-007) |
+| `INVENTORY_DB_SOCKET_TIMEOUT_SECONDS` | Timeout de socket do PostgreSQL, padrão `30` (banco congelado vira erro retriável) |
+| `saga.inventory.reconciliation.*` | Reserva antiga depois de `aged-after` (10 min), a cada `interval` (1 min), amostra de 20 no log |
+| `saga.messaging.outbox.maintenance.*` | Purga de `SENT` (7 dias) e *gauges* de backlog |
 
 ## Testes
 

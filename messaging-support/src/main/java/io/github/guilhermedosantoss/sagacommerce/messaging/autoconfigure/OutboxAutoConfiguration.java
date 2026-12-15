@@ -1,5 +1,8 @@
 package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxMaintenance;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxMaintenanceJob;
+import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxMaintenanceProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelay;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelayHealthIndicator;
@@ -7,6 +10,7 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxRelaySch
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxSqlDialect;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.OutboxWriter;
 import io.github.guilhermedosantoss.sagacommerce.messaging.outbox.PublishFailureClassifier;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.DatabaseMetaData;
 import java.time.Clock;
 import java.util.UUID;
@@ -41,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         })
 @ConditionalOnClass(JdbcTemplate.class)
 @ConditionalOnBean({JdbcTemplate.class, DataSource.class})
-@EnableConfigurationProperties(OutboxProperties.class)
+@EnableConfigurationProperties({OutboxProperties.class, OutboxMaintenanceProperties.class})
 public class OutboxAutoConfiguration {
 
     @Bean
@@ -93,5 +97,26 @@ public class OutboxAutoConfiguration {
     @ConditionalOnClass(HealthIndicator.class)
     OutboxRelayHealthIndicator outboxRelayHealthIndicator(ObjectProvider<OutboxRelayScheduler> scheduler) {
         return new OutboxRelayHealthIndicator(scheduler.getIfAvailable());
+    }
+
+    @Bean
+    OutboxMaintenance outboxMaintenance(JdbcTemplate jdbcTemplate, OutboxSqlDialect dialect) {
+        return new OutboxMaintenance(jdbcTemplate, dialect);
+    }
+
+    /** Purge of old {@code SENT} rows and backlog gauges; scheduled only when the service enables scheduling. */
+    @Bean
+    @ConditionalOnProperty(
+            prefix = "saga.messaging.outbox.maintenance",
+            name = "enabled",
+            havingValue = "true",
+            matchIfMissing = true)
+    OutboxMaintenanceJob outboxMaintenanceJob(
+            OutboxMaintenance outboxMaintenance,
+            OutboxMaintenanceProperties properties,
+            ObjectProvider<Clock> clock,
+            ObjectProvider<MeterRegistry> meters) {
+        return new OutboxMaintenanceJob(
+                outboxMaintenance, properties, clock.getIfAvailable(Clock::systemUTC), meters.getIfAvailable());
     }
 }

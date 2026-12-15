@@ -10,7 +10,18 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param inbox retention and purge of {@code processed_messages} (blueprint §12.2)
  */
 @ConfigurationProperties("saga.inventory")
-public record InventoryProperties(@DefaultValue Inbox inbox) {
+public record InventoryProperties(
+        @DefaultValue Inbox inbox, @DefaultValue Reconciliation reconciliation) {
+
+    /**
+     * @param agedAfter a reservation still {@code RESERVED} after this long is reported (never released, D14)
+     * @param interval delay between runs
+     * @param sampleSize oldest aged reservations listed in the log
+     */
+    public record Reconciliation(
+            @DefaultValue("10m") Duration agedAfter,
+            @DefaultValue("1m") Duration interval,
+            @DefaultValue("20") int sampleSize) {}
 
     /**
      * @param retention how long a processed event is remembered; must exceed the DLT retention (14 days) plus

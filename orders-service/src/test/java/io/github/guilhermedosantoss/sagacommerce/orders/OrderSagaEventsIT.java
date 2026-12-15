@@ -6,9 +6,13 @@ import static org.awaitility.Awaitility.await;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.OrderRepository;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.StalledOrders;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.ReconcileStalledOrdersUseCase;
+import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.StalledOrder;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.Money;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.Order;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderId;
+import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderStatus;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.PaymentId;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.ReservationId;
 import java.io.IOException;
@@ -91,6 +95,12 @@ class OrderSagaEventsIT {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private ReconcileStalledOrdersUseCase reconcile;
+
+    @Autowired
+    private StalledOrders stalledOrders;
 
     @Test
     void authorizationConfirmsTheOrderAndPublishesASchemaValidOrdersConfirmedOnce() {
@@ -267,6 +277,87 @@ class OrderSagaEventsIT {
                                 "SELECT stalled_since FROM orders WHERE id = ?", java.sql.Timestamp.class, bytes(id))
                         .toInstant())
                 .isEqualTo(marked);
+    }
+
+    @Test
+    void reconciliationMarksStalledOrdersWithoutEverChangingTheirStatus() {
+        UUID stalledPending = placeOrder();
+        UUID stalledCancelling = placeOrder();
+        UUID fresh = placeOrder();
+        UUID confirmed = placeOrder();
+        UUID movesOn = placeOrder();
+        publish(
+                "payments.denied",
+                stalledCancelling,
+                paymentsDenied(UUID.randomUUID(), stalledCancelling, UUID.randomUUID(), UUID.randomUUID()));
+        publish(
+                "payments.authorized",
+                confirmed,
+                paymentsAuthorized(UUID.randomUUID(), confirmed, UUID.randomUUID(), UUID.randomUUID()));
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> "CANCELLATION_PENDING".equals(status(stalledCancelling))
+                        && "CONFIRMED".equals(status(confirmed)));
+        java.time.LocalDateTime longAgo =
+                java.time.LocalDateTime.ofInstant(Instant.now().minus(Duration.ofHours(1)), java.time.ZoneOffset.UTC);
+        for (UUID order : List.of(stalledPending, stalledCancelling, confirmed, movesOn)) {
+            jdbc.update("UPDATE orders SET updated_at = ? WHERE id = ?", longAgo, bytes(order));
+        }
+
+        List<StalledOrder> marked = reconcile.run();
+
+        assertThat(marked).extracting(o -> o.orderId().value()).contains(stalledPending, stalledCancelling);
+        assertThat(marked).extracting(o -> o.orderId().value()).doesNotContain(fresh, confirmed);
+        assertThat(marked.stream()
+                        .filter(o -> o.orderId().value().equals(stalledCancelling))
+                        .findFirst()
+                        .orElseThrow()
+                        .waitingFor())
+                .contains("inventory.released");
+        assertThat(status(stalledPending))
+                .as("never cancelled because time passed")
+                .isEqualTo("PENDING");
+        assertThat(status(stalledCancelling)).isEqualTo("CANCELLATION_PENDING");
+        assertThat(orderRow(stalledPending).get("stalled_since")).isNotNull();
+        assertThat(orderRow(fresh).get("stalled_since")).isNull();
+        assertThat(orderRow(confirmed).get("stalled_since"))
+                .as("terminal orders are not reported")
+                .isNull();
+        assertThat(reconcile.run())
+                .as("an order is marked once")
+                .extracting(o -> o.orderId().value())
+                .doesNotContain(stalledPending, stalledCancelling);
+        assertThat(stalledOrders.countStalled().get(OrderStatus.PENDING)).isGreaterThanOrEqualTo(1);
+
+        // an order that moves on after the mark is no longer counted as stalled...
+        assertThat(orderRow(movesOn).get("stalled_since")).isNotNull();
+        long cancellingStalled = stalledOrders.countStalled().get(OrderStatus.CANCELLATION_PENDING);
+        publish(
+                "payments.denied",
+                movesOn,
+                paymentsDenied(UUID.randomUUID(), movesOn, UUID.randomUUID(), UUID.randomUUID()));
+        await().atMost(Duration.ofSeconds(30)).until(() -> "CANCELLATION_PENDING".equals(status(movesOn)));
+        assertThat(stalledOrders.countStalled().get(OrderStatus.CANCELLATION_PENDING))
+                .as("the mark of an order that progressed afterwards does not count")
+                .isEqualTo(cancellingStalled);
+        // ...and when it stalls again it is marked and reported again
+        java.time.LocalDateTime markedEarlier =
+                java.time.LocalDateTime.ofInstant(Instant.now().minus(Duration.ofHours(2)), java.time.ZoneOffset.UTC);
+        jdbc.update(
+                "UPDATE orders SET stalled_since = ?, updated_at = ? WHERE id = ?",
+                markedEarlier,
+                longAgo,
+                bytes(movesOn));
+        assertThat(reconcile.run()).extracting(o -> o.orderId().value()).contains(movesOn);
+        assertThat(stalledOrders.countStalled().get(OrderStatus.CANCELLATION_PENDING))
+                .isEqualTo(cancellingStalled + 1);
+
+        // the late event still completes the saga, and the mark stays as history
+        publish(
+                "payments.authorized",
+                stalledPending,
+                paymentsAuthorized(UUID.randomUUID(), stalledPending, UUID.randomUUID(), UUID.randomUUID()));
+        await().atMost(Duration.ofSeconds(30)).until(() -> "CONFIRMED".equals(status(stalledPending)));
+        assertThat(orderRow(stalledPending).get("stalled_since")).isNotNull();
     }
 
     @Test

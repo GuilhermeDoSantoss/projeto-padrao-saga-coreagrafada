@@ -195,3 +195,61 @@ sequenceDiagram
     S-->>W: AUTHORIZED (mesma transação lógica)
     W->>DB: TX: AUTHORIZED + outbox(payments.authorized)
 ```
+
+## 8. Sequência — Falha prolongada → DLT → replay auditado (Fase 5, E2E-12)
+
+Reproduz `ReliabilityIT.anOutageLongerThanTheRetryBudgetParksTheEventAndTheAuditedReplayRecoversItOnce`. Classes: `DeadLetterErrorHandlers` (retry e DLT), `DltReplayer`, `ReplayPolicy`, `ReplayAuditLog`, `ReadinessCheck` (`ops-cli`).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K as Kafka orders.created
+    participant I as Inventory (consumer)
+    participant PG as PostgreSQL
+    participant DLT as orders.created.inventory-service.dlt
+    participant Op as Operador (ops-cli)
+    participant A as saga.ops.dlt-replays
+    K->>I: orders.created (eventId E)
+    loop 8 entregas, ~91 s (1→2→4→8→16→30→30 s)
+        I->>PG: TX inbox + reserva
+        PG--xI: socket timeout (banco congelado)
+    end
+    I->>DLT: registro original + kafka_dlt-* + x-error-category=TECHNICAL
+    Note over I,K: offset confirmado: a partição não fica bloqueada
+    Note over PG: banco volta — nada é reprocessado sozinho
+    Op->>DLT: list → ELIGIBLE (TECHNICAL, 0 replays)
+    Op->>I: GET /actuator/health/readiness → 200
+    Op->>A: STARTED (operador, motivo)
+    Op->>K: mesmo key/value (eventId E) + x-replay-of, x-replay-count=1
+    Op->>A: REPLAYED (orders.created:p:o)
+    K->>I: orders.created (eventId E)
+    I->>PG: TX inbox(E) + reserva + outbox(inventory.reserved)
+    Op->>DLT: status → CONSUMED
+    Op->>K: novo replay? → SKIPPED_ALREADY_REPLAYED (nada publicado)
+    K->>I: republicação duplicada de E
+    I->>PG: inbox(E) já existe → descartado, sem efeito
+```
+
+## 9. Reconciliação local — diagnostica, não decide (Fase 5)
+
+Sem orquestrador e sem chamadas entre serviços: cada job lê só o próprio banco (o Payments também consulta o próprio provedor). Classes: `OrderReconciliationJob`/`ReconcileStalledOrdersUseCase`, `InventoryReconciliationJob`/`ReconcileInventoryUseCase`, `PaymentReconciliationJob`/`ReconcilePaymentsUseCase`.
+
+```mermaid
+flowchart LR
+    subgraph Orders
+        O1[PENDING ou CANCELLATION_PENDING<br/>sem evidência há 2 min] --> O2[marca stalled_since<br/>status NÃO muda]
+        O2 --> O3[gauge saga.orders.stalled + WARN<br/>→ procurar o evento nas DLTs]
+    end
+    subgraph Inventory
+        I1[RESERVED há 10 min] --> I2[gauge + WARN<br/>estoque NÃO é liberado - D14]
+        I3[saldos x reservas] --> I4[INV-13 violada → ERROR<br/>sem correção automática]
+    end
+    subgraph Payments
+        P1[UNKNOWN / revisão manual 30 min] --> P2[gauges + WARN<br/>nunca vira DENIED]
+        P3[decisões finais da última hora] --> P4[consulta ao provedor<br/>com a mesma chave]
+        P4 --> P5[divergência → ERROR + gauge<br/>nada é cobrado nem compensado]
+    end
+    DLT[(8 DLTs)] -.->|replay manual auditado| Orders
+    DLT -.-> Inventory
+    DLT -.-> Payments
+```

@@ -1,6 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.inventory.infrastructure.config;
 
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.port.out.IdGenerator;
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.port.out.InventoryDiagnostics;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.port.out.InventoryEventOutbox;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.port.out.InventoryViews;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.port.out.ProcessedEvents;
@@ -12,6 +13,7 @@ import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.A
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.CatalogQueries;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ConfirmStockReservationUseCase;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.CreateProductUseCase;
+import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReconcileInventoryUseCase;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReleaseStockReservationUseCase;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReserveStockUseCase;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.StockAdjustmentTransactions;
@@ -106,5 +108,13 @@ class InventoryConfiguration {
             InventoryEventOutbox outbox,
             Clock clock) {
         return new ReleaseStockReservationUseCase(inbox, stockLevels, reservations, outbox, clock);
+    }
+
+    @Bean
+    ReconcileInventoryUseCase reconcileInventoryUseCase(
+            InventoryDiagnostics diagnostics, Clock clock, InventoryProperties properties) {
+        InventoryProperties.Reconciliation reconciliation = properties.reconciliation();
+        return new ReconcileInventoryUseCase(
+                diagnostics, clock, reconciliation.agedAfter(), reconciliation.sampleSize());
     }
 }

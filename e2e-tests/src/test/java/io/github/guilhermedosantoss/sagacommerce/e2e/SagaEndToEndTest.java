@@ -64,9 +64,13 @@ abstract class SagaEndToEndTest {
     record Response(int status, JsonNode body) {}
 
     static Response post(String service, String path, String idempotencyKey, String body) {
+        return post(service, path, idempotencyKey, body, Duration.ofSeconds(10));
+    }
+
+    static Response post(String service, String path, String idempotencyKey, String body, Duration timeout) {
         HttpRequest.Builder request = HttpRequest.newBuilder(
                         stack.service(service).uri(path))
-                .timeout(Duration.ofSeconds(10))
+                .timeout(timeout)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         if (idempotencyKey != null) {

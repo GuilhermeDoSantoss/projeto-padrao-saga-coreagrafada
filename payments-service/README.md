@@ -14,7 +14,8 @@ Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado*
 | `UNKNOWN` reconciliado por consulta (nunca vira recusa) | ✅ Validado (o mínimo seguro da Fase 4) |
 | Publicação de `payments.authorized` e `payments.denied` pela outbox | ✅ Validado (JSON Schemas) |
 | Saga completa com Orders e Inventory | ✅ Validado (módulo `e2e-tests`) |
-| Painel e runbook para `UNKNOWN` em revisão manual; replay da DLT | ⚪ Fase 5 |
+| Runbook e sinais para `UNKNOWN` em revisão manual (*gauges* `saga.payments.unknown`, `.manual.review`); replay da DLT pelo `ops-cli` | 🟢 Fase 5 ([runbook](../docs/operations/dlt-runbook.md)); painel visual na Fase 6 |
+| Reconciliação com o provedor: decisões finais da última hora conferidas por consulta; divergência vira ERROR e *gauge*, **sem** mudar nada (`ReconcilePaymentsUseCase`) | 🟢 Fase 5 (`PaymentWorkerIT`) |
 
 Não existe endpoint para **iniciar** pagamentos: o pagamento começa sempre a partir de `inventory.reserved` ([ADR-009](../docs/adr/ADR-009-simulated-payment-provider.md)). Detalhes: [arquitetura do Payments](../docs/architecture/payments-service.md).
 
@@ -52,7 +53,9 @@ Cenários de falha (somente nos perfis `demo` e `test`), escolhidos pelo prefixo
 | `PAYMENTS_SERVICE_PORT` | Padrão `8083` |
 | `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger e os cenários `sim-*`; sem perfil, ficam desligados |
 | `saga.payments.worker.*` | Intervalo (1s), lote (10) e lease (30s) do worker |
-| `saga.payments.unknown.*` | Reconciliação de `UNKNOWN`: 5s até 5 min; revisão manual depois de 30 min |
+| `saga.payments.unknown.*` | Reconciliação de `UNKNOWN`: 5s até 5 min; revisão manual depois de 30 min (sem virar recusa) |
+| `saga.payments.reconciliation.*` | A cada `interval` (1 min): atrasos depois de `overdue-after` (1 min) e conferência com o provedor na `check-window` (1 h, até 200) |
+| `PAYMENTS_DB_SOCKET_TIMEOUT_MS` | Timeout de socket do MySQL, padrão `30000` |
 
 ## Testes
 

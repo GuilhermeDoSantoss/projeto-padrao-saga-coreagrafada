@@ -9,7 +9,9 @@ import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.At
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ClaimedAttempt;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.EventReceipt;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentAttemptTransactions;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentReconciliationReport;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ProcessPaymentsUseCase;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ReconcilePaymentsUseCase;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.RequestPaymentCommand;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.RequestPaymentUseCase;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.CustomerId;
@@ -52,6 +54,9 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
 
     @Autowired
     private PaymentProviderPort provider;
+
+    @Autowired
+    private ReconcilePaymentsUseCase reconcile;
 
     @Test
     void concurrentWorkersNeverProcessTheSamePaymentTwice() throws Exception {
@@ -194,6 +199,47 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
         Thread.sleep(500);
         worker.runOnce(10, "rescuer", Duration.ofSeconds(30)); // the original amount reconciles normally
         assertThat(paymentStatus(order)).isEqualTo("AUTHORIZED");
+    }
+
+    @Test
+    void reconciliationReportsBacklogAndDecisionsTheProviderDoesNotConfirmWithoutChangingThem() {
+        UUID authorized = request("demo-customer-rec-a");
+        UUID contradicted = request("demo-customer-rec-d");
+        worker.runOnce(10, "rec-worker", Duration.ofSeconds(30));
+        assertThat(paymentStatus(authorized)).isEqualTo("AUTHORIZED");
+        UUID authorizedId = paymentId(authorized);
+        UUID contradictedId = paymentId(contradicted);
+        // the provider "loses" one charge, and claims the opposite decision for another
+        jdbc.update("DELETE FROM sim_provider_transactions WHERE idempotency_key = ?", authorizedId.toString());
+        jdbc.update(
+                "UPDATE sim_provider_transactions SET outcome = 'DECLINED', decline_reason = 'CARD_DECLINED'"
+                        + " WHERE idempotency_key = ?",
+                contradictedId.toString());
+        UUID unknown = request("demo-customer-rec-u");
+        jdbc.update(
+                "UPDATE payments SET status = 'UNKNOWN', attempt_count = 1, next_attempt_at = '2000-01-01',"
+                        + " requires_manual_review = TRUE, last_error = 'timeout' WHERE order_id = ?",
+                bytes(unknown));
+
+        PaymentReconciliationReport report = reconcile.run();
+
+        assertThat(report.mismatches())
+                .extracting(m -> m.payment().paymentId().value())
+                .contains(authorizedId, contradictedId);
+        assertThat(report.mismatches().stream()
+                        .filter(m -> m.payment().paymentId().value().equals(authorizedId)))
+                .singleElement()
+                .satisfies(m -> assertThat(m.providerAnswer()).contains("no charge"));
+        assertThat(report.backlog().unknown()).isGreaterThanOrEqualTo(1);
+        assertThat(report.backlog().manualReview()).isGreaterThanOrEqualTo(1);
+        assertThat(report.backlog().overdue())
+                .as("worker disabled in this test")
+                .isGreaterThanOrEqualTo(1);
+        assertThat(paymentStatus(authorized)).as("a mismatch changes nothing").isEqualTo("AUTHORIZED");
+        assertThat(paymentStatus(unknown))
+                .as("UNKNOWN is never turned into DENIED")
+                .isEqualTo("UNKNOWN");
+        worker.runOnce(10, "rec-worker", Duration.ofSeconds(30)); // leave nothing due for the other tests
     }
 
     @Test

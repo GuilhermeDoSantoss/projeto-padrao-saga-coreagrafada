@@ -80,6 +80,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- the dead-letter replay tool, driven in-process by the reliability scenarios -->
+            <groupId>io.github.guilhermedosantoss.sagacommerce</groupId>
+            <artifactId>ops-cli</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
             <scope>test</scope>

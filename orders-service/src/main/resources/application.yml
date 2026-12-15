@@ -6,6 +6,14 @@ server:
 spring:
   application:
     name: orders-service
+  task:
+    scheduling:
+      # Several jobs share this scheduler (purges, reconciliation, DLT gauges): a slow one,
+      # e.g. a DLT gauge waiting on a broker that is down, must not hold up the others (Phase 5 review). The outbox
+      # relay has its own executor.
+      pool:
+        size: 4
+      thread-name-prefix: orders-scheduling-
   datasource:
     url: ${ORDERS_DB_URL:jdbc:mysql://localhost:3306/orders_db}
     username: ${ORDERS_DB_USERNAME:orders_app}
@@ -15,11 +23,20 @@ spring:
       maximum-pool-size: 5
       minimum-idle: 1
       connection-timeout: 5000
+      # Checking a borrowed connection that went silent (frozen database) must not take Hikari's 5 s default on top of
+      # the pool wait (Phase 5, ReliabilityIT). A query already running on a frozen connection is bounded by
+      # socketTimeout instead.
+      validation-timeout: 2000
       # Blueprint §16: READ COMMITTED everywhere (MySQL defaults to REPEATABLE READ).
       transaction-isolation: TRANSACTION_READ_COMMITTED
       # A consumer waiting on another event's row lock fails fast (error 1205) and is retried by the error
       # handler, instead of holding a connection for the 50s InnoDB default.
       connection-init-sql: SET SESSION innodb_lock_wait_timeout = 2
+      data-source-properties:
+        # A query on a connection whose database stopped answering (network partition, frozen host) fails after
+        # this many milliseconds instead of hanging the caller forever; it is then retried or dead-lettered.
+        socketTimeout: ${ORDERS_DB_SOCKET_TIMEOUT_MS:30000}
+        connectTimeout: 5000
   jpa:
     open-in-view: false
     hibernate:
@@ -97,6 +114,13 @@ saga:
         jitter: 500ms
         max-deliveries: 8
     outbox:
+      maintenance:
+        # SENT rows are not used for deduplication (consumers deduplicate in their inbox), only for diagnosis.
+        # PENDING, IN_FLIGHT and PARKED rows are never purged (PEND-F2-04).
+        sent-retention: 7d
+        purge-interval: 1h
+        purge-batch-size: 500
+        backlog-interval: 30s
       relay:
         enabled: true
         # producer delivery.timeout.ms (30s) < send-timeout (40s) < lease-duration (60s):
@@ -113,6 +137,12 @@ saga:
       retention: 30d
       purge-interval: 1h
       purge-batch-size: 500
+    reconciliation:
+      # ADR-014 §5: a PENDING or CANCELLATION_PENDING order not updated for 2 min is marked stalled_since.
+      # The status is never changed by time: recovery comes from the events (late delivery or DLT replay).
+      stalled-after: 2m
+      interval: 1m
+      batch-size: 100
 
 # API docs are off by default and enabled only by the demo profile (PEND-F2-03, ADR-015).
 springdoc:
