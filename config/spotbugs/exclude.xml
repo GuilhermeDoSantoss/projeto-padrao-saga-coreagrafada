@@ -9,7 +9,7 @@
       These use cases carry @Transactional, so Spring must subclass them with CGLIB and they cannot be
       final. Their constructors validate dependencies and settings on purpose (fail fast at startup), and no
       untrusted code can subclass them inside this application. Every other class is final or does not throw.
-      Orders: Phase 2. Inventory: Phase 3 (same pattern, one entry per transactional use case).
+      Orders: Phase 2. Inventory: Phase 3. Payments: Phase 4 (same pattern, one entry per transactional use case).
     -->
     <Match>
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
@@ -22,6 +22,9 @@
             <Class name="io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.CreateProductUseCase"/>
             <Class name="io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.CatalogQueries"/>
             <Class name="io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.StockAdjustmentTransactions"/>
+            <Class name="io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.RequestPaymentUseCase"/>
+            <Class name="io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentAttemptTransactions"/>
+            <Class name="io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.PaymentQueries"/>
         </Or>
     </Match>
 </FindBugsFilter>

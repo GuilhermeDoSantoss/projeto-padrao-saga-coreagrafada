@@ -30,9 +30,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.RestClient;
 
-/** Phase 1 gate for payments-service: migrations, constraints, health, topics and client settings. */
+/** Foundation gate for payments-service: migrations, constraints, health, topics and client settings. */
+@ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
 class PaymentsServiceFoundationIT {
@@ -59,12 +61,17 @@ class PaymentsServiceFoundationIT {
     private Environment environment;
 
     @Test
-    void liquibaseAppliesOnlyTheTechnicalSchemaInOrder() {
+    void liquibaseAppliesTheSchemaInOrder() {
         List<String> changeSets =
                 jdbc.queryForList("SELECT id FROM DATABASECHANGELOG ORDER BY orderexecuted", String.class);
 
         assertThat(changeSets)
-                .containsExactly("payments-0001-create-outbox-events", "payments-0002-create-processed-messages");
+                .containsExactly(
+                        "payments-0001-create-outbox-events",
+                        "payments-0002-create-processed-messages",
+                        "payments-0003-create-payments",
+                        "payments-0004-create-payment-attempts",
+                        "payments-0005-create-simulated-provider");
     }
 
     @Test
@@ -125,6 +132,12 @@ class PaymentsServiceFoundationIT {
                     .get(5, TimeUnit.SECONDS);
             assertThat(topics.values())
                     .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(3));
+            var dlt = sagaKafkaAdminClient
+                    .describeTopics(List.of("inventory.reserved.payments-service.dlt"))
+                    .allTopicNames()
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(dlt.values())
+                    .allSatisfy(topic -> assertThat(topic.partitions()).hasSize(1));
         });
         Config config = sagaKafkaAdminClient
                 .describeConfigs(List.of(new ConfigResource(ConfigResource.Type.TOPIC, "payments.authorized")))

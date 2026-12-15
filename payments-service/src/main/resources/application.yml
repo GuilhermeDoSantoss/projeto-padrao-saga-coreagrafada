@@ -17,14 +17,11 @@ spring:
       connection-timeout: 5000
       # Blueprint §16: READ COMMITTED everywhere (MySQL defaults to REPEATABLE READ).
       transaction-isolation: TRANSACTION_READ_COMMITTED
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate # schema is owned by Liquibase, never by Hibernate
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
+      # A row lock not granted in 2s fails as a retryable lock timeout (error 1205), as in Inventory (ADR-007).
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 2
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     analytics-enabled: false # ADR-016: no usage data sent to the vendor
@@ -44,6 +41,8 @@ spring:
         delivery.timeout.ms: 30000
         request.timeout.ms: 10000
         linger.ms: 5
+        # Bounded wait for metadata when the broker is down; must stay below the relay send-timeout.
+        max.block.ms: 10000
     consumer:
       enable-auto-commit: false
       auto-offset-reset: earliest
@@ -52,7 +51,9 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
+      # The offset is committed only after the listener returned, i.e. after the local transaction committed.
       ack-mode: record
+      missing-topics-fatal: false
 
 saga:
   messaging:
@@ -60,6 +61,55 @@ saga:
       owned:
         - name: payments.authorized
         - name: payments.denied
+        # The consumer declares the dead-letter topic of its subscription (event-catalog §3).
+        - name: inventory.reserved.payments-service.dlt
+          partitions: 1
+          retention: 14d
+    consumer:
+      # Blueprint §15.1: technical errors retried in place (1s to 30s with jitter, 8 deliveries, about 91s), then DLT.
+      retry:
+        initial-interval: 1s
+        multiplier: 2.0
+        max-interval: 30s
+        jitter: 500ms
+        max-deliveries: 8
+    outbox:
+      relay:
+        enabled: true
+        send-timeout: 40s
+        lease-duration: 60s
+  payments:
+    worker:
+      # Decision D12: the worker polls every second; the provider is never called inside a transaction (ADR-009).
+      poll-interval: 1s
+      batch-size: 10
+      lease: 30s
+    unknown:
+      # ADR-014: an UNKNOWN payment reconciles from 5s to 5 min and is flagged for a human after 30 min.
+      # There is no deadline that turns it into a refusal (INV-09).
+      initial-delay: 5s
+      max-delay: 5m
+      manual-review-after: 30m
+    inbox:
+      # Longer than the DLT retention (14d) plus a replay margin (ADR-006).
+      retention: 30d
+      purge-interval: 1h
+      purge-batch-size: 500
+    simulator:
+      # Demo business rule: CREDIT_CARD above R$ 1.000,00 is declined (AMOUNT_LIMIT_EXCEEDED); PIX is approved.
+      credit-card-limit-cents: 100000
+      # Fault-injection scenarios (customerId prefixes) exist only in the demo and test profiles (decision D11).
+      scenarios-enabled: false
+
+# API docs are off unless the demo profile is active (PEND-F2-03).
+springdoc:
+  api-docs:
+    enabled: false
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: false
+    path: /swagger-ui.html
+  paths-to-match: /api/**
 
 management:
   endpoints:
@@ -76,3 +126,6 @@ management:
         # Kafka is deliberately excluded: the service keeps accepting writes while the broker is down.
         readiness:
           include: readinessState,db
+        # A relay stopped by a fatal JVM error reports DOWN here, so the orchestrator restarts the process.
+        liveness:
+          include: livenessState,outboxRelay

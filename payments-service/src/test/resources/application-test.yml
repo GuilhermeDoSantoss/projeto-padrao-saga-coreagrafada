@@ -1,0 +1,11 @@
+# Test profile (only on the test classpath, never packaged): API docs and simulator scenarios enabled.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+saga:
+  payments:
+    simulator:
+      scenarios-enabled: true

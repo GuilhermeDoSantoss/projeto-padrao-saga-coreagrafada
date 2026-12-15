@@ -5,3 +5,12 @@ databaseChangeLog:
   - include:
       file: changes/0002-create-processed-messages.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/0003-create-payments.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0004-create-payment-attempts.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/0005-create-simulated-provider.sql
+      relativeToChangelogFile: true
