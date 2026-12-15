@@ -253,3 +253,58 @@ flowchart LR
     DLT -.-> Inventory
     DLT -.-> Payments
 ```
+
+## 10. Observabilidade — instrumentação, coleta e exportação (Fase 6)
+
+Como implementado ([ADR-010](../adr/ADR-010-distributed-observability.md), [guia](../operations/observability.md)). As setas pontilhadas são telemetria: nenhuma decisão de negócio depende delas.
+
+```mermaid
+flowchart LR
+    subgraph Svc["Cada serviço (Spring Boot)"]
+        direction TB
+        A["Adapters: HTTP, listeners Kafka,<br/>worker de pagamento, relay do outbox"]
+        OBS["Micrometer Observation<br/>saga.step · payment.provider · saga.reconciliation"]
+        TR["Micrometer Tracing → OTel SDK<br/>(W3C traceparent)"]
+        MDC["Logback JSON + MDC<br/>traceId · orderId · eventId"]
+        REG["Registry Prometheus<br/>/actuator/prometheus"]
+        A --> OBS
+        OBS --> TR
+        OBS --> REG
+        TR --> MDC
+    end
+    TR -. "OTLP/HTTP (lote assíncrono)" .-> COL["OpenTelemetry Collector"]
+    MDC -. "OTLP/HTTP (appender OTel)" .-> COL
+    COL -. traces .-> JAE["Jaeger"]
+    COL -. logs .-> LOKI["Loki"]
+    PROM["Prometheus<br/>+ 14 regras de alerta"] -. "scrape 15 s" .-> REG
+    GRAF["Grafana<br/>4 dashboards"] --> PROM
+    GRAF --> LOKI
+    GRAF --> JAE
+```
+
+## 11. Observabilidade — um pedido, um trace, três serviços (Fase 6)
+
+O contexto viaja **com o fato**: na linha do outbox (as três bases), no header Kafka e na linha do pagamento. Por isso o relay (outra thread), o worker (outra thread ou instância) e um restart não quebram o trace.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant O as Orders
+    participant K as Kafka
+    participant I as Inventory
+    participant P as Payments
+    C->>O: POST /api/v1/orders (span raiz)
+    O->>O: order.create → outbox_events.traceparent (mesma transação)
+    O-->>K: relay: span "outbox publish" filho do traceparent gravado → orders.created (header traceparent)
+    K-->>I: consumer span filho do header
+    I->>I: stock.reserve → outbox_events.traceparent
+    I-->>K: outbox publish → inventory.reserved
+    K-->>P: consumer span
+    P->>P: payment.request → payments.traceparent
+    P->>P: worker: "payment attempt" filho de payments.traceparent → payment provider authorize
+    P-->>K: outbox publish → payments.authorized
+    K-->>O: order.confirm → outbox publish → orders.confirmed
+    K-->>I: stock.confirm
+    Note over O,P: Jaeger mostra a árvore inteira, o Loki filtra os logs pelo trace_id e o Prometheus mede sem nenhum id como label
+```

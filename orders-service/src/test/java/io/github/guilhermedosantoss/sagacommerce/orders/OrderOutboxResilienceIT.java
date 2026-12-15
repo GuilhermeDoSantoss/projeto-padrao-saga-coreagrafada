@@ -108,11 +108,18 @@ class OrderOutboxResilienceIT {
             orderId = created.getBody().get("orderId").asString();
             assertThat(outboxRow(orderId).get("status")).isEqualTo("PENDING");
         }
+        // Phase 6: the HTTP request's trace context was committed with the fact, not kept in the dead process
+        String stored = (String) outboxRow(orderId).get("traceparent");
+        assertThat(stored).as("traceparent stored with the event").matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}");
 
         try (ConfigurableApplicationContext second = start(true)) {
             await().atMost(Duration.ofSeconds(30))
                     .until(() -> "SENT".equals(outboxRow(orderId).get("status")));
-            assertThat(consume(orderId)).hasSize(1);
+            List<ConsumerRecord<String, String>> published = consume(orderId);
+            assertThat(published).hasSize(1);
+            assertThat(header(published.getFirst(), "traceparent"))
+                    .as("the next instance publishes inside the original trace")
+                    .startsWith(stored.substring(0, 36));
 
             // the idempotency key survived the restart: a client retry is a replay, not a new order
             ResponseEntity<JsonNode> retried = post(port(second), key);
@@ -160,7 +167,7 @@ class OrderOutboxResilienceIT {
 
     private static Map<String, Object> outboxRow(String orderId) {
         return jdbc.queryForMap(
-                "SELECT status, attempts, last_error FROM outbox_events WHERE aggregate_id = ?",
+                "SELECT status, attempts, last_error, traceparent FROM outbox_events WHERE aggregate_id = ?",
                 bytes(UUID.fromString(orderId)));
     }
 

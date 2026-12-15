@@ -1,5 +1,6 @@
 package io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.config;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.StalledOrders;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.ReconcileStalledOrdersUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.StalledOrder;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -24,11 +26,18 @@ final class OrderReconciliationJob {
 
     private static final Logger log = LoggerFactory.getLogger(OrderReconciliationJob.class);
 
+    private final SagaStepObserver steps;
+
     private final ReconcileStalledOrdersUseCase reconcile;
     private final StalledOrders stalledOrders;
     private final Map<OrderStatus, Long> stalled = new ConcurrentHashMap<>();
 
-    OrderReconciliationJob(ReconcileStalledOrdersUseCase reconcile, StalledOrders stalledOrders, MeterRegistry meters) {
+    OrderReconciliationJob(
+            ReconcileStalledOrdersUseCase reconcile,
+            StalledOrders stalledOrders,
+            MeterRegistry meters,
+            ObjectProvider<SagaStepObserver> steps) {
+        this.steps = steps.getIfAvailable(SagaStepObserver::noop);
         this.reconcile = reconcile;
         this.stalledOrders = stalledOrders;
         for (OrderStatus status : List.of(OrderStatus.PENDING, OrderStatus.CANCELLATION_PENDING)) {
@@ -45,7 +54,7 @@ final class OrderReconciliationJob {
             fixedDelayString = "${saga.orders.reconciliation.interval:1m}")
     void run() {
         try {
-            List<StalledOrder> marked = runNow();
+            List<StalledOrder> marked = steps.reconciliation("orders", this::runNow);
             if (!marked.isEmpty()) {
                 log.info("Reconciliation marked {} stalled order(s); status unchanged", marked.size());
             }

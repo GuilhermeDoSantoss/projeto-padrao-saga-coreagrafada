@@ -14,7 +14,8 @@ Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado*
 | `UNKNOWN` reconciliado por consulta (nunca vira recusa) | ✅ Validado (o mínimo seguro da Fase 4) |
 | Publicação de `payments.authorized` e `payments.denied` pela outbox | ✅ Validado (JSON Schemas) |
 | Saga completa com Orders e Inventory | ✅ Validado (módulo `e2e-tests`) |
-| Runbook e sinais para `UNKNOWN` em revisão manual (*gauges* `saga.payments.unknown`, `.manual.review`); replay da DLT pelo `ops-cli` | 🟢 Fase 5 ([runbook](../docs/operations/dlt-runbook.md)); painel visual na Fase 6 |
+| Runbook e sinais para `UNKNOWN` em revisão manual (*gauges* `saga.payments.unknown`, `.manual.review`); replay da DLT pelo `ops-cli` | 🟢 Fase 5 ([runbook](../docs/operations/dlt-runbook.md)); painel *Payments & Reliability* na Fase 6 |
+| Observabilidade: `payments.traceparent` (migration 0007) para o worker continuar o trace do pedido; span `payment attempt` e `payment.provider` (timer por operação e desfecho; `UNCERTAIN` não é erro); `saga.payments.attempts{outcome}`; porta `PaymentTracing` sem tipos de telemetria na aplicação | 🟢 Fase 6 (`PaymentFlowIT.theWorkerContinuesTheTraceOfTheRequestThatCreatedThePayment`) |
 | Reconciliação com o provedor: decisões finais da última hora conferidas por consulta; divergência vira ERROR e *gauge*, **sem** mudar nada (`ReconcilePaymentsUseCase`) | 🟢 Fase 5 (`PaymentWorkerIT`) |
 
 Não existe endpoint para **iniciar** pagamentos: o pagamento começa sempre a partir de `inventory.reserved` ([ADR-009](../docs/adr/ADR-009-simulated-payment-provider.md)). Detalhes: [arquitetura do Payments](../docs/architecture/payments-service.md).

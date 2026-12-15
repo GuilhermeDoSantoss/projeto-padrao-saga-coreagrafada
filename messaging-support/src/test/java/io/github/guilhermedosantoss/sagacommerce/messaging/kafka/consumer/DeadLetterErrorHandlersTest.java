@@ -123,4 +123,53 @@ class DeadLetterErrorHandlersTest {
                 .isThrownBy(() -> new ConsumerRetryProperties(
                         Duration.ofSeconds(1), 2.0, Duration.ofSeconds(30), Duration.ZERO, 0));
     }
+
+    @Test
+    void aDeadLetteredRecordIsCountedByTopicAndCategoryAndTheMdcIsRestored() {
+        var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        Map<Class<? extends Exception>, ErrorCategory> categories =
+                DeadLetterErrorHandlers.categories(Map.of(ContractViolation.class, ErrorCategory.CONTRACT));
+        List<String> categoryWhilePublishing = new ArrayList<>();
+        var recorder = DeadLetterErrorHandlers.recorded(
+                (record, consumer, ex) -> categoryWhilePublishing.add(org.slf4j.MDC.get("errorCategory")),
+                "orders-service",
+                categories,
+                meters);
+
+        var record = new org.apache.kafka.clients.consumer.ConsumerRecord<Object, Object>(
+                "payments.denied", 0, 7L, "order-1", "{}");
+        recorder.accept(record, null, new ListenerExecutionFailedException("x", new ContractViolation()));
+        recorder.accept(record, null, new IllegalStateException("database down"));
+
+        assertThat(categoryWhilePublishing).containsExactly("CONTRACT", "TECHNICAL");
+        assertThat(org.slf4j.MDC.get("errorCategory")).isNull();
+        assertThat(meters.get("saga.dlt.published")
+                        .tag("topic", "payments.denied.orders-service.dlt")
+                        .tag("category", "CONTRACT")
+                        .counter()
+                        .count())
+                .isEqualTo(1.0);
+        assertThat(meters.get("saga.dlt.published")
+                        .tag("category", "TECHNICAL")
+                        .counter()
+                        .count())
+                .isEqualTo(1.0);
+    }
+
+    @Test
+    void aFailedDeadLetterPublicationIsNotCounted() {
+        var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        var recorder = DeadLetterErrorHandlers.recorded(
+                (record, consumer, ex) -> {
+                    throw new IllegalStateException("broker rejected the DLT write");
+                },
+                "orders-service",
+                DeadLetterErrorHandlers.categories(Map.of()),
+                meters);
+        var record = new org.apache.kafka.clients.consumer.ConsumerRecord<Object, Object>(
+                "payments.denied", 0, 7L, "order-1", "{}");
+
+        assertThatIllegalStateException().isThrownBy(() -> recorder.accept(record, null, new RuntimeException()));
+        assertThat(meters.find("saga.dlt.published").counter()).isNull();
+    }
 }

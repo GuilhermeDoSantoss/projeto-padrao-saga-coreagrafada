@@ -31,8 +31,17 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 /** HTTP contract of the Orders API: status codes, headers and RFC 9457 bodies. */
 @WebMvcTest(OrderController.class)
-@Import(JsonInputConfiguration.class)
+// the controller observes order creation (Phase 6); the slice gets a no-op observer, the use case is mocked
+@Import({JsonInputConfiguration.class, OrderControllerTest.Observability.class})
 class OrderControllerTest {
+
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    static class Observability {
+        @org.springframework.context.annotation.Bean
+        io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver sagaStepObserver() {
+            return io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver.noop();
+        }
+    }
 
     private static final UUID ORDER = UUID.fromString("0194b9a6-0000-7000-8000-000000000001");
     private static final Instant CREATED = Instant.parse("2026-12-14T10:00:00Z");

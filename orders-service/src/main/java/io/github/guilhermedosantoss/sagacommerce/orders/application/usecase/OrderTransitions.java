@@ -5,10 +5,14 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.Ord
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.ProcessedEvents;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.Order;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderId;
+import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderSnapshot;
+import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderStatus;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.TransitionResult;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Shared unit of work of every saga event Orders consumes. Runs in the caller's transaction:
@@ -54,6 +58,19 @@ final class OrderTransitions {
         } else {
             inbox.recordOutcome(receipt, result);
         }
-        return new SagaEventOutcome(result, orderId, order.status());
+        return new SagaEventOutcome(result, orderId, order.status(), completion(order, result));
+    }
+
+    /** The saga ended with this transition: only an applied transition into a terminal state completes it. */
+    private static Optional<SagaEventOutcome.SagaCompletion> completion(Order order, TransitionResult result) {
+        if (result != TransitionResult.APPLIED || !order.status().isTerminal()) {
+            return Optional.empty();
+        }
+        OrderSnapshot snapshot = order.snapshot();
+        String outcome = order.status() == OrderStatus.CONFIRMED
+                ? "CONFIRMED"
+                : "CANCELLED_" + snapshot.cancellationReason().name();
+        return Optional.of(new SagaEventOutcome.SagaCompletion(
+                outcome, Duration.between(snapshot.createdAt(), snapshot.updatedAt())));
     }
 }

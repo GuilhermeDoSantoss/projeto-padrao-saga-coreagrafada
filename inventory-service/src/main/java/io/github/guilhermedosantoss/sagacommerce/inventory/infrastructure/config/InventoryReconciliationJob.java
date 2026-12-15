@@ -2,11 +2,13 @@ package io.github.guilhermedosantoss.sagacommerce.inventory.infrastructure.confi
 
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.InventoryReconciliationReport;
 import io.github.guilhermedosantoss.sagacommerce.inventory.application.usecase.ReconcileInventoryUseCase;
+import io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,11 +22,15 @@ final class InventoryReconciliationJob {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryReconciliationJob.class);
 
+    private final SagaStepObserver steps;
+
     private final ReconcileInventoryUseCase reconcile;
     private final AtomicReference<InventoryReconciliationReport> last =
             new AtomicReference<>(new InventoryReconciliationReport(0, java.util.List.of(), java.util.List.of()));
 
-    InventoryReconciliationJob(ReconcileInventoryUseCase reconcile, MeterRegistry meters) {
+    InventoryReconciliationJob(
+            ReconcileInventoryUseCase reconcile, MeterRegistry meters, ObjectProvider<SagaStepObserver> steps) {
+        this.steps = steps.getIfAvailable(SagaStepObserver::noop);
         this.reconcile = reconcile;
         Gauge.builder("saga.inventory.reservations.aged", () -> last.get().agedCount())
                 .description("Reservations still RESERVED after the configured age (never released by age, D14)")
@@ -41,7 +47,7 @@ final class InventoryReconciliationJob {
             fixedDelayString = "${saga.inventory.reconciliation.interval:1m}")
     void run() {
         try {
-            runNow();
+            steps.reconciliation("inventory", this::runNow);
         } catch (RuntimeException ex) {
             log.warn("Inventory reconciliation failed; will retry on the next run: {}", ex.toString());
         }

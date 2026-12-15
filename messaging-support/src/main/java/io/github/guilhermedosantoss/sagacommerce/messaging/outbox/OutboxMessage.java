@@ -16,7 +16,8 @@ import java.util.UUID;
  * @param payload serialized envelope (JSON)
  * @param correlationId saga identity
  * @param causationId causing event, or {@code null}
- * @param traceparent W3C trace context captured at write time, or {@code null}
+ * @param traceparent W3C trace context of the fact, or {@code null} to let {@link OutboxWriter} capture the active
+ *     span
  * @param tracestate W3C trace state, or {@code null}
  */
 public record OutboxMessage(

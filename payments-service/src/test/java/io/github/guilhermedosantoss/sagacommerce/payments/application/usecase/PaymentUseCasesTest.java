@@ -46,6 +46,32 @@ class PaymentUseCasesTest {
     }
 
     @Test
+    void eachAttemptRunsOnceInsideTheTracingPort() {
+        java.util.List<String> traced = new java.util.ArrayList<>();
+        io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentTracing recording =
+                new io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentTracing() {
+                    @Override
+                    public <T> T inAttempt(
+                            io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.PaymentId paymentId,
+                            int attemptNumber,
+                            io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.ProviderOperation
+                                    operation,
+                            java.util.function.Supplier<T> work) {
+                        traced.add(attemptNumber + ":" + operation);
+                        return work.get();
+                    }
+                };
+        ProcessPaymentsUseCase tracedWorker = new ProcessPaymentsUseCase(transactions, store, clock, recording);
+        request.execute(command(UUID.randomUUID(), order(), 25_980));
+
+        var summary = tracedWorker.runOnce(10, "worker-1", Duration.ofSeconds(30));
+
+        assertThat(summary).containsEntry(AttemptFinish.AUTHORIZED, 1);
+        assertThat(traced).containsExactly("1:AUTHORIZE");
+        assertThat(store.providerCalls).hasSize(1);
+    }
+
+    @Test
     void aReservedOrderBecomesAPendingPaymentWithoutCallingTheProvider() {
         RequestOutcome outcome = request.execute(command(UUID.randomUUID(), order(), 25_980));
 

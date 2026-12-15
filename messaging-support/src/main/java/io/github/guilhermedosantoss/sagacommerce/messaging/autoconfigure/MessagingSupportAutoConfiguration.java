@@ -3,6 +3,7 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ConsumerRetryProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.ConsumerLagMetrics;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.DeadLetterTopicMetrics;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioner;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioningScheduler;
@@ -11,7 +12,11 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.support.ExponentialBa
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.springframework.beans.factory.ObjectProvider;
@@ -21,7 +26,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.listener.MessageListenerContainer;
 
 /**
  * Registers topic provisioning and Kafka health indicators for every service that uses Spring
@@ -82,5 +89,31 @@ public class MessagingSupportAutoConfiguration {
     DeadLetterTopicMetrics deadLetterTopicMetrics(
             Admin sagaKafkaAdminClient, TopicsProperties topics, ObjectProvider<MeterRegistry> meters) {
         return new DeadLetterTopicMetrics(sagaKafkaAdminClient, topics, meters.getIfAvailable());
+    }
+
+    /** Lag gauges of every {@code @KafkaListener} subscription; refreshed only when the service enables scheduling. */
+    @Bean
+    ConsumerLagMetrics consumerLagMetrics(
+            Admin sagaKafkaAdminClient,
+            ObjectProvider<KafkaListenerEndpointRegistry> listeners,
+            ObjectProvider<MeterRegistry> meters) {
+        return new ConsumerLagMetrics(
+                sagaKafkaAdminClient, () -> subscriptions(listeners.getIfAvailable()), meters.getIfAvailable());
+    }
+
+    static Map<String, Set<String>> subscriptions(KafkaListenerEndpointRegistry registry) {
+        Map<String, Set<String>> subscriptions = new TreeMap<>();
+        if (registry == null) {
+            return subscriptions;
+        }
+        for (MessageListenerContainer container : registry.getListenerContainers()) {
+            String[] topics = container.getContainerProperties().getTopics();
+            if (container.getGroupId() != null && topics != null) {
+                subscriptions
+                        .computeIfAbsent(container.getGroupId(), group -> new LinkedHashSet<>())
+                        .addAll(List.of(topics));
+            }
+        }
+        return subscriptions;
     }
 }

@@ -45,11 +45,23 @@ spring:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     analytics-enabled: false # ADR-016: no usage data sent to the vendor
   kafka:
+    # Phase 6: producer and consumer spans; the W3C traceparent header links them across services (ADR-010).
+    template:
+      observation-enabled: true
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     client-id: inventory-service
     admin:
       auto-create: false # topics are provisioned by messaging-support, with retry
       fail-fast: false
+      # Phase 6: with producer observation on, the first send asks KafkaAdmin for the cluster id (a span attribute)
+      # through a short-lived admin client. With the client defaults the lookup, and the client's close, wait ~30s
+      # while the broker is down, blocking the outbox relay (OrderOutboxResilienceIT). 3s keeps it well inside the
+      # relay's send-timeout and lease; the lookup is retried later and the id is cached once the broker answers.
+      operation-timeout: 3s
+      close-timeout: 1s
+      properties:
+        request.timeout.ms: 3000
+        default.api.timeout.ms: 3000
     producer:
       acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -70,6 +82,7 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
+      observation-enabled: true
       # The offset is committed only after the listener returned, i.e. after the local transaction committed.
       ack-mode: record
       # Topics are provisioned by their producers; a consumer starting first waits instead of failing.
@@ -141,7 +154,42 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # Phase 6 (ADR-010, ADR-015): prometheus is read-only metrics for the scraper; no other endpoint is exposed.
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # p50/p95 are computed by Prometheus from these histograms (histogram_quantile), never from averages.
+      percentiles-histogram:
+        http.server.requests: true
+        saga.step: true
+        spring.kafka.listener: true
+        spring.kafka.template: true
+        payment.provider: true
+        saga.reconciliation: true
+  observations:
+    enable:
+      # one span per poll of every @Scheduled job would bury the saga traces; the jobs that matter open their own
+      tasks.scheduled.execution: false
+  tracing:
+    # Production-like default: parent-based sampling of 10% of new traces (a sampled request keeps its whole saga).
+    # The observability profile and the E2E suite sample everything (deterministic evidence).
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    # No OTLP endpoint here: nothing is exported until the observability profile (or an environment variable) sets
+    # one. Export is asynchronous (batch queue); a down Collector costs dropped telemetry, never a business failure.
+    tracing:
+      export:
+        otlp:
+          connect-timeout: 2s
+          timeout: 5s
+    logging:
+      export:
+        otlp:
+          connect-timeout: 2s
+          timeout: 5s
   endpoint:
     health:
       show-details: never
@@ -156,3 +204,12 @@ management:
         # instead of leaving events unpublished behind a healthy-looking service.
         liveness:
           include: livenessState,outboxRelay
+
+# Structured JSON on the console (ADR-010): timestamp, level, logger, thread, message, traceId, spanId and the MDC.
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: ${spring.application.name}

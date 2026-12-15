@@ -643,7 +643,7 @@ Revisão crítica feita sobre a **primeira versão** deste desenho. Os problemas
 | Testabilidade | Boa | Domínio puro; relógio e ids injetáveis; simulador determinístico |
 | Extensibilidade | Boa | Envelope versionado; `correlationId` separado |
 | Resiliência | Boa | Retry classificado, DLT, reconciliação, `UNKNOWN` |
-| Observabilidade | Boa no papel | Ainda **não validada**: depende da Fase 6 |
+| Observabilidade | Boa no papel | **Validada na Fase 6** com dados de pedidos reais em Jaeger, Loki e Grafana ([phase-6.md](../testing/evidence/phase-6.md)) |
 | Segurança | Adequada para uso local | Exige trabalho antes de qualquer exposição pública |
 | Manutenção | Média | Muitas peças para um sistema pequeno (R-17) |
 

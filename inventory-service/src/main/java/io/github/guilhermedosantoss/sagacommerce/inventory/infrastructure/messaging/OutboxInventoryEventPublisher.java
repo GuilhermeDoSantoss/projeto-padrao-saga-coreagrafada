@@ -103,7 +103,7 @@ public final class OutboxInventoryEventPublisher implements InventoryEventOutbox
                 cause.eventId(),
                 occurredAt,
                 payload);
-        // traceparent/tracestate stay null until OpenTelemetry is wired in Phase 6
+        // null trace context: OutboxWriter stores the active span's W3C context (ADR-010)
         writer.append(new OutboxMessage(
                 eventId,
                 AGGREGATE_TYPE,

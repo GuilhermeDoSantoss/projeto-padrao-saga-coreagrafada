@@ -5,6 +5,7 @@ import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.
 import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.MySqlCodec.utc;
 import static io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.MySqlCodec.uuid;
 
+import io.github.guilhermedosantoss.sagacommerce.messaging.tracing.MessageTracing;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentAlreadyRequestedException;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentRepository;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.CustomerId;
@@ -39,17 +40,20 @@ class JdbcPaymentRepository implements PaymentRepository {
             last_error, requires_manual_review, created_at, updated_at, finalized_at""";
 
     private final JdbcClient jdbc;
+    private final MessageTracing tracing;
 
-    JdbcPaymentRepository(JdbcClient jdbc) {
+    JdbcPaymentRepository(JdbcClient jdbc, MessageTracing tracing) {
         this.jdbc = jdbc;
+        this.tracing = tracing;
     }
 
     @Override
     public void add(Payment payment) {
         Payment.Snapshot s = payment.snapshot();
         try {
+            // traceparent: context of the inventory.reserved consumer, continued later by the worker (ADR-010)
             jdbc.sql("INSERT INTO payments (" + COLUMNS
-                            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                            + ", traceparent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                     .params(
                             bytes(s.id().value()),
                             bytes(s.orderId().value()),
@@ -69,7 +73,8 @@ class JdbcPaymentRepository implements PaymentRepository {
                             s.requiresManualReview(),
                             utc(s.createdAt()),
                             utc(s.updatedAt()),
-                            utc(s.finalizedAt()))
+                            utc(s.finalizedAt()),
+                            tracing.current().traceparent())
                     .update();
         } catch (DuplicateKeyException ex) {
             throw new PaymentAlreadyRequestedException(s.orderId(), ex);

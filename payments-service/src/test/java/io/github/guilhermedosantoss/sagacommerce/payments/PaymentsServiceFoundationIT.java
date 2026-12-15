@@ -82,7 +82,8 @@ class PaymentsServiceFoundationIT {
                         "payments-0003-create-payments",
                         "payments-0004-create-payment-attempts",
                         "payments-0005-create-simulated-provider",
-                        "payments-0006-add-outbox-purge-index");
+                        "payments-0006-add-outbox-purge-index",
+                        "payments-0007-add-payment-traceparent");
     }
 
     @Test
@@ -198,6 +199,27 @@ class PaymentsServiceFoundationIT {
     }
 
     @SuppressWarnings("rawtypes")
+    @Test
+    void prometheusIsExposedNextToHealthAndInfoAndNothingElse() {
+        RestClient client = RestClient.create("http://localhost:" + port);
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            ResponseEntity<String> scrape =
+                    client.get().uri("/actuator/prometheus").retrieve().toEntity(String.class);
+            assertThat(scrape.getStatusCode().value()).isEqualTo(200);
+            assertThat(scrape.getBody())
+                    .contains("jvm_memory_used_bytes")
+                    .contains("saga_outbox_events")
+                    .contains("application=\"payments-service\"");
+        });
+        // Phase 6 (ADR-015): no other actuator endpoint is reachable over HTTP
+        for (String endpoint : List.of("/actuator/env", "/actuator/beans", "/actuator/metrics", "/actuator/loggers")) {
+            assertThat(get(client, endpoint).getStatusCode().value())
+                    .as(endpoint)
+                    .isEqualTo(404);
+        }
+    }
+
     private static ResponseEntity<Map> get(RestClient client, String path) {
         return client.get()
                 .uri(path)

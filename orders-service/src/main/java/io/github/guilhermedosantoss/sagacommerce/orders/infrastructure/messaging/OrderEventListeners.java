@@ -3,6 +3,7 @@ package io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.messagin
 import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EnvelopeReader;
 import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.EventEnvelope;
 import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.InvalidEventException;
+import io.github.guilhermedosantoss.sagacommerce.messaging.observability.SagaStepObserver;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.port.out.DuplicateEventException;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.BeginOrderCancellationUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.CancelOrderOnRejectedReservationUseCase;
@@ -17,6 +18,8 @@ import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.PaymentId;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.ReservationId;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.TransitionResult;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -36,6 +39,9 @@ import org.springframework.stereotype.Component;
  * consumer name (ADR-006). The offset is committed only after the listener returned, i.e. after the local
  * transaction committed (AckMode RECORD). A duplicate rolled back by the inbox is acknowledged as a no-op; any
  * other failure goes to the error handler (retry or dead-letter topic, blueprint §15).
+ *
+ * <p>Observability (ADR-010): each use case runs in a {@code saga.step} span, child of the Kafka consumer span, and
+ * a transition that ends the saga records {@code saga.duration{outcome}} from the order's durable timestamps.
  */
 @Component
 class OrderEventListeners {
@@ -61,6 +67,7 @@ class OrderEventListeners {
     private final ConfirmOrderUseCase confirmOrder;
     private final BeginOrderCancellationUseCase beginCancellation;
     private final MeterRegistry meters;
+    private final SagaStepObserver steps;
 
     OrderEventListeners(
             EnvelopeReader reader,
@@ -68,7 +75,9 @@ class OrderEventListeners {
             CompleteOrderCancellationUseCase completeCancellation,
             ConfirmOrderUseCase confirmOrder,
             BeginOrderCancellationUseCase beginCancellation,
-            MeterRegistry meters) {
+            MeterRegistry meters,
+            SagaStepObserver steps) {
+        this.steps = steps;
         this.reader = reader;
         this.cancelOnRejection = cancelOnRejection;
         this.completeCancellation = completeCancellation;
@@ -85,6 +94,7 @@ class OrderEventListeners {
         payload.validate();
         EventReceipt receipt = receipt(INSUFFICIENT_STOCK_CONSUMER, envelope, record, payload.orderId(), INVENTORY);
         consume(
+                "order.cancel-on-rejection",
                 receipt,
                 () -> cancelOnRejection.execute(
                         receipt, new OrderId(payload.orderId()), RejectionReason.valueOf(payload.reason())));
@@ -98,6 +108,7 @@ class OrderEventListeners {
         payload.validate();
         EventReceipt receipt = receipt(STOCK_RELEASED_CONSUMER, envelope, record, payload.orderId(), INVENTORY);
         consume(
+                "order.complete-cancellation",
                 receipt,
                 () -> completeCancellation.execute(
                         receipt,
@@ -115,6 +126,7 @@ class OrderEventListeners {
         payload.validate();
         EventReceipt receipt = receipt(PAYMENT_AUTHORIZED_CONSUMER, envelope, record, payload.orderId(), PAYMENTS);
         consume(
+                "order.confirm",
                 receipt,
                 () -> confirmOrder.execute(
                         receipt,
@@ -132,6 +144,7 @@ class OrderEventListeners {
         payload.validate();
         EventReceipt receipt = receipt(PAYMENT_DENIED_CONSUMER, envelope, record, payload.orderId(), PAYMENTS);
         consume(
+                "order.begin-cancellation",
                 receipt,
                 () -> beginCancellation.execute(
                         receipt,
@@ -140,15 +153,32 @@ class OrderEventListeners {
                         new ReservationId(payload.reservationId())));
     }
 
-    private void consume(EventReceipt receipt, Supplier<SagaEventOutcome> useCase) {
-        SagaEventOutcome outcome;
-        try {
-            outcome = useCase.get();
-        } catch (DuplicateEventException duplicate) {
+    private void consume(String step, EventReceipt receipt, Supplier<SagaEventOutcome> useCase) {
+        SagaEventOutcome outcome = steps.observe(
+                step,
+                Map.of(
+                        "saga.order.id", receipt.correlationId().toString(),
+                        "messaging.message.id", receipt.eventId().toString(),
+                        "saga.consumer", receipt.consumer()),
+                () -> {
+                    try {
+                        return useCase.get();
+                    } catch (DuplicateEventException duplicate) {
+                        return null;
+                    }
+                },
+                result -> result == null ? "DUPLICATE" : result.result().name());
+        if (outcome == null) {
             meters.counter("inbox.duplicates", "consumer", receipt.consumer()).increment();
             log.debug("Duplicate {} {} ignored by the inbox", receipt.eventType(), receipt.eventId());
             return;
         }
+        outcome.completion().ifPresent(completion -> Timer.builder("saga.duration")
+                .description("Order saga duration, from the persisted order to its terminal state")
+                .tag("outcome", completion.outcome())
+                .publishPercentileHistogram()
+                .register(meters)
+                .record(completion.duration()));
         if (outcome.result() == TransitionResult.ANOMALY) {
             meters.counter("saga.anomalies", "consumer", receipt.consumer()).increment();
             log.error(

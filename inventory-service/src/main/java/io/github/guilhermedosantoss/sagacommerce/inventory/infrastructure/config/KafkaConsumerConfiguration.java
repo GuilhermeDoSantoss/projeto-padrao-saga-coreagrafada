@@ -10,6 +10,7 @@ import io.github.guilhermedosantoss.sagacommerce.messaging.envelope.InvalidEvent
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ConsumerRetryProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.DeadLetterErrorHandlers;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ErrorCategory;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,7 +36,8 @@ class KafkaConsumerConfiguration {
     CommonErrorHandler inventoryConsumerErrorHandler(
             KafkaTemplate<String, String> template,
             ConsumerRetryProperties retry,
-            @Value("${spring.application.name}") String serviceName) {
+            @Value("${spring.application.name}") String serviceName,
+            MeterRegistry meters) {
         Map<Class<? extends Exception>, ErrorCategory> classified = new LinkedHashMap<>();
         classified.put(InvalidEventException.class, ErrorCategory.CONTRACT);
         classified.put(DomainValidationException.class, ErrorCategory.CONTRACT);
@@ -44,6 +46,6 @@ class KafkaConsumerConfiguration {
         classified.put(ReservationNotEligibleException.class, ErrorCategory.SEMANTIC);
         // corrupted balances cannot heal by retrying; dead-letter at once and keep the partition moving
         classified.put(StockInvariantViolationException.class, ErrorCategory.SEMANTIC);
-        return DeadLetterErrorHandlers.create(template, serviceName, retry, classified);
+        return DeadLetterErrorHandlers.create(template, serviceName, retry, classified, meters);
     }
 }

@@ -3,7 +3,8 @@
 # Profiles:
 #   core   Kafka (KRaft), MySQL (orders_db + payments_db, D3), PostgreSQL (inventory_db)
 #   tools  Kafka UI (optional, debugging only)
-#   (observability arrives in Phase 6; containerised services arrive with the E2E suite in Phase 4)
+#   observability  OpenTelemetry Collector, Jaeger, Loki, Prometheus and Grafana (Phase 6, ADR-010); start it with
+#          core and run the services with SPRING_PROFILES_ACTIVE=demo,observability (docs/operations/observability.md)
 #
 # Usage: scripts/infra-up.sh [core|tools ...]   — reads secrets from the repository's .env file.
 # All ports are bound to 127.0.0.1. Image tags are pinned; never use `latest`.
@@ -122,6 +123,124 @@ services:
     mem_limit: 384m
     logging: *default-logging
 
+  # ---------- observability (Phase 6, ADR-010) ----------
+  # Distroless images (Collector, Loki) have no shell for a Docker health check: their readiness is checked over HTTP
+  # by scripts/observability-smoke.sh and their availability by Prometheus (alert TelemetryPipelineDown).
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:${OTEL_GRPC_HOST_PORT:-4317}:4317"
+      - "127.0.0.1:${OTEL_HTTP_HOST_PORT:-4318}:4318"
+      - "127.0.0.1:${OTEL_HEALTH_HOST_PORT:-13133}:13133"
+    depends_on:
+      jaeger:
+        condition: service_healthy
+      loki:
+        condition: service_started
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *default-logging
+
+  jaeger:
+    image: jaegertracing/jaeger:2.20.0
+    profiles: ["observability"]
+    # Default all-in-one configuration: OTLP receivers (4317/4318, only used by the Collector) and in-memory storage
+    # (the local stack keeps traces until the container restarts; a production setup needs a persistent backend).
+    ports:
+      - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:13133/status || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 5s
+    mem_limit: 384m
+    restart: unless-stopped
+    logging: *default-logging
+
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_HOST_PORT:-3100}:3100"
+    mem_limit: 384m
+    restart: unless-stopped
+    logging: *default-logging
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      # trace ids attached to histogram samples, so Grafana can jump from a latency spike to the trace
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    # the services run on the host (scripts/start-services.sh)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9090/-/ready || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 5s
+    mem_limit: 384m
+    restart: unless-stopped
+    logging: *default-logging
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env (scripts/init-env.sh)}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/saga-overview.json
+      # no outbound plugin installation or update checks (offline, reproducible stack)
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_started
+      jaeger:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    # Grafana 13 idles at ~230 MiB; 256 MiB was OOM-killed while rendering the dashboards (Phase 6, measured)
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *default-logging
+
 networks:
   default:
     name: saga-commerce-net
@@ -130,3 +249,6 @@ volumes:
   kafka-data:
   mysql-data:
   postgres-data:
+  loki-data:
+  prometheus-data:
+  grafana-data:
