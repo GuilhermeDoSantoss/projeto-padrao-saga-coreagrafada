@@ -12,6 +12,7 @@
 | Semântico (`SEMANTIC`) | Pedido ou reserva inexistente, reserva divergente, INV-13 violada | DLT na **primeira** falha, sem retry |
 
 - **Os ~91 s são um limite de tentativas, não uma garantia de recuperação.** Se a causa durar mais, o evento fica na DLT, e o banco voltar **não** o reprocessa.
+- **Os ~91 s são só a soma das esperas entre tentativas.** Com o banco parado, cada tentativa também espera o pool ou o `socketTimeout` antes de falhar: na demonstração com a política de produção, o evento chegou à DLT **171 s** depois do pedido ([phase-5.md §1](../testing/evidence/phase-5.md#1-a-lacuna-dos-91-s-demonstrada)).
 - Se a própria publicação na DLT falhar, o offset não é confirmado e o registro volta depois de 30 s. Ele nunca é descartado em silêncio.
 - Os números estão em `saga.messaging.consumer.retry.*` e são verificados por `DeadLetterErrorHandlersTest`. Os E2E usam 4 entregas, só para caber no tempo do teste.
 - Desde a Fase 5, toda conexão de banco tem **timeout de socket** (30 s) e validação de conexão de no máximo 2 s. Assim, um banco que para de responder vira erro técnico (retry, e depois DLT) no consumidor e `503` na API: em até 5 s quando a requisição espera vaga no pool, e em até cerca de 35 s quando a conexão congela no meio da consulta (`socketTimeout` de 30 s mais a espera do pool). Nunca é uma espera sem limite (F5-D01).
@@ -84,6 +85,8 @@ scripts/ops-cli.sh resolve orders.created.inventory-service.dlt --operator "$USE
 ```bash
 scripts/ops-cli.sh audit
 ```
+
+A DLT é só de anexação (14 dias): um registro reprocessado **continua nela**, e `inventory` continua contando-o. O `list` mostra que ele já foi tratado (`ALREADY_REPLAYED`), e o `status` mostra o desfecho.
 
 O que a ferramenta **não** faz:
 - republicar um registro em dúvida sem antes resolvê-lo (passo 6);

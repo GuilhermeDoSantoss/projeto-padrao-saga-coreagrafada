@@ -267,12 +267,20 @@ phase5_changesets() {
         "SELECT COUNT(*) FROM databasechangelog WHERE id = 'inventory-0007-add-outbox-purge-index'")" == "1" ]]
 }
 
-# The operator tool sees the 8 dead-letter topics of the saga, and none holds a record after flows A, B and C.
-ops_cli_sees_eight_empty_dlts() {
+# Records retained in the saga's dead-letter topics, through the operator tool ("" if it cannot list 8 of them).
+# A dead-letter topic is append-only (14 days): records already replayed stay there, so the check compares totals.
+dlt_total() {
     local listing
-    listing="$("$REPO_ROOT/scripts/ops-cli.sh" inventory 2>/dev/null)" || return 1
-    [[ "$(grep -c '\.dlt ' <<<"$listing")" == "8" ]] &&
-    [[ "$(grep '\.dlt ' <<<"$listing" | awk '{ s += $2 } END { print s + 0 }')" == "0" ]]
+    listing="$("$REPO_ROOT/scripts/ops-cli.sh" inventory 2>/dev/null)" || return 0
+    [[ "$(grep -c '\.dlt ' <<<"$listing")" == "8" ]] || return 0
+    grep '\.dlt ' <<<"$listing" | awk '{ s += $2 } END { print s + 0 }'
+}
+
+# ops-cli sees the 8 dead-letter topics and none of the smoke's flows parked anything.
+no_record_parked_during_the_smoke() {
+    local now
+    now="$(dlt_total)"
+    [[ -n "$SMOKE_DLT_BASELINE" && "$now" == "$SMOKE_DLT_BASELINE" ]]
 }
 
 denied_product_is_created() {
@@ -324,7 +332,9 @@ check_denied "payments user is denied on orders_db" \
     mysql_as "$PAYMENTS_DB_USERNAME" "$PAYMENTS_DB_PASSWORD" orders_db "SELECT 1"
 check "inventory_db is owned by the non-superuser service role" inventory_db_owned_by_service_role
 
+SMOKE_DLT_BASELINE=""
 if [[ "${1:-}" == "--with-services" ]]; then
+    SMOKE_DLT_BASELINE="$(dlt_total)"
     info "services"
     for service in "${SERVICES[@]}"; do
         port="${SERVICE_PORT[$service]}"
@@ -433,7 +443,7 @@ fi
 if [[ "${1:-}" == "--with-services" ]]; then
     info "Reliability (Phase 5)"
     check "the three databases have the Phase 5 changesets (outbox purge and reconciliation indexes)" phase5_changesets
-    check "ops-cli sees the 8 dead-letter topics, all empty after flows A, B and C" ops_cli_sees_eight_empty_dlts
+    check "ops-cli sees the 8 dead-letter topics and flows A, B and C parked nothing" no_record_parked_during_the_smoke
 fi
 
 if [[ $failures -gt 0 ]]; then
