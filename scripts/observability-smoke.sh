@@ -9,8 +9,8 @@
 #   - the telemetry components answer (Collector, Jaeger, Loki, Prometheus, Grafana);
 #   - Jaeger: each order's trace holds spans of the services it crossed, with the expected steps;
 #   - Loki: log records of the three services carry the same trace id (Collector -> Loki over OTLP);
-#   - Prometheus: the three services are scraped, saga metrics have samples, p95 is computable, the alert rules
-#     are loaded;
+#   - Prometheus: the three services are scraped, saga metrics have samples, p95 is computable, every rule of
+#     alerts.yml is loaded and evaluates without error;
 #   - Grafana: the three data sources are healthy and the four dashboards are provisioned.
 # Requires curl and jq. Exit code is non-zero if any check fails.
 set -uo pipefail
@@ -166,8 +166,17 @@ check "Prometheus: p95 of the saga duration is computable" \
 check "Prometheus: provider calls timed" eventually 60 prom_positive 'sum(payment_provider_seconds_count)'
 check "Prometheus: consumer lag gauges present" eventually 60 prom_number 'max(saga_consumer_lag)'
 check "Prometheus: outbox gauges present" eventually 60 prom_number 'sum(saga_outbox_events)'
-check "Prometheus: the 14 alert rules are loaded" \
-    test "$(curl -fsS "$PROMETHEUS/api/v1/rules" | jq '[.data.groups[].rules[]] | length')" == "14"
+# Every alert and recording rule declared in alerts.yml is loaded, and none fails to evaluate (health "err" means a
+# broken query against the live metrics; promtool only checks the syntax and the unit tests in alerts-test.yml).
+declared_rules="$(grep -cE '^[[:space:]]+- (alert|record):' "$REPO_ROOT/infrastructure/docker/observability/prometheus/alerts.yml")"
+rules_loaded() {
+    [[ "$(curl -fsS "$PROMETHEUS/api/v1/rules" | jq '[.data.groups[].rules[]] | length')" == "$declared_rules" ]]
+}
+rules_healthy() {
+    [[ "$(curl -fsS "$PROMETHEUS/api/v1/rules" | jq '[.data.groups[].rules[] | select(.health == "err")] | length')" == "0" ]]
+}
+check "Prometheus: the $declared_rules alert and recording rules of alerts.yml are loaded" rules_loaded
+check "Prometheus: no rule fails to evaluate" eventually 60 rules_healthy
 
 # ---- Grafana: data sources and dashboards -----------------------------------------------------------------------
 for uid in prometheus loki jaeger; do
