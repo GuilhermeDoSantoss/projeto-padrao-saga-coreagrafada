@@ -34,6 +34,39 @@ class ReplayPolicyTest {
                 .isEqualTo(Verdict.MANUAL);
     }
 
+    /** A-F5: the origin header must match the dead-letter topic the record was read from. */
+    @Test
+    void aForgedOriginHeaderCannotRedirectTheReplayToAnotherTopic() {
+        DltRecord honest = parked("TECHNICAL", "orders.created", 0);
+        DltRecord forged = new DltRecord(
+                "orders.created.inventory-service.dlt",
+                honest.partition(),
+                honest.offset(),
+                honest.timestamp(),
+                honest.key(),
+                honest.value(),
+                withHeader(honest, "kafka_dlt-original-topic", "payments.authorized"));
+        DltRecord notADeadLetter = new DltRecord(
+                "orders.created",
+                honest.partition(),
+                honest.offset(),
+                honest.timestamp(),
+                honest.key(),
+                honest.value(),
+                honest.headers());
+
+        ReplayDecision decision = policy.decide(forged, Set.of());
+        assertThat(decision.verdict()).isEqualTo(Verdict.MANUAL);
+        assertThat(decision.reason()).contains("does not match");
+        assertThat(policy.decide(notADeadLetter, Set.of()).verdict()).isEqualTo(Verdict.MANUAL);
+    }
+
+    private static Map<String, byte[]> withHeader(DltRecord record, String name, String value) {
+        Map<String, byte[]> headers = new LinkedHashMap<>(record.headers());
+        headers.put(name, utf8(value));
+        return headers;
+    }
+
     @Test
     void aRecordThatKeepsComingBackStopsBeingReplayed() {
         assertThat(policy.decide(parked("TECHNICAL", "orders.created", 2), Set.of())
