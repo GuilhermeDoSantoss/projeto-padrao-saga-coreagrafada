@@ -258,6 +258,23 @@ payments_phase4_changesets() {
          'payments-0004-create-payment-attempts', 'payments-0005-create-simulated-provider')")" == "3" ]]
 }
 
+phase5_changesets() {
+    [[ "$(mysql_as "$ORDERS_DB_USERNAME" "$ORDERS_DB_PASSWORD" orders_db \
+        "SELECT COUNT(*) FROM DATABASECHANGELOG WHERE id = 'orders-0006-add-reliability-indexes'")" == "1" ]] &&
+    [[ "$(mysql_as "$PAYMENTS_DB_USERNAME" "$PAYMENTS_DB_PASSWORD" payments_db \
+        "SELECT COUNT(*) FROM DATABASECHANGELOG WHERE id = 'payments-0006-add-outbox-purge-index'")" == "1" ]] &&
+    [[ "$(psql_admin inventory_db \
+        "SELECT COUNT(*) FROM databasechangelog WHERE id = 'inventory-0007-add-outbox-purge-index'")" == "1" ]]
+}
+
+# The operator tool sees the 8 dead-letter topics of the saga, and none holds a record after flows A, B and C.
+ops_cli_sees_eight_empty_dlts() {
+    local listing
+    listing="$("$REPO_ROOT/scripts/ops-cli.sh" inventory 2>/dev/null)" || return 1
+    [[ "$(grep -c '\.dlt ' <<<"$listing")" == "8" ]] &&
+    [[ "$(grep '\.dlt ' <<<"$listing" | awk '{ s += $2 } END { print s + 0 }')" == "0" ]]
+}
+
 denied_product_is_created() {
     [[ "$(curl -sS -o "$SMOKE_TMP/body" -w '%{http_code}' -X POST "$INVENTORY_URL/products" \
         -H 'Content-Type: application/json' \
@@ -411,6 +428,12 @@ if [[ "${1:-}" == "--with-services" ]]; then
         fail "flow C: product for the denied payment created"
         failures=$((failures + 1))
     fi
+fi
+
+if [[ "${1:-}" == "--with-services" ]]; then
+    info "Reliability (Phase 5)"
+    check "the three databases have the Phase 5 changesets (outbox purge and reconciliation indexes)" phase5_changesets
+    check "ops-cli sees the 8 dead-letter topics, all empty after flows A, B and C" ops_cli_sees_eight_empty_dlts
 fi
 
 if [[ $failures -gt 0 ]]; then
