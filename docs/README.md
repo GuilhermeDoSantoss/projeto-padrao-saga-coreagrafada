@@ -43,5 +43,6 @@
 | Documento | Conteúdo |
 |---|---|
 | [presentation/roteiros-video.md](presentation/roteiros-video.md) | Roteiros de apresentação (curto e técnico) com a sequência de demonstração |
+| [presentation/video/](presentation/video/README.md) | Vídeo técnico de 5 minutos: narração, legendas, storyboard, miniatura, texto do LinkedIn e os scripts que geram o MP4 |
 | [PROJECT_CHECKLIST.md](PROJECT_CHECKLIST.md) | Checklist mestre: estado de cada atividade, pendências, quality gates, PRs e riscos |
 | [references.md](references.md) | Fontes consultadas e versões verificadas |

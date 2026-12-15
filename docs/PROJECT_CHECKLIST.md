@@ -8,12 +8,12 @@
 |---|---|
 | Projeto | **Saga Commerce — Distributed Order Processing** |
 | Repositório | [GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada) |
-| Última atualização | 2026-12-15 (revisão final, PR 3: apresentação do portfólio) |
+| Última atualização | 2026-12-15 (vídeo técnico de 5 minutos renderizado; PR 3 integrada) |
 | Branch de referência | `main` |
-| Commit de referência | [`44ecfb8`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/44ecfb8) (`main`: todo o código e a PR 2 da revisão final; merge do [#42](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/42) em 2026-12-15T17:55:24Z, árvore idêntica ao head `3da0baa`; CI de push verde nos 3 jobs no run [49608443515](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49608443515)) |
-| Branch de trabalho atual | `claude/final-portfolio-presentation` (a partir de `main` `44ecfb8`): revisão final, **PR 3 de 3** (README, roadmap visual, diagramas, documentação pública e material de vídeo), um único PR contra `main` |
+| Commit de referência | [`bada129`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/bada129) (`main`: todo o código e as três PRs da revisão final; merge do [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43) em 2026-12-15T19:12:57Z, árvore idêntica ao head `62a4901`; CI de push verde nos 3 jobs no run [49624441453](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49624441453)) |
+| Branch de trabalho atual | `claude/video-presentation` (a partir de `main` `bada129`): projeto do vídeo técnico de 5 minutos em `docs/presentation/video/`, um único PR contra `main`, sem mudança de código |
 | Branch padrão no GitHub | **`main`** (API `default_branch=main`, conferido de novo no início da Fase 5) |
-| Status global | **Código, PR 1 e PR 2 da revisão final integrados em `main`** (`44ecfb8`, 550 testes, CI de push verde) · **PR 3 (apresentação) em preparação** · E2E **19 de 20** validados + 5 de observabilidade · **`main` protegida** (ruleset `main-protection`, sem bypass) · vídeo **não gravado** |
+| Status global | **Código e as três PRs da revisão final integrados em `main`** (`bada129`, 550 testes, CI de push verde) · **vídeo de 5 min renderizado** (MP4 sem narração, pronto para a voz do responsável) · E2E **19 de 20** validados + 5 de observabilidade · **`main` protegida** (ruleset `main-protection`, sem bypass) |
 | Prazo-alvo | **28/02/2027** |
 | Regras de governança | [Seção 16 — obrigatórias para todas as fases](#16-regras-permanentes-de-governança) |
 | O que falta | [Pendências e próximos passos](#pendências-e-próximos-passos) |
@@ -154,7 +154,7 @@
 | PEND-F1-04 | Reduzir a duplicação dos helpers de teste (`bytes(UUID)`, consumo filtrado do Kafka, `RestClient` sem exceção) | Baixa | Testes | Revisão final | ~150 linhas repetidas | ✅ VALIDADO (PR 1), com decisão registrada: *codec* `BINARY(16)` único por módulo (`BinaryUuids` no Orders; classe base no Payments e no E2E). **Sem** módulo `test-support` entre serviços: acoplaria testes de serviços independentes por causa de *helpers* de duas linhas. Os leitores Kafka têm semânticas diferentes por teste e ficam locais | Commits `cfd6dae`, `1557dc5` | — |
 | PEND-CI-04 | Atualizar ações com o aviso de depreciação do Node 20 (`upload-artifact@v4`, `dependency-review-action@v4`) | Média | CI | Governança | Risco de quebra futura | ✅ VALIDADO: `main` usa `checkout@v7`, `setup-java@v6`, `upload-artifact@v7`, `dependency-review-action@v5` e `actions/cache@v6` (#33); CI verde em todos os runs de `main` desde então | Runs de push de `main` (o último: [49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071)) | — |
 | PEND-OBS-01 | Stack de observabilidade (OTel, Jaeger, Loki, Prometheus, Grafana) | Alta | Plataforma | 6 | NFR-05 e demonstração | ✅ VALIDADO no Claude Code (Fase 6): perfil Compose `observability`, traces dos três fluxos no Jaeger, logs no Loki, métricas no Prometheus, 4 dashboards e 14 alertas, todos com dados reais (as regras foram substituídas na revisão final, PR 2: 37 regras, [slos.md](operations/slos.md)). Integração: PR da Fase 6 | [observability.md](operations/observability.md), [phase-6.md](testing/evidence/phase-6.md), `scripts/observability-smoke.sh`, `SagaObservabilityIT` | Revisão e merge do PR da Fase 6 |
-| PEND-DOC-01 | Documentação didática e material de vídeo | Alta | Documentação | Final | Entrega final do projeto | 🔵 EM ANDAMENTO: material entregue na PR 3 da revisão final (README por capacidades, diagramas, capturas reais, `scripts/demo-saga-flows.sh`, roteiros A e B); falta só **gravar o vídeo** (P7-20) | [README](../README.md), [diagrams.md](architecture/diagrams.md), [roteiros-video.md](presentation/roteiros-video.md) | Gravar com os roteiros até 28/02/2027 |
+| PEND-DOC-01 | Documentação didática e material de vídeo | Alta | Documentação | Final | Entrega final do projeto | 🔵 EM ANDAMENTO: material entregue na PR 3 (README, diagramas, roteiros) e vídeo de 5 min **renderizado** (MP4 1920×1080, 30 FPS, H.264, 5min05s, sem narração) com dados e capturas reais; falta só **gravar a narração** e publicar (decisão do responsável) | [README](../README.md), [roteiros-video.md](presentation/roteiros-video.md), [video/](presentation/video/README.md) | Gravar a voz com [saga-commerce-narracao.md](presentation/video/saga-commerce-narracao.md) até 28/02/2027 |
 | PEND-F2-01 | Transactional Inbox no `messaging-support` | Alta | Mensageria | 3 | A inbox estreia com o primeiro consumer (`orders.created` no Inventory) | ✅ VALIDADO (Fase 3): `JdbcInbox` em MySQL e PostgreSQL, com entregas concorrentes reais | `AbstractJdbcInboxIT` (9 + 9), `StockConcurrencyIT.concurrentDeliveriesOfTheSameEventProduceOneEffect`, [phase-3.md](testing/evidence/phase-3.md) | Usar nos consumers do Orders e do Payments (Fase 4) |
 | PEND-F2-02 | `traceparent` no outbox e `traceId` no Problem Details | Média | Observabilidade | 6, revisão final | Correlação de ponta a ponta | ✅ VALIDADO no Claude Code: o outbox na Fase 6 (`OutboxWriter` grava o contexto do span ativo; o relay publica no mesmo trace) e o `traceId` no RFC 9457 na revisão final, PR 1 (PEND-F6-02) | [phase-6.md](testing/evidence/phase-6.md), [final-review-pr1.md](testing/evidence/final-review-pr1.md) | — |
 | PEND-F2-03 | Desligar o Swagger UI e o `/v3/api-docs` fora do ambiente de demonstração | Média | Orders, Inventory e Payments (segurança) | 4 | O SpringDoc ficava habilitado por padrão | ✅ VALIDADO (Fase 4): `springdoc.*.enabled=false` na base, ligado só no perfil `demo`; sem perfil, `404` | `OrdersServiceFoundationIT` e `InventoryServiceFoundationIT` (`apiDocsAreOffOutsideTheDemoProfile`); `200` na stack com `demo` ([phase-4.md](testing/evidence/phase-4.md)) | Nenhuma |
@@ -202,7 +202,7 @@
 ### Próximos passos, em ordem de prioridade
 
 1. **Responsável:** integrar a PR 3 da revisão final depois dos 4 checks; escolher a licença (PEND-GOV-04; recomendação: Apache-2.0); decidir a limpeza de branches (PEND-GOV-07).
-2. **Gravação do vídeo (P7-20):** com os roteiros de [roteiros-video.md](presentation/roteiros-video.md) e a stack local; até **28/02/2027**.
+2. **Narração do vídeo (P7-20):** o vídeo de 5 min já está renderizado sem narração ([video/](presentation/video/README.md)); falta gravar a voz com [saga-commerce-narracao.md](presentation/video/saga-commerce-narracao.md), aplicar com o comando do README do vídeo e publicar; até **28/02/2027**.
 3. **Baixa severidade, sem prazo obrigatório:** PEND-F7-02 a PEND-F7-05; PEND-F7-06 a cada *patch* novo das imagens.
 
 ### Classificação dos débitos herdados das Fases 0 e 1 (revisão de 2026-12-14)
@@ -524,7 +524,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 
 ### Fase 7 — Revisão final de engenharia e portfólio
 
-**Estado:** 🔵 em andamento. 7A integrada em `main` (#41); 7B integrada em `main` (#42, merge `44ecfb8`); 7C validada no Claude Code e num PR contra `main`; só falta a gravação do vídeo (P7-20).
+**Estado:** 🔵 em andamento. 7A integrada em `main` (#41); 7B integrada em `main` (#42, merge `44ecfb8`); 7C integrada em `main` (#43, merge `bada129`); vídeo de 5 min renderizado sem narração; falta a voz do responsável e a publicação (P7-20).
 
 **Só começa com autorização explícita do responsável.** O plano abaixo vem da verificação de `main` `db544e5`, depois do merge do [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40). Nenhum item está implementado. Cada frente cita as pendências de origem; nenhuma pendência some deste checklist sem evidência.
 
@@ -568,7 +568,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 
 #### 7C — Material de apresentação (PR 3)
 
-**Estado (2026-12-15):** P7-15 a P7-19 ✅ entregues no PR 3 (README, [diagramas](architecture/diagrams.md), [roteiros](presentation/roteiros-video.md), `scripts/demo-saga-flows.sh` executado na stack real, seção coreografia × orquestração no README). P7-20 (vídeo): ⚪ **não gravado**; roteiros, capturas reais e plano de gravação prontos. Escolha da licença (P7-13) segue com o responsável.
+**Estado (2026-12-15):** P7-15 a P7-19 ✅ entregues no PR 3 (README, [diagramas](architecture/diagrams.md), [roteiros](presentation/roteiros-video.md), `scripts/demo-saga-flows.sh` executado na stack real, seção coreografia × orquestração no README). P7-20 (vídeo): 🔵 **renderizado sem narração** ([video/](presentation/video/README.md): MP4 de 5min05s a partir de dados e capturas reais); falta a voz do responsável e a publicação. Escolha da licença (P7-13) segue com o responsável.
 
 | ID | Escopo | Origem | Critério de aceite (verificável) |
 |---|---|---|---|
@@ -577,7 +577,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | P7-17 | Roteiros | Seção 13 | Técnico (8–15 min) e LinkedIn (3–5 min): narração, tempos, telas, classes, eventos e a evidência de cada afirmação. Reaproveitam `observability-demo-script.md` e as 13 capturas da Fase 6 |
 | P7-18 | Demonstrações reproduzíveis | Seção 13 | `demo-*.sh` para os fluxos A/B/C, falha prolongada → DLT → replay e investigação de um pedido, executados na nuvem com saída real registrada |
 | P7-19 | Comparação com orquestração | Seção 13, FUT-07 | Seção com quando escolher cada uma, ligada ao ADR-001 e aos trade-offs medidos |
-| P7-20 | Vídeo | Seção 13 | Ferramentas de captura e renderização verificadas. MP4 **só** se o ambiente gerar um arquivo real com demonstrações verificadas; senão, roteiro, diagramas, capturas e plano de gravação |
+| P7-20 | Vídeo | Seção 13 | 🔵 **Renderizado, sem narração** (2026-12-15): `out/saga-commerce-demo-5min.mp4` (1920×1080, 30 FPS, H.264, 5min05s, 9.150 quadros, áudio silencioso) e prévia com legendas, gerados por [render.mjs](presentation/video/render.mjs) a partir de dados e capturas reais ([storyboard](presentation/video/saga-commerce-storyboard.md)); narração, legendas SRT, miniatura e texto do LinkedIn prontos. Os MP4 não são versionados. Falta: a voz do responsável e a publicação |
 
 #### Gate final da Fase 7 (critério de conclusão do projeto)
 
@@ -601,8 +601,8 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | Estado | Tarefas |
 |---|---|
 | ✅ Concluídas e validadas | Fases 0 a 6, PR 1 e PR 2 da revisão final (em `main` `44ecfb8`, CI verde); PR 3 da revisão final validada no Claude Code (README, diagramas, demonstrações e roteiros); auditoria geral; branch padrão = `main`; proteção de `main` ativa; JSON Schemas 7/7; perfis Spring; *Dependency review* |
-| 🔵 Em andamento | Revisão final: PR 3 (apresentação) em revisão no GitHub; material de vídeo pronto, gravação pendente (evidências e capturas das Fases 2 a 6 preservadas) |
-| ⚪ Pendentes (Fase 7, plano na seção 5) | P7-20 (gravação do vídeo); PEND-F7-02 a F7-06 (baixa severidade) |
+| 🔵 Em andamento | Vídeo de 5 min renderizado sem narração (PR do projeto de vídeo em revisão); falta a voz do responsável e a publicação |
+| ⚪ Pendentes (Fase 7, plano na seção 5) | P7-20 (narração e publicação do vídeo); PEND-F7-02 a F7-06 (baixa severidade) |
 | 🔴 Bloqueadas (decisão do responsável) | Licença (PEND-GOV-04); apagar branches antigos (PEND-GOV-07) |
 
 ## 7. Quality gates
@@ -736,7 +736,8 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | [#40](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/40) Fase 6 — Observability Engineering | `claude/phase-6-observability` → `main` | Integrado pelo responsável (2026-12-15T08:48:33Z, head `0df688a`) **depois** dos 4 checks verdes (runs 49494672223 e 49494776209); push de `main` verde ([49501058071](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49501058071)) | `db544e5` |
 | [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) Revisão final, PR 1: correções e estabilização (aberto pelo responsável pela interface às 09:11:47Z) | `claude/phase-7-final-review` → `main` | Integrado (2026-12-15T10:43:14Z; árvore idêntica ao head `ec3c5fc`); push de `main` verde nos 3 jobs ([49521551100](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49521551100)) | `06b978b` |
 | [#42](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/42) Revisão final, PR 2: segurança, arquitetura, performance e SLOs | `claude/final-review-pr2` → `main` | Integrado (2026-12-15T17:55:24Z, head `3da0baa`) depois dos 4 checks verdes; push de `main` verde nos 3 jobs ([49608443515](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49608443515)) | `44ecfb8` |
-| Revisão final, PR 3: apresentação do portfólio | `claude/final-portfolio-presentation` → `main` | Aberto contra `main` nesta entrega. Não integrado | — |
+| [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43) Revisão final, PR 3: apresentação do portfólio | `claude/final-portfolio-presentation` → `main` | Integrado (2026-12-15T19:12:57Z, head `62a4901`) depois dos 4 checks verdes; push de `main` verde nos 3 jobs ([49624441453](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49624441453)) | `bada129` |
+| Vídeo técnico de 5 minutos (projeto de vídeo) | `claude/video-presentation` → `main` | Aberto contra `main` nesta entrega. Não integrado | — |
 
 ### 9.2. PRs do Dependabot — análise
 
@@ -821,7 +822,7 @@ Abertos depois que o `dependabot.yml` corrigido chegou ao branch padrão (#19). 
 ## 12. Próxima ação
 
 1. **Responsável:** revisar e integrar o PR da PR 3 depois dos 4 checks verdes. Escolher a licença (PEND-GOV-04) e autorizar ou não a limpeza de branches (PEND-GOV-07).
-2. **Gravar o vídeo** com os roteiros prontos (P7-20). Nada mais de código está planejado para a v1; os itens de baixa severidade (PEND-F7-02 a F7-06) e as melhorias futuras ficam registrados.
+2. **Gravar a narração** do vídeo já renderizado e publicá-lo (P7-20). Nada mais de código está planejado para a v1; os itens de baixa severidade (PEND-F7-02 a F7-06) e as melhorias futuras ficam registrados.
 
 ## 13. Preparação da documentação e do vídeo
 

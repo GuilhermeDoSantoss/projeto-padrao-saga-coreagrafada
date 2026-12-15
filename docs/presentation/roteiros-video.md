@@ -1,6 +1,6 @@
 # Roteiros de apresentação — Saga Commerce
 
-> Dois roteiros: um curto, para entrevistas e recrutadores, e um técnico, para o portfólio. Os dois usam só o que existe e foi verificado: comandos executados na stack local, capturas reais e testes com resultado registrado. **O vídeo ainda não foi gravado.**
+> Dois roteiros: um curto, para entrevistas e recrutadores, e um técnico, para o portfólio. Os dois usam só o que existe e foi verificado: comandos executados na stack local, capturas reais e testes com resultado registrado. O vídeo de 5 minutos, renderizado a partir de dados reais e pronto para a narração, está em [video/](video/README.md).
 
 ## Antes de gravar
 

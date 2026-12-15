@@ -391,7 +391,7 @@ Topologia do Kafka, bancos e solução de problemas: [runbook de execução](doc
 | Eventos | [catálogo de eventos](docs/events/event-catalog.md) · [contratos JSON Schema](contracts/README.md) |
 | Operação | [runbook de execução](docs/operations/phase-1-runbook.md) · [runbook de DLT e reconciliação](docs/operations/dlt-runbook.md) · [observabilidade](docs/operations/observability.md) · [SLOs e alertas](docs/operations/slos.md) · [proteção de `main`](docs/operations/main-protection.md) |
 | Qualidade | [estratégia de testes](docs/testing/test-strategy.md) · [cenários E2E](docs/testing/E2E_SCENARIOS.md) · [baseline de performance](docs/testing/evidence/performance-baseline.md) · [revisões finais](docs/testing/evidence/final-review-pr2.md) |
-| Apresentação | [roteiros de vídeo e demonstração](docs/presentation/roteiros-video.md) · [roteiro de observabilidade](docs/operations/observability-demo-script.md) |
+| Apresentação | [vídeo técnico de 5 minutos](docs/presentation/video/README.md) · [roteiros de vídeo e demonstração](docs/presentation/roteiros-video.md) · [roteiro de observabilidade](docs/operations/observability-demo-script.md) |
 | Acompanhamento | [checklist do projeto](docs/PROJECT_CHECKLIST.md) · [fontes consultadas](docs/references.md) |
 
 ---
