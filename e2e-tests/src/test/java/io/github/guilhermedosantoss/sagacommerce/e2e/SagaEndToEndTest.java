@@ -168,6 +168,25 @@ abstract class SagaEndToEndTest {
      * Every charge recorded by the simulated provider must belong to some payment (its key is the payment id).
      * A second authorization under a new key would leave an orphan charge here, which per-key counts cannot see.
      */
+    /** {@code operation:result} of every provider attempt of a payment, in order (e.g. {@code AUTHORIZE:AUTHORIZED}). */
+    static List<String> attemptResults(UUID payment) {
+        return rows(
+                        paymentsDb(),
+                        "SELECT operation, result FROM payment_attempts WHERE payment_id = ? ORDER BY attempt_number",
+                        bytes(payment))
+                .stream()
+                .map(row -> row.get("operation") + ":" + row.get("result"))
+                .toList();
+    }
+
+    /** Charges the simulated provider holds for this payment (its key is the payment id). */
+    static long providerCharges(UUID payment) {
+        return count(
+                paymentsDb(),
+                "SELECT COUNT(*) FROM sim_provider_transactions WHERE idempotency_key = ?",
+                payment.toString());
+    }
+
     static long orphanProviderCharges() {
         return count(paymentsDb(), """
                 SELECT COUNT(*) FROM sim_provider_transactions s

@@ -262,6 +262,11 @@ class ReliabilityIT extends SagaEndToEndTest {
                         uuid(paymentRow(second).get("id")).toString()))
                 .as("one charge across the crash")
                 .isEqualTo(1);
+        assertThat(attemptResults(uuid(paymentRow(second).get("id"))))
+                .as(
+                        "the attempt the crash interrupted is UNKNOWN; the next one reconciles by status, never re-authorizes")
+                .last()
+                .isEqualTo("RECONCILE:AUTHORIZED");
         awaitBalances(product, SAGA, 2, 0, 2);
     }
 
@@ -331,6 +336,11 @@ class ReliabilityIT extends SagaEndToEndTest {
             for (UUID order : orders) {
                 assertThat(paymentCount(order)).as("one payment for " + order).isEqualTo(1);
                 assertThat(charges(order)).as("one charge for " + order).isEqualTo(1);
+                // the two counts above hold by construction (unique keys); this is what proves that no payment was
+                // claimed or sent to the provider by both JVMs
+                assertThat(attemptResults(uuid(paymentRow(order).get("id"))))
+                        .as("one attempt, no FENCED or RECONCILE: exactly one JVM processed " + order)
+                        .containsExactly("AUTHORIZE:AUTHORIZED");
             }
             assertThat(orphanProviderCharges()).isZero();
         } finally {

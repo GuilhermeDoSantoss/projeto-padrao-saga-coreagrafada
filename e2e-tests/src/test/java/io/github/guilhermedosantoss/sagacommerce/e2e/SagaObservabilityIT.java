@@ -197,7 +197,7 @@ class SagaObservabilityIT extends SagaEndToEndTest {
             stack.unpause(stack.jaeger);
         }
         // the trace context was still propagated; only its export was lost while Jaeger was frozen
-        assertThat(allOutboxTraceIds(order)).hasSize(1);
+        assertThat(allOutboxTraceIds(order)).hasSize(1).doesNotContainNull();
     }
 
     @Test

@@ -148,21 +148,4 @@ class SagaResilienceIT extends SagaEndToEndTest {
         awaitBalances(product, SAGA, 3, 0, 1);
         assertThat(paymentCount(order)).isEqualTo(1);
     }
-
-    private static List<String> attemptResults(UUID payment) {
-        return rows(
-                        paymentsDb(),
-                        "SELECT operation, result FROM payment_attempts WHERE payment_id = ? ORDER BY attempt_number",
-                        bytes(payment))
-                .stream()
-                .map(row -> row.get("operation") + ":" + row.get("result"))
-                .toList();
-    }
-
-    private static long providerCharges(UUID payment) {
-        return count(
-                paymentsDb(),
-                "SELECT COUNT(*) FROM sim_provider_transactions WHERE idempotency_key = ?",
-                payment.toString());
-    }
 }
