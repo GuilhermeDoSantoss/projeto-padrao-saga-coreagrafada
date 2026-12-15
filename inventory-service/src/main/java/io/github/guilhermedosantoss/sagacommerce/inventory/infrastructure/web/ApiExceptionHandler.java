@@ -134,6 +134,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(response.getBody());
     }
 
+    @ExceptionHandler(RequestBodyTooLargeException.class)
+    ResponseEntity<Object> handleBodyTooLarge(RequestBodyTooLargeException ex, HttpServletRequest request) {
+        return problem(
+                HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Request body too large", ex.getMessage(), request);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);

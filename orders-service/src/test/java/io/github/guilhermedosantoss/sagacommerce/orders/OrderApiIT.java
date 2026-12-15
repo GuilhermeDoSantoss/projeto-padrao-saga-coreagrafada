@@ -253,6 +253,36 @@ class OrderApiIT {
         assertThat(ordersOf(customer)).isZero();
     }
 
+    /** A-F6: a valid body padded past the limit is refused, whether its length is declared or chunked. */
+    @Test
+    void anOversizedBodyIsRefusedWith413WithoutCreatingAnOrder() throws Exception {
+        String customer = uniqueCustomer();
+        String padded = body(customer, 1, "PIX").replace("{", "{" + " ".repeat(20 * 1024));
+
+        ResponseEntity<JsonNode> declared = post(uniqueKey(), padded);
+        assertThat(declared.getStatusCode().value()).isEqualTo(413);
+        assertThat(declared.getBody().get("code").asString()).isEqualTo("PAYLOAD_TOO_LARGE");
+
+        java.net.http.HttpResponse<String> chunked = java.net.http.HttpClient.newHttpClient()
+                .send(
+                        java.net.http.HttpRequest.newBuilder(
+                                        java.net.URI.create("http://localhost:" + port + "/api/v1/orders"))
+                                .header("Idempotency-Key", uniqueKey())
+                                .header("Content-Type", "application/json")
+                                .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(
+                                        () -> new java.io.ByteArrayInputStream(
+                                                padded.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+                                .build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(chunked.statusCode()).as(chunked.body()).isEqualTo(413);
+        assertThat(chunked.body()).contains("PAYLOAD_TOO_LARGE");
+
+        assertThat(ordersOf(customer)).isZero();
+        assertThat(post(uniqueKey(), body(customer, 1, "PIX")).getStatusCode().value())
+                .as("an ordinary body is still accepted")
+                .isEqualTo(201);
+    }
+
     @Test
     void livenessIncludesTheOutboxRelay() {
         ResponseEntity<JsonNode> liveness = RestClient.create("http://localhost:" + managementPort)
