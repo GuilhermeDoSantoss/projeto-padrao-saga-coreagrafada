@@ -10,7 +10,8 @@ Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Proc
 
 - **`main` = `db544e5`** (merge do #40, Fase 6). CI de push: verde (run 49501058071, 487 testes). É o branch padrão e a única fonte da verdade.
 - **Fases 0 a 6 integradas e validadas em `main`.** Baseline de `main`: 487 testes (278 + 186 + 23 E2E), conferidos no CI de push e num *worktree* limpo.
-- **E2E: 18 de 20 cenários validados** (E2E-15 aguarda decisão, PEND-AUD-02; E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
+- **Revisão final autorizada (2026-12-15), em três PRs sequenciais.** PR 1 (correções e estabilização) validada no Claude Code (gate `09ee230`: 512 testes, 0 falhas; smoke 70/70 e 33/33) e aberta contra `main`; veja `docs/testing/evidence/final-review-pr1.md`. As PRs 2 e 3 partem do `main` atualizado depois de cada merge.
+- **E2E: 19 de 20 cenários validados** (E2E-15 agora de ponta a ponta; E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
 - **Proteção de `main` ativa** (ruleset `main-protection`, id 29554232, 4 checks obrigatórios, `bypass_actors: []`, mais restritiva que a proposta). Não tente contorná-la; o proxy recusa escrita em rulesets.
 - **Branch `claude/phase-7-final-review`** (a partir de `db544e5`) guarda os registros da verificação pós-merge e o plano da Fase 7, **sem PR aberto**. Quando a Fase 7 for autorizada, continue nele (ou parta dele) para que esses registros entrem no primeiro PR da fase, sem PR só de documentação.
 - **O responsável costuma integrar PRs segundos depois de abertos**, às vezes antes do CI terminar. Depois de cada push, confira no GitHub se o PR já existe ou já foi integrado, e registre o estado real.
@@ -53,7 +54,7 @@ Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Proc
 
 O plano completo, com critérios de aceite verificáveis, está em `docs/PROJECT_CHECKLIST.md`, seção 5, "Fase 7" (P7-01 a P7-20). Resumo, na ordem recomendada:
 
-- **7A (código):**
+- **7A (código): ✅ feita na PR 1** (P7-01 a P7-07, mais 9 achados da revisão independente).
   - **P7-01 / PEND-AUD-01:** o worker retoma para sempre um pagamento `PROCESSING` quando a exceção não é `ProviderCallException`. Limitar as retomadas, marcar para revisão manual, nunca virar `DENIED`; teste vermelho antes.
   - **P7-02 / PEND-F5-01:** conferência incremental com o provedor.
   - **P7-03 / PEND-AUD-02 / E2E-15:** decisão do responsável antes de codificar.
