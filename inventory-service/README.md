@@ -17,7 +17,7 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 | API REST de catálogo, saldos, ajustes idempotentes e leitura de reservas (RFC 9457, OpenAPI) | ✅ Validado |
 | Reconciliação: reservas `RESERVED` antigas e verificação de INV-13 — **só diagnostica**, nunca libera estoque por idade (`ReconcileInventoryUseCase`) | 🟢 Fase 5 (`InventoryReconciliationIT`) |
 | Replay das 3 DLTs pelo `ops-cli` ([runbook](../docs/operations/dlt-runbook.md)) | 🟢 Fase 5 (`ReliabilityIT`) |
-| Métricas expostas (Prometheus) e tracing | ⚪ Fase 6 |
+| Métricas expostas (Prometheus) e tracing: `saga.step` para `stock.reserve`, `stock.confirm` e `stock.release` (compensação), contexto do pedido herdado pelo outbox, lag e DLT; logs JSON com `orderId`/`eventId` | 🟢 Fase 6 ([observability.md](../docs/operations/observability.md)) |
 
 ## API (`/api/v1`)
 

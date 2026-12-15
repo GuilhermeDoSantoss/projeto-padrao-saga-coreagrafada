@@ -38,5 +38,30 @@ Escolhemos instrumentação nativa e controle fino, abrindo mão da cobertura au
 ## Reavaliar quando
 Se a instrumentação manual ficar extensa demais, considerar o Java Agent num ambiente com mais RAM.
 
+## Implementação (Fase 6, 2026-12-15)
+
+A decisão foi implementada sem mudança de arquitetura. Pontos que refinam o texto acima, com o motivo:
+
+| Item | Como ficou | Motivo |
+|---|---|---|
+| Dependências | `spring-boot-starter-opentelemetry` 4.2.0 (bridge Micrometer→OTel 1.8.0, SDK/OTLP 1.68.0) **sem** `micrometer-registry-otlp`; `micrometer-registry-prometheus`; `opentelemetry-logback-appender-1.0` 2.34.0-alpha | métricas por *scrape* (D8); a linha 2.34 do appender é a que usa a API OTel 1.68.0 gerenciada pelo Boot (o sufixo *alpha* refere-se à API de instrumentação) |
+| Contexto na outbox | `OutboxWriter` grava o contexto do span ativo; o relay abre `outbox publish` como filho dele e envia dentro do span; o Spring Kafka substitui o header pelo do span de envio | um trace por pedido, inclusive após restart; exatamente um `traceparent` por registro |
+| Worker de pagamentos | coluna `payments.traceparent` (migration 0007) + porta de aplicação `PaymentTracing` (sem tipos de telemetria) | o worker retoma o pagamento em outra thread/instância; o contexto precisa estar no fato, não na thread |
+| Spans de negócio | observação `saga.step` (span + timer) nos adapters; `saga.reconciliation`; `payment.provider` | domínio sem OTel; timers com histograma para p50/p95 |
+| Spans evitados | `@Scheduled` (`tasks.scheduled.execution`) desligado; requisições ao actuator filtradas | um poll ou um scrape não é informação sobre a saga |
+| Logs | console JSON (`logstash`) sempre; exportação OTLP só no perfil `observability`; MDC por registro Kafka via `RecordInterceptor` | logs consultáveis mesmo sem Loki; nada inventado; MDC limpo por registro |
+| Labels do Loki | atributos de recurso promovidos pelo Loki (`service_name`, `deployment_environment`...); trace/span ids e MDC como *structured metadata* | ingestão OTLP nativa do Loki 3; identificadores fora do índice |
+| Lag | gauge `saga.consumer.lag` via Admin (offset final − commitado) em vez das métricas do cliente | a métrica do cliente desaparece quando o consumer para, que é justamente quando o lag importa; sem container extra |
+| Sampling | padrão `parent-based` 10%; perfil `observability` e E2E 100% | custo previsível; evidência determinística |
+| `KafkaAdmin` | `operation-timeout` 3 s e `request/default.api.timeout` 3 s | defeito encontrado: a consulta do *cluster id* da observação do producer bloqueava o relay ~30 s com o broker fora |
+| Exposição | actuator HTTP: `health`, `info`, `prometheus` | mínimo necessário (ADR-015); em produção, porta de gerência ou rede interna |
+
+Versões das imagens do perfil `observability`: Collector contrib 0.167.0, **Jaeger 2.20.0**, Loki 3.7.11, Prometheus
+v3.17.0, Grafana 13.4.0. Jaeger fica na 2.20.0 de propósito: a 2.21.0 removeu a API HTTP de consulta v1
+(`/api/services`, `/api/traces`), que é a usada pelo datasource Jaeger do Grafana 13.4 (verificado: health 404 com a
+2.23.0, 200 com a 2.20.0). Os testes e o smoke usam a API v3 (`/api/v3/traces/{id}`), presente nas duas. Reavaliar
+quando o datasource do Grafana passar a usar a API v3. Operação: [docs/operations/observability.md](../operations/observability.md); evidências:
+[docs/testing/evidence/phase-6.md](../testing/evidence/phase-6.md).
+
 ## Referências
 fidelissauro.dev/observabilidade (três pilares, RED, USE, Golden Signals, percentis e custo de indexação); fidelissauro.dev/performance-capacidade-escalabilidade (percentis e saturação).

@@ -124,7 +124,7 @@ stateDiagram-v2
 
 - O Orders ainda **não consome** eventos: os pedidos ficam em `PENDING` até a Fase 4. As transições já existem e são testadas no domínio.
 - A chave idempotente é **global**, porque não há autenticação na v1. Com identidade, a PK passa a ser `(principal, key)`.
-- Sem `traceparent` no outbox nem `traceId` nos erros até a Fase 6.
+- Desde a Fase 6, `traceparent` gravado no outbox e propagado; o `traceId` no Problem Details ainda não existe (PEND-F6-02).
 - Swagger UI e `/v3/api-docs` ficam habilitados em qualquer ambiente até existirem os perfis (PEND-F1-01 e PEND-F2-03).
 - Ordem por agregado: o relay publica no máximo **um** evento pendente por pedido em cada ciclo. Isso basta para o volume da v1 (≤ 2 eventos por pedido no Orders).
 - A ordem por agregado usa o `created_at` gravado pela aplicação; relógios divergentes entre instâncias poderiam inverter eventos do mesmo pedido gravados quase ao mesmo tempo (não ocorre hoje: um evento por pedido).

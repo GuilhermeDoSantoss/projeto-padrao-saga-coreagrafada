@@ -1,6 +1,8 @@
 # Proteção de `main` — procedimento para o responsável
 
-> **Estado em 2026-12-15:** `main` **não está protegida**. A API responde 404 para a proteção de branch, e o único ruleset, `prr` (id 29453624), está desativado, com só `deletion` e `non_fast_forward`. A sessão do Claude Code preparou e validou a configuração, mas o proxy recusa escrita nesse caminho da API (`HTTP 403: Write access to this GitHub API path is not permitted through this proxy`). Por isso, quem aplica é o responsável.
+> **Estado atual (conferido pela API autenticada em 2026-12-15, início da Fase 6): `main` está protegida.** O responsável importou a regra: ruleset **`main-protection`** (id 29554232), `enforcement: active`, alvo `~DEFAULT_BRANCH`, com `deletion`, `non_fast_forward`, `pull_request` e `required_status_checks` (`strict`) para os 4 checks abaixo. **Diferença em relação à proposta desta página, mais restritiva:** `bypass_actors` está vazio (`current_user_can_bypass: never`), ou seja, nem o admin contorna a regra pela tela do PR. Se quiser o bypass "só por pull request" descrito abaixo, o ajuste é feito no GitHub pelo responsável. O ruleset antigo `prr` continua `disabled`.
+>
+> Histórico: até o #39 a proteção não estava ativa (proteção de branch 404, `prr` desativado); o proxy da sessão do Claude Code recusa escrita em rulesets (HTTP 403), por isso a aplicação foi feita pelo responsável.
 
 ## Por que agora
 

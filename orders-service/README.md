@@ -18,6 +18,7 @@ Dono do **pedido** e do estado da saga visto pelo cliente. Porta de desenvolvime
 | Saga completa com Inventory e Payments (E2E-01/02/03) | ✅ Validado (módulo `e2e-tests`) |
 | Reconciliação de pedidos parados: marca `stalled_since` em `PENDING`/`CANCELLATION_PENDING` sem evidência nova e **nunca** muda o status (`ReconcileStalledOrdersUseCase`, `JdbcStalledOrders` com `SKIP LOCKED`) | 🟢 Fase 5 (`OrderSagaEventsIT.reconciliationMarksStalledOrdersWithoutEverChangingTheirStatus`) |
 | Purga do outbox (`SENT` com mais de 7 dias) e limites de tempo no MySQL (`socketTimeout` 30 s, validação 2 s): banco parado vira `503` | 🟢 Fase 5 |
+| Observabilidade: span `order.create` e `saga.step` por evento consumido; `traceparent` da requisição gravado com `orders.created` e publicado no mesmo trace (inclusive após restart); histograma `saga.duration{outcome}` medido pelos timestamps duráveis do pedido; logs JSON; `/actuator/prometheus` | 🟢 Fase 6 ([observability.md](../docs/operations/observability.md)) |
 
 Arquitetura implementada, diagramas e mapa de classes: [docs/architecture/orders-service.md](../docs/architecture/orders-service.md). Evidências: [phase-2.md](../docs/testing/evidence/phase-2.md).
 

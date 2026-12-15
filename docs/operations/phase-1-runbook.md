@@ -64,7 +64,7 @@ scripts/smoke-test.sh --with-services
 
 - `health` mostra o status de cada componente (`db`, `kafkaBroker`, `kafkaTopics`, `diskSpace`...) **sem detalhes** (`show-details=never`).
 - **Readiness = `readinessState` + `db`.** O Kafka fica fora de propósito: com o broker indisponível, o serviço continua *ready*, e o `health` geral responde 503 com `kafkaBroker` DOWN. Comportamento validado por `KafkaOutageIT` e no teste ao vivo (evidências, seção 5).
-- Endpoints expostos: apenas `health` e `info`. `prometheus` entra na Fase 6.
+- Endpoints expostos: `health` e `info`; desde a Fase 6, também `prometheus` ([observability.md](observability.md)).
 
 ## 5. Topologia do Kafka
 
@@ -103,7 +103,7 @@ As DLTs (`<tópico>.<serviço>.dlt`) serão declaradas pelos consumidores nas Fa
 
 ## 7. Perfil leve (notebook com ~4 GB)
 
-- Rode apenas o perfil `core` e de um a três serviços. A observabilidade (Fase 6) é um perfil separado.
+- Rode apenas o perfil `core` e de um a três serviços. A observabilidade (Fase 6) é um perfil separado (`observability`, ~0,5 GiB a mais, medido).
 - `SERVICE_JAVA_OPTS` padrão: `-Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k`.
 - Consumo medido em repouso (nuvem): Kafka 300 MiB, MySQL 198 MiB, PostgreSQL 42 MiB e cerca de 292 MiB de RSS por serviço, **~1,4 GiB no total**. No notebook, IDE e navegador somam a isso.
 - Testes de integração no notebook: um módulo por vez (`./mvnw -pl <módulo> -am verify`). O build completo roda no CI.

@@ -174,7 +174,7 @@ Se a própria DLT não puder ser escrita, o recoverer falha depois de uma pausa 
 
 - **Payments não existe** (Fase 4): `inventory.reserved` é publicado, mas ninguém o consome ainda; `orders.confirmed` e `payments.denied` só chegam por testes. Os pedidos continuam `PENDING` no Orders, que ainda não consome `inventory.*`.
 - **Sem reconciliação** de reservas `RESERVED` antigas nem verificação periódica de INV-13 (Fase 5). Reservas nunca expiram por tempo (D14).
-- **Sem replay de DLT** (script da Fase 5) e sem métricas/alertas de DLT (Fase 6). As métricas `saga.anomalies` e `inbox.duplicates` existem no Micrometer, mas ainda não são expostas por `/actuator/prometheus`.
+- ~~Sem replay de DLT e sem métricas/alertas de DLT~~: resolvidos na Fase 5 (replay auditado pelo `ops-cli`) e na Fase 6 (`saga_dlt_records`, `saga_dlt_published_total`, alerta `DeadLetterRecordsRetained`, `/actuator/prometheus`).
 - **Produto quente:** pedidos do mesmo produto são serializados no lock (risco R-01, aceito no ADR-007). Sob contenção forte, o `lock_timeout` de 2s vira retry, não erro de negócio.
 - **Preço imutável e sem desativação por API** na v1: `PRODUCT_INACTIVE` existe no domínio e no contrato, mas só pode ser provocado direto no banco.
 - **Ajustes de estoque sem autenticação** (como toda a API da v1) e sem expiração da chave: a linha em `stock_adjustments` é a trilha de auditoria.

@@ -7,7 +7,7 @@
 
 > **Acompanhamento:** o andamento real de cada fase, com evidências, está no **[Checklist Mestre do projeto](docs/PROJECT_CHECKLIST.md)**.
 >
-> **Estado atual:** as **Fases 0 a 5 estão integradas e validadas em `main`** (Fase 5 pelo [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37), merge `a1a4bd6`, CI verde). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. Uma **auditoria geral** (2026-12-15, [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38), merge `3672149`) conferiu `main` contra o *System Design*, recuperou a cobertura dos cenários E2E que faltavam e corrigiu os desvios encontrados ([auditoria](docs/testing/evidence/audit-2026-12-15.md)). **Baseline atual: 426 testes verdes** no CI do próprio `main`. A observabilidade (Fase 6) **ainda não existe**. Este README separa o que está **validado** do que está **projetado**.
+> **Estado atual:** as **Fases 0 a 5 estão integradas e validadas em `main`** (Fase 5 pelo [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37), merge `a1a4bd6`, CI verde). O pedido criado por HTTP percorre **Orders → Kafka → Inventory → Kafka → Payments → Kafka → Orders/Inventory** com três serviços, três bancos e só transações locais, e termina `CONFIRMED` ou `CANCELLED` (estoque insuficiente, ou pagamento recusado com o estoque devolvido exatamente uma vez). A Fase 5 acrescentou o replay **manual e auditado** das 8 DLTs (`ops-cli`), a reconciliação local que **só diagnostica**, a purga segura do outbox, limites de tempo no banco e injeção de falhas reais nos E2E. Uma **auditoria geral** (2026-12-15, [#38](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/38), merge `3672149`) conferiu `main` contra o *System Design*, recuperou a cobertura dos cenários E2E que faltavam e corrigiu os desvios encontrados ([auditoria](docs/testing/evidence/audit-2026-12-15.md)). **Baseline de `main` (`0bf5a4a`): 426 testes verdes** no CI. A **Fase 6 (Observability)** está implementada e validada no Claude Code — um trace por pedido atravessando os três serviços e o outbox, logs no Loki, métricas no Prometheus, 4 dashboards no Grafana, **487 testes verdes** — e aguarda revisão e merge no PR da fase. Este README separa o que está **validado** do que está **projetado**.
 
 ---
 
@@ -120,7 +120,7 @@ Cada serviço tem as camadas `domain` (Java puro), `application` (casos de uso e
 | Qualidade de código | Spotless 3.12.0 (palantir-java-format 2.81.0), SpotBugs 4.10.5, JaCoCo 0.8.16, ArchUnit, Maven Enforcer | Validado (gates no `verify` desde a revisão da Fase 2) |
 | Infraestrutura | Docker Compose (perfis `core` e `tools`) | Validado |
 | CI | GitHub Actions, gitleaks, Dependency review, Dependabot | Validado (ver [seção 25](#25-cicd)) |
-| Observabilidade | OpenTelemetry, Jaeger, Loki, Prometheus, Grafana | Planejado (Fase 6) |
+| Observabilidade | Micrometer Tracing + OpenTelemetry (OTLP), OpenTelemetry Collector 0.167, Jaeger 2.20, Loki 3.7, Prometheus 3.17, Grafana 13.4 | Implementado (Fase 6, em revisão no PR da fase) |
 | API | OpenAPI (springdoc 3.3.0), Problem Details (RFC 9457), Bean Validation | Validado (Orders, Inventory e Payments) |
 | Contratos | JSON Schema 2020-12 (networknt json-schema-validator 3.0.9, só em testes) | Validado: **os 7 eventos**, contra a mensagem real produzida e na cadeia de ponta a ponta |
 
@@ -256,9 +256,27 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 
 ## 17. Observabilidade distribuída
 
-**Planejado para a Fase 6:** OpenTelemetry (trace por pedido atravessando o outbox), Jaeger, logs estruturados no Loki, métricas no Prometheus e dashboards no Grafana ([ADR-010](docs/adr/ADR-010-distributed-observability.md)).
+**Implementado na Fase 6** ([ADR-010](docs/adr/ADR-010-distributed-observability.md), guia completo em [observability.md](docs/operations/observability.md)):
 
-**Hoje:** health, liveness (com `outboxRelay`) e readiness via Actuator, com os componentes `db`, `kafkaBroker` e `kafkaTopics`; logs de cada evento consumido com `eventId`, resultado e `orderId`; contadores Micrometer `saga.anomalies` e `inbox.duplicates` e, desde a Fase 5, *gauges* de backlog do outbox, registros em DLT e da reconciliação (`saga.outbox.*`, `saga.dlt.records`, `saga.orders.stalled`, `saga.inventory.*`, `saga.payments.*`), ainda não expostos por Prometheus (Fase 6).
+- **Um trace por pedido** atravessando os três serviços **e o Transactional Outbox**: o `traceparent` é gravado na mesma transação do fato (`outbox_events.traceparent`, e `payments.traceparent` para o worker), o relay publica num span filho desse contexto e o consumer continua o trace pelo header Kafka. O contexto sobrevive ao relay, a outra instância e a restart (testado).
+- **Logs JSON** em todos os serviços, com `traceId`, `spanId`, `orderId`, `correlationId`, `eventId`, `eventType` e `topic` (MDC limpo a cada registro Kafka), exportados ao **Loki** via OpenTelemetry Collector no perfil `observability`.
+- **Métricas no Prometheus** (`/actuator/prometheus`): passos da saga (`saga.step`), **duração da saga** por desfecho com histogramas (p50/p95), outbox (publicações, atraso fato→ack), **lag por assinatura** lido do broker, DLT (enviados, retidos, replays), provider de pagamento, reconciliações e os *gauges* da Fase 5. Nenhum identificador vira label (testado).
+- **Grafana** com 4 dashboards provisionados como código (*Saga Overview*, *Kafka & Messaging*, *Payments & Reliability*, *Infrastructure & Services*), links log → trace e trace → logs, e **14 regras de alerta** no Prometheus.
+- **Telemetria nunca bloqueia o negócio**: com o backend de traces congelado, a saga termina normalmente (E2E).
+
+```bash
+scripts/infra-up.sh core observability
+```
+
+```bash
+SPRING_PROFILES_ACTIVE=demo,observability scripts/start-services.sh
+```
+
+```bash
+scripts/observability-smoke.sh
+```
+
+Grafana em `http://localhost:3000` (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD` do `.env`), Jaeger em `http://localhost:16686`, Prometheus em `http://localhost:9090`. Health, liveness (com `outboxRelay`) e readiness continuam no Actuator.
 
 ## 18. Estrutura do repositório
 
@@ -270,8 +288,8 @@ O cliente recebe `201 Created` assim que o pedido é **persistido localmente**, 
 ├── payments-service/          MySQL payments_db     · porta 8083
 ├── ops-cli/                   ferramenta de operação: inventário, replay auditado e status das DLTs
 ├── e2e-tests/                 saga completa: os 3 jars reais + MySQL, PostgreSQL e Kafka (Testcontainers)
-├── infrastructure/docker/     compose.yaml e scripts de inicialização dos bancos
-├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, ops-cli, outbox-requeue, verificações
+├── infrastructure/docker/     compose.yaml, scripts de inicialização dos bancos e observability/ (Collector, Loki, Prometheus, Grafana)
+├── scripts/                   init-env, infra-up/down, start/stop-services, smoke-test, observability-smoke, ops-cli, outbox-requeue, verificações
 ├── contracts/                 JSON Schemas versionados dos eventos
 ├── docs/                      arquitetura, ADRs, eventos, testes, operação e checklist
 └── .github/                   workflow de CI e Dependabot
@@ -284,7 +302,7 @@ READMEs dos módulos: [contratos](contracts/README.md) · [messaging-support](me
 - **Java 21** (o build exige 21 ou superior).
 - **Docker** com Compose v2. Necessário para a infraestrutura e para os testes de integração (Testcontainers).
 - Maven é opcional: o `./mvnw` baixa o Maven 3.10.3.
-- Memória: o perfil `core` com os três serviços usa **~1,4 GiB** em repouso (medido). Em máquinas com cerca de 4 GB, rode um ou dois serviços por vez.
+- Memória: o perfil `core` com os três serviços usa **~1,4 GiB** em repouso (medido). Em máquinas com cerca de 4 GB, rode um ou dois serviços por vez. O perfil `observability` acrescenta cinco containers (limites somados de 1,6 GiB; consumo medido em [phase-6.md](docs/testing/evidence/phase-6.md)) e é opcional.
 
 ## 20. Execução com Docker
 
@@ -312,7 +330,7 @@ scripts/smoke-test.sh --with-services
 scripts/stop-services.sh && scripts/infra-down.sh
 ```
 
-O `start-services.sh` usa o perfil `demo` por padrão (Swagger e cenários de falha do provedor simulado). O `init-env.sh` gera um `.env` ignorado pelo git, com senhas aleatórias. Detalhes, topologia do Kafka e troubleshooting: [runbook da Fase 1](docs/operations/phase-1-runbook.md).
+O `start-services.sh` usa o perfil `demo` por padrão (Swagger e cenários de falha do provedor simulado). Para a observabilidade, suba também o perfil Compose `observability` e use `SPRING_PROFILES_ACTIVE=demo,observability` (veja a [seção 17](#17-observabilidade-distribuída)). O `init-env.sh` gera um `.env` ignorado pelo git, com senhas aleatórias. Detalhes, topologia do Kafka e troubleshooting: [runbook da Fase 1](docs/operations/phase-1-runbook.md).
 
 ## 21. APIs disponíveis
 
@@ -359,13 +377,13 @@ Os sete tópicos têm 3 partições e retenção de 7 dias, e todos os eventos u
 
 | Nível | Ferramentas | Estado atual |
 |---|---|---|
-| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 234 testes |
-| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 174 testes, incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes, broker pausado, purga do outbox e o replay de DLT contra Kafka real |
-| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL e Kafka | 18 testes: E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível; os 6 de confiabilidade da Fase 5 (`ReliabilityIT`: banco além do retry com replay, evento inválido, Kafka fora, MySQL fora, `kill -9` e compensação com o Inventory fora); e os 3 da auditoria (os 8 consumer groups reconsumindo tudo, com e sem a Inbox, e duas JVMs do Payments) |
+| Unitários, contrato e arquitetura | JUnit 6, Mockito, ArchUnit | 278 testes (Fase 6; 234 em `main`) |
+| Integração | Testcontainers com MySQL, PostgreSQL e Kafka reais | 186 testes (Fase 6; 174 em `main`), incluindo concorrência real (até 20 threads), eventos contraditórios simultâneos, workers concorrentes, broker pausado, purga do outbox e o replay de DLT contra Kafka real |
+| E2E de ponta a ponta | Módulo `e2e-tests`: os 3 jars reais em JVMs separadas + MySQL, PostgreSQL, Kafka e (Fase 6) Jaeger | 23 testes: os 5 de observabilidade da Fase 6 (`SagaObservabilityIT`: trace único nos 3 serviços, rejeição e compensação no trace, pedidos concorrentes, backend de traces fora, cardinalidade) e E2E-01, 02, 03, 07, 09, 10 (duas variantes), 13 e provedor indisponível; os 6 de confiabilidade da Fase 5 (`ReliabilityIT`: banco além do retry com replay, evento inválido, Kafka fora, MySQL fora, `kill -9` e compensação com o Inventory fora); e os 3 da auditoria (os 8 consumer groups reconsumindo tudo, com e sem a Inbox, e duas JVMs do Payments) |
 | Contrato de eventos | JSON Schema 2020-12 | **Os 7 eventos** validados contra a mensagem real produzida e na cadeia de causalidade de ponta a ponta |
 | Cenários E2E (20) | Registro | **18 validados** (E2E-01 a 14 e 16 a 19); E2E-15 em andamento (as duas metades provadas em testes separados); E2E-20 não aplicável. Registro em [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo: 82,1% de linhas no `messaging-support`, 92,4% no Orders, 94,0% no Inventory, 85,7% no Payments, 75,9% no `ops-cli`) | No `verify` |
-| Smoke test | `scripts/smoke-test.sh` | 70 verificações (27 da Fase 1 + 7 do Orders + 13 do Inventory + 21 da saga completa + 2 da Fase 5) |
+| Análise estática e formatação | SpotBugs (0 achados), Spotless, JaCoCo (informativo, gate da Fase 6: 79,5% de linhas no `messaging-support`, 92,7% no Orders, 95,4% no Inventory, 88,1% no Payments, 74,9% no `ops-cli`) | No `verify` |
+| Smoke test | `scripts/smoke-test.sh` e `scripts/observability-smoke.sh` | 70 verificações funcionais (27 da Fase 1 + 7 do Orders + 13 do Inventory + 21 da saga completa + 2 da Fase 5) e 33 de observabilidade (Fase 6) |
 
 Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
 
@@ -373,6 +391,9 @@ Estratégia completa: [docs/testing/test-strategy.md](docs/testing/test-strategy
 
 | Onde | O quê | Resultado |
 |---|---|---|
+| Nuvem do Claude Code (branch `claude/phase-6-observability`, 2026-12-15T08:03Z) | `./mvnw clean verify` (com Spotless, SpotBugs, JaCoCo e o E2E com Jaeger) | **487 testes, 0 falhas** (278 + 186 + 23 E2E); SpotBugs 0 ([phase-6.md](docs/testing/evidence/phase-6.md)) |
+| Nuvem do Claude Code (stack Compose com o perfil `observability`) | `scripts/observability-smoke.sh`, `scripts/smoke-test.sh --with-services` e `scripts/demo-long-outage.sh` | **33/33** e **70/70**; traces reais dos fluxos A, B, C e da falha prolongada com DLT e replay (37 spans num único trace); capturas em [docs/testing/evidence/img/](docs/testing/evidence/img/) |
+| GitHub Actions (push de `main` `0bf5a4a`, depois do #39) | Build, integração com o E2E e gitleaks | **Verde** ([run 49469894557](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49469894557)) |
 | GitHub Actions (push de `main` `3672149`, depois do #38) | Build, integração com o E2E e gitleaks | **426 testes, 0 falhas** (234 + 174 + 18 E2E); SpotBugs 0 ([run 49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514)) |
 | Nuvem do Claude Code (auditoria geral, branch `claude/audit-consolidation`, 2026-12-15T04:05Z) | `./mvnw clean verify` e o módulo E2E de novo no último commit | **426 testes, 0 falhas** (234 + 174 + 18 E2E); SpotBugs 0. Baseline de `main` `a1a4bd6`: 418 testes verdes ([auditoria](docs/testing/evidence/audit-2026-12-15.md)) |
 | Nuvem do Claude Code (auditoria, volumes novos) | `scripts/smoke-test.sh --with-services` e `scripts/demo-long-outage.sh` | **70/70**; DLT em 147 s e replay auditado → `CONFIRMED` |
@@ -420,7 +441,7 @@ scripts/infra-up.sh core && ./mvnw -DskipTests package && scripts/start-services
 
 O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar defeitos (exclusões justificadas em [`config/spotbugs/exclude.xml`](config/spotbugs/exclude.xml)) ou se qualquer teste falhar. A cobertura do JaCoCo é informativa, sem meta artificial: o critério são testes que exercitam regras de negócio e falhas distribuídas.
 
-> **Estado do CI:** `main` está **verde** em `3672149` ([run 49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514): 426 testes, SpotBugs 0, gitleaks verde). O *Dependency review* roda num workflow próprio, só em pull request, para que um run de push não satisfaça o check obrigatório com um `skipped`. **A proteção de `main` ainda não está ativa** (conferido pela API em 2026-12-15): a regra com os 4 checks obrigatórios está pronta para importar em [main-protection.md](docs/operations/main-protection.md). **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico.
+> **Estado do CI:** `main` está **verde** em `0bf5a4a` ([run 49469894557](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49469894557)). O *Dependency review* roda num workflow próprio, só em pull request, para que um run de push não satisfaça o check obrigatório com um `skipped`. **A proteção de `main` está ativa** (conferida pela API autenticada no início da Fase 6): ruleset `main-protection` com PR obrigatório, os 4 checks obrigatórios (`strict`), sem *force push*, sem exclusão e sem *bypass* ([main-protection.md](docs/operations/main-protection.md)). **`main` é o branch padrão do GitHub**; o branch antigo `claude/inspiring-tesla-28d0jj` é só histórico.
 
 ## 26. Segurança e limitações
 
@@ -432,6 +453,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 - **`Idempotency-Key` com escopo global**: sem identidade autenticada, a chave não é associada a um cliente. Com autenticação, a chave passa a ser `(principal, chave)`.
 - **Swagger UI e `/v3/api-docs` só no perfil `demo`** (resolvido na Fase 4, PEND-F2-03): sem perfil, os três serviços respondem `404`. Os cenários de falha do provedor simulado (`sim-*`) também só existem nos perfis `demo` e `test`.
 - **Ajustes de estoque sem autenticação**, como toda a API da v1. A chave do ajuste não expira: a linha em `stock_adjustments` é a trilha de auditoria.
+- **Actuator HTTP**: só `health`, `info` e `prometheus` (Fase 6, testado). Em produção, `/actuator/prometheus` deve ficar numa porta de gerência ou rede interna. O Grafana exige login (senha gerada no `.env`).
 - **Licença do repositório**: ainda não definida (ver [decisões pendentes](docs/PROJECT_CHECKLIST.md#10-decisões-pendentes)).
 
 ## 27. Status de implementação
@@ -444,7 +466,7 @@ O `verify` falha se o código não estiver formatado, se o SpotBugs encontrar de
 | 3 | Inventory Service | **Validada** (CI do PR com os 4 jobs verdes) | [PR #34](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/34) → `main` (integrado, merge `2eb811a`) |
 | 4 | Payments e Saga completa | **Validada** (CI do PR com os 4 jobs verdes) | [#35](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/35) → `main` (integrado, merge `cf248f0`) |
 | 5 | Reliability Engineering | **Validada** (CI do PR com os 4 jobs verdes; `main` verde depois do merge) | [#37](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/37) → `main` (integrado, merge `a1a4bd6`) |
-| 6 | Observability Engineering | Não iniciada | — |
+| 6 | Observability Engineering | **Implementada e validada na nuvem; aguardando revisão e merge** | PR da Fase 6 → `main` (ver [checklist §4](docs/PROJECT_CHECKLIST.md)) |
 | 7 | Revisão final e portfólio | Não iniciada | — |
 
 ## 28. Roadmap
@@ -462,7 +484,7 @@ gantt
     Fase 4 Payments e Saga        :done, f4, 2026-12-14, 2d
     section Confiabilidade e entrega
     Fase 5 Reliability            :done, f5, 2026-12-15, 1d
-    Fase 6 Observability          :f6, after f5, 8d
+    Fase 6 Observability          :active, f6, 2026-12-15, 1d
     Fase 7 Revisão e portfólio    :f7, after f6, 10d
 ```
 
@@ -501,7 +523,7 @@ Depois das fases técnicas, o projeto vai virar material de apresentação. O ma
 - guia didático em PT-BR, ligando cada conceito a classes, eventos e testes reais (base para o Orders já pronta em [orders-service.md](docs/architecture/orders-service.md#4-mapa-para-a-explicação-em-vídeo));
 - diagramas C4, de sequência, de compensação, de outbox/inbox, de estados, de observabilidade e de recuperação;
 - roteiro de vídeo em dois formatos: técnico (8–15 min) e LinkedIn (3–5 min);
-- capturas reais de traces, logs e dashboards, obtidas no ambiente de nuvem.
+- capturas reais de traces, logs e dashboards, obtidas no ambiente de nuvem (**Fase 6: produzidas**, em [docs/testing/evidence/img/](docs/testing/evidence/img/), com o [roteiro de demonstração da observabilidade](docs/operations/observability-demo-script.md)).
 
 Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparação-da-documentação-e-do-vídeo).
 
@@ -528,6 +550,9 @@ Acompanhamento no [checklist, seção 13](docs/PROJECT_CHECKLIST.md#13-preparaç
 | [Auditoria geral (2026-12-15)](docs/testing/evidence/audit-2026-12-15.md) | `main` × *System Design*: Git, CI, tecnologias, cenários E2E, defeitos corrigidos e o que falta |
 | [Runbook de confiabilidade](docs/operations/dlt-runbook.md) | Política de retry, as 8 DLTs, replay auditado, `PARKED`, sinais da reconciliação e retenção |
 | [Evidências da Fase 5](docs/testing/evidence/phase-5.md) | Falha prolongada → DLT → replay, Kafka e banco fora, crash, reconciliação, revisão independente |
+| [Observabilidade — guia de operação](docs/operations/observability.md) | Pipelines, propagação pelo outbox, catálogo de métricas, cardinalidade, dashboards, alertas e como investigar um pedido |
+| [Roteiro de demonstração da observabilidade](docs/operations/observability-demo-script.md) | Sequência de telas para a apresentação: Jaeger, Loki, Grafana, falhas visíveis |
+| [Evidências da Fase 6](docs/testing/evidence/phase-6.md) | Traces reais dos fluxos, logs no Loki, métricas, dashboards, testes e defeitos corrigidos |
 | [Infraestrutura e capacidade](docs/operations/infrastructure-and-capacity.md) | Perfis Docker, consumo de memória, CI e scripts |
 | [Fontes consultadas](docs/references.md) | Registro factual das fontes usadas no desenho |
 

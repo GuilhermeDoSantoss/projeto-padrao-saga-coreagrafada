@@ -139,5 +139,5 @@ Os prefixos `sim-*` só valem com `saga.payments.simulator.scenarios-enabled=tru
 
 - **Revisão manual de `UNKNOWN`:** o pagamento é sinalizado depois de 30 min (`requires_manual_review`), mas ainda não há painel nem runbook. Fase 5.
 - **Replay da DLT** `inventory.reserved.payments-service.dlt`: a DLT existe, o procedimento de replay não. Fase 5 (PEND-F3-03).
-- **Métricas** (`saga.anomalies`, `inbox.duplicates`, pagamentos `UNKNOWN`) existem no Micrometer, mas o `/actuator/prometheus` não está exposto. Fase 6.
+- **Métricas** (`saga.anomalies`, `inbox.duplicates`, pagamentos `UNKNOWN`, tentativas e provider) expostas em `/actuator/prometheus` desde a Fase 6, com o worker continuando o trace do pedido (`payments.traceparent`).
 - **Provedor e pagamentos na mesma base:** é uma simplificação da simulação. Um provedor real é um sistema externo com sua própria API de consulta de status.
