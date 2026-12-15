@@ -81,7 +81,7 @@ Contratos: [contracts/events](../contracts/README.md) e [catálogo de eventos](.
 | `StockConcurrencyIT` | Último item, duplicata concorrente, corrida confirmação × liberação, `lock_timeout` |
 | `InventoryApiIT` | API REST, paginação, ajuste idempotente concorrente, RFC 9457, OpenAPI |
 | `InventorySchemaIT` | `CHECK`s e `UNIQUE` como última defesa |
-| `InventoryKafkaOutageIT` | Decisão tomada com o broker pausado é publicada quando ele volta |
+| `InventoryKafkaOutageIT` | Decisão de reserva e **liberação da compensação** (E2E-18) tomadas com o broker pausado são publicadas uma vez quando ele volta; o saldo volta uma única vez |
 | `InventoryServiceFoundationIT`, `PostgresLeastPrivilegeIT`, `HexagonalArchitectureTest` | Migrations, tópicos e DLTs, health, menor privilégio, camadas |
 
 Documentação: [ADR-007 — concorrência do estoque](../docs/adr/ADR-007-inventory-concurrency-control.md) · [máquina de estados da reserva](../docs/architecture/state-machines.md#2-stockreservation-inventory-service) · [evidências da Fase 3](../docs/testing/evidence/phase-3.md).

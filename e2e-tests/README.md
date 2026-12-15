@@ -29,6 +29,9 @@ As senhas dos bancos são geradas a cada execução e não são gravadas em nenh
 | `ReliabilityIT` | MySQL fora por pouco tempo (E2E-12) | `503` durante a queda (não requisição pendurada); retry absorve, sem DLT |
 | `ReliabilityIT` | Crash (`kill -9`) do Inventory e do Payments (E2E-07) | Retomam do estado gravado; `UNKNOWN` vira `AUTHORIZED` com uma única cobrança |
 | `ReliabilityIT` | Inventory fora durante a compensação (E2E-11) | Pedido espera em `CANCELLATION_PENDING`; liberação aplicada uma vez quando o Inventory volta |
+| `ReliabilityIT` | Os 8 consumer groups reconsumindo tudo (E2E-06) | Três sagas encerradas, grupos rebobinados com os serviços parados: estados, saldos, pagamentos, cobranças, outbox e Inbox idênticos |
+| `ReliabilityIT` | Reentrega depois da retenção da Inbox (E2E-06) | O mesmo com a Inbox apagada: nada de negócio muda e toda linha nova da Inbox é `NO_OP` (as garantias de negócio bastam) |
+| `ReliabilityIT` | Duas JVMs do Payments (E2E-19) | Mesmo consumer group e mesmo banco: 12 pedidos simultâneos, 1 pagamento e 1 cobrança por pedido |
 
 ## Como executar
 
