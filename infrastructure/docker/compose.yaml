@@ -146,7 +146,7 @@ services:
     logging: *default-logging
 
   jaeger:
-    image: jaegertracing/jaeger:2.20.0
+    image: jaegertracing/jaeger:2.23.0
     profiles: ["observability"]
     # All-in-one configuration (OTLP receivers on 4317/4318, used only by the Collector) with in-memory storage bounded
     # to the most recent 2000 traces (observability/jaeger.yaml): unbounded, it was OOM-killed under the benchmark.
