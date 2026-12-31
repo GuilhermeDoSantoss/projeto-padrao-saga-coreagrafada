@@ -22,6 +22,7 @@ tests:
       - {eval_time: 30m, alertname: SagaLatencyBudgetFastBurn, exp_alerts: []}
       - {eval_time: 30m, alertname: OrdersApiAvailabilityFastBurn, exp_alerts: []}
       - {eval_time: 30m, alertname: PaymentProviderUnclassifiedFailure, exp_alerts: []}
+      - {eval_time: 30m, alertname: PaymentProviderAmountMismatch, exp_alerts: []}
 
   # ------------------------------------------------------------------ a service stops answering, then comes back
   - interval: 1m
@@ -226,9 +227,31 @@ tests:
           - exp_labels: {severity: critical, service: payments-service, operation: status}
             exp_annotations:
               summary: "payments-service: unclassified payment provider failure on status"
-              description: "The payment stays PROCESSING/UNKNOWN for manual review (no retry with another decision). The detail is in the ERROR log; the API only shows UNCLASSIFIED_PROVIDER_FAILURE or PROVIDER_AMOUNT_MISMATCH."
+              description: "The payment stays PROCESSING/UNKNOWN for manual review (no retry with another decision). The detail is in the ERROR log; the API only shows UNCLASSIFIED_PROVIDER_FAILURE."
       # new until 35m (15 m window), then 30 m of keep_firing_for
       - {eval_time: 70m, alertname: PaymentProviderUnclassifiedFailure, exp_alerts: []}
+
+  # ------------------------------------------------------------------ the provider recorded another amount (A-F3)
+  - interval: 1m
+    input_series:
+      # registered at 0 on startup; one mismatch at 20m, and the call that found it was a successful one
+      - series: 'saga_payments_provider_amount_mismatches_total{service="payments-service"}'
+        values: '0x20 1x60'
+      - series: 'payment_provider_seconds_count{service="payments-service", operation="status", outcome="FOUND_APPROVED"}'
+        values: '0+1x80'
+      - series: 'up{job="saga-services", service="payments-service"}'
+        values: '1x80'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: PaymentProviderAmountMismatch, exp_alerts: []}
+      - eval_time: 22m
+        alertname: PaymentProviderAmountMismatch
+        exp_alerts:
+          - exp_labels: {severity: critical, service: payments-service}
+            exp_annotations:
+              summary: "payments-service: the payment provider recorded another amount for a payment"
+              description: "The payment is held as UNKNOWN for manual review and is never decided or charged again automatically. The ERROR log 'Provider amount mismatch' has the payment and both amounts; the API only shows PROVIDER_AMOUNT_MISMATCH."
+      - {eval_time: 22m, alertname: PaymentProviderUnclassifiedFailure, exp_alerts: []}
+      - {eval_time: 70m, alertname: PaymentProviderAmountMismatch, exp_alerts: []}
 
   # ------------------------------------------------------------------ saga latency SLO: healthy, then degraded (N1)
   - interval: 1m
