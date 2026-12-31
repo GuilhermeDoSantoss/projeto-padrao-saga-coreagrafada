@@ -55,6 +55,7 @@ Regras de construção:
 | `PaymentsExpiredLeases` | Worker morto com pagamento em `PROCESSING` | `saga_payments_expired_leases > 0` por 2 min | > 0 | — |
 | `PaymentProviderMismatch` | Decisão final não confirmada pelo provedor | `saga_payments_provider_mismatches > 0` | > 0 | Defeito: exige pessoa |
 | `PaymentProviderUnclassifiedFailure` | Falha do provedor que não é decisão nem *timeout* | série `payment_provider_seconds_count{outcome="FAILED"}` nova ou crescendo | > 0 | Regra de negócio |
+| `PaymentProviderAmountMismatch` | O provedor registrou **outro valor** para o pagamento | `increase(saga_payments_provider_amount_mismatches_total[15m]) > 0`, crítico | > 0 | Regra de negócio: exige pessoa. A consulta em si dá certo, então o alerta acima não a enxerga |
 | `StockInvariantViolated` | INV-13 quebrada | `saga_inventory_invariant_violations > 0` | > 0 | Defeito |
 | `StockReservationsAged` | Reserva antiga (normalmente um pagamento `UNKNOWN`) | `saga_inventory_reservations_aged > 0` por 5 min | > 0 | D14: nada é liberado por tempo |
 | `OrdersStalled` | Pedido `PENDING` parado | `saga_orders_stalled{status="PENDING"} > 0` por 2 min | > 0 | — |
@@ -81,10 +82,10 @@ Regras de construção:
 
 | Verificação | Como | Resultado |
 |---|---|---|
-| Sintaxe, PromQL e *templates* | `promtool check rules alerts.yml` | 37 regras (alertas e *recording rules*) |
+| Sintaxe, PromQL e *templates* | `promtool check rules alerts.yml` | 38 regras (alertas e *recording rules*) |
 | Semântica | `promtool test rules alerts-test.yml`: sem dados, estado normal, disparo, recuperação, falsos positivos (contagem sob carga, nível retido de DLT, restart do Prometheus, tráfego baixo, ausência de 5xx) | Aprovado |
 | Regras carregadas e avaliáveis contra as métricas reais | `observability-smoke.sh`: todas as regras do arquivo carregadas e nenhuma com `health = err` | Aprovado |
-| Disparo e recuperação na stack real: outbox | Kafka congelado por 4,5 min com um pedido a cada 5 s (`scripts/benchmark/alerts-live-outbox.sh`, log em [`alerts-live-outbox.log`](../testing/evidence/benchmark/alerts-live-outbox.log)) | `OutboxEventsWaiting` pendente às 12:44:18 (idade 125 s) e **disparado** às 12:45:18; Kafka de volta às 12:46:24; idade 0 às 12:47:39 e alerta **resolvido** às 12:47:54. No mesmo episódio dispararam e resolveram sozinhos `OrdersStalled`, `OutboxPublishRetrying` e `SagaLatencyBudgetFastBurn` (as 54 sagas retidas terminaram juntas e queimaram orçamento). Às 12:54:36, nenhum alerta ativo |
+| Disparo e recuperação na stack real: outbox | Kafka congelado por 4,5 min com um pedido a cada 5 s (`scripts/benchmark/alerts-live-outbox.sh`, log em [`alerts-live-outbox.txt`](../testing/evidence/benchmark/alerts-live-outbox.txt)) | `OutboxEventsWaiting` pendente às 12:44:18 (idade 125 s) e **disparado** às 12:45:18; Kafka de volta às 12:46:24; idade 0 às 12:47:39 e alerta **resolvido** às 12:47:54. No mesmo episódio dispararam e resolveram sozinhos `OrdersStalled`, `OutboxPublishRetrying` e `SagaLatencyBudgetFastBurn` (as 54 sagas retidas terminaram juntas e queimaram orçamento). Às 12:54:36, nenhum alerta ativo |
 | Disparo na stack real: DLT | Uma mensagem malformada publicada em `orders.created` (12:57:44) | O Inventory a enviou para `orders.created.inventory-service.dlt` como `CONTRACT`; o contador nasceu em 1, e `DeadLetterNewArrivals` **disparou** às 12:58:17. `DeadLetterRecordsRetained` apareceu como `info`. A recuperação (15 min de janela mais 30 de `keep_firing_for`) é coberta pelo `alerts-test.yml` |
 
 ## 6. O que exige calibração com tráfego real

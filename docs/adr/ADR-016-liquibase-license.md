@@ -36,7 +36,7 @@ A licença FSL é compatível com um projeto público de portfólio? Quais obrig
 | Obrigação extra | Aviso de terceiros se redistribuirmos binários | Aviso de terceiros (Apache-2.0 também pede NOTICE) |
 
 ## Decisão
-**Manter o Liquibase na versão gerenciada pelo BOM do Spring Boot 4.2.0 (5.0.4).** Não há incompatibilidade relevante de licença para um portfólio público e não comercial. Fixar a 4.x trocaria um risco de licença inexistente para o nosso uso por um risco técnico real (versão fora do BOM e sem manutenção).
+**Manter o Liquibase na versão gerenciada pelo BOM do Spring Boot 4.2.0 (5.0.4; com o Boot 4.2.1, 5.0.5, sob a mesma licença).** Não há incompatibilidade relevante de licença para um portfólio público e não comercial. Fixar a 4.x trocaria um risco de licença inexistente para o nosso uso por um risco técnico real (versão fora do BOM e sem manutenção).
 
 Medidas obrigatórias:
 1. `spring.liquibase.analytics-enabled=false` em todos os serviços, por privacidade, para não haver chamada externa em CI ou testes e para manter os builds reprodutíveis.

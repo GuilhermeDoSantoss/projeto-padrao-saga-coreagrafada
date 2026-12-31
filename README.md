@@ -43,9 +43,9 @@
 
 | Função | Tecnologias (versões em uso) |
 |---|---|
-| Linguagem e framework | Java 21 · Spring Boot 4.2.0 (Spring Framework 7.1) · Maven 3.10.3 multi-módulo |
+| Linguagem e framework | Java 21 · Spring Boot 4.2.1 (Spring Framework 7.1) · Maven 3.10.3 multi-módulo |
 | Mensageria | Apache Kafka 4.3.2 em modo KRaft · Spring Kafka 4.2 |
-| Persistência | MySQL 8.4.13 (Orders e Payments) · PostgreSQL 18.7 (Inventory) · Spring Data JPA e Spring JDBC · HikariCP · Liquibase 5.0.4 |
+| Persistência | MySQL 8.4.13 (Orders e Payments) · PostgreSQL 18.7 (Inventory) · Spring Data JPA e Spring JDBC · HikariCP · Liquibase 5.0.5 |
 | API | REST · OpenAPI (springdoc) · Problem Details (RFC 9457) · Bean Validation |
 | Contratos | JSON Schema 2020-12 para os 7 eventos, validados nos dois lados |
 | Testes | JUnit 6 · Mockito · Testcontainers (MySQL, PostgreSQL e Kafka reais) · ArchUnit · Awaitility |
@@ -221,7 +221,7 @@ flowchart LR
     LOG -. "OTLP/HTTP" .-> COL
     COL -. "traces" .-> JAE["Jaeger"]
     COL -. "logs" .-> LOKI["Loki"]
-    PROM["Prometheus<br/>37 regras"] -. "scrape" .-> MET
+    PROM["Prometheus<br/>38 regras"] -. "scrape" .-> MET
     GRAF["Grafana<br/>4 dashboards"] --> PROM
     GRAF --> LOKI
     GRAF --> JAE
@@ -279,7 +279,7 @@ A medição encontrou e corrigiu um gargalo real: o worker de pagamento limitava
 
 ## Como executar
 
-**Pré-requisitos:** Java 21, Docker com Compose v2, bash (Linux, macOS ou WSL), e `curl` e `jq` para os exemplos. O Maven é baixado pelo `./mvnw`. Os três serviços com o perfil `core` usam cerca de 1,4 GiB em repouso; o perfil `observability` é opcional e acrescenta cinco contêineres.
+**Pré-requisitos:** Java 21, Docker com Compose v2, bash (Linux, macOS ou WSL), e `curl` e `jq` para os exemplos. O Maven é baixado pelo `./mvnw`. Os três serviços com o perfil `core` usam cerca de 1,6 GiB em repouso; o perfil `observability` é opcional e acrescenta cinco contêineres.
 
 **1. Variáveis de ambiente.** Gera um `.env` local (ignorado pelo git) com senhas aleatórias:
 

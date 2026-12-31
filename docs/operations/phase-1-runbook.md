@@ -56,7 +56,7 @@ scripts/smoke-test.sh --with-services
 
 ## 4. Endpoints de gerenciamento
 
-Desde a revisão final, o Actuator fica numa **porta de gerenciamento** própria; a porta da API devolve 404 em `/actuator/**`. No Linux, `scripts/start-services.sh` liga essa porta ao *gateway* da bridge do Docker, onde o Prometheus a alcança; use `scripts/lib.sh` → `management_url <serviço> <caminho>` para montar a URL.
+Desde a revisão final, o Actuator fica numa **porta de gerenciamento** própria; a porta da API devolve 404 em `/actuator/**`. Com Docker Engine no Linux, `scripts/start-services.sh` liga essa porta ao *gateway* da bridge do Docker, onde o Prometheus a alcança. Com Docker Desktop (macOS, Windows/WSL ou Linux) e com Docker *rootless*, esse *gateway* não é um endereço da máquina, e a porta fica em `127.0.0.1`; `MANAGEMENT_ADDRESS` força outro endereço. Use `scripts/lib.sh` → `management_url <serviço> <caminho>` para montar a URL.
 
 | Serviço | Porta da API (loopback) | Porta de gerenciamento | Health, liveness e readiness |
 |---|---|---|---|
@@ -64,7 +64,8 @@ Desde a revisão final, o Actuator fica numa **porta de gerenciamento** própria
 | inventory | 8082 | 9082 | idem |
 | payments | 8083 | 9083 | idem |
 
-- `health` mostra o status de cada componente (`db`, `kafkaBroker`, `kafkaTopics`, `diskSpace`...) **sem detalhes** (`show-details=never`).
+- `health` mostra o status de cada componente (`db`, `kafkaBroker`, `kafkaTopics`, `kafkaListeners`, `outboxRelay`, `diskSpace`...) **sem detalhes** (`show-details=never`).
+- **Liveness = `livenessState` + `outboxRelay` + `kafkaListeners`.** Um relay ou consumidor parado por erro fatal da JVM só volta com um restart do processo.
 - **Readiness = `readinessState` + `db`.** O Kafka fica fora de propósito: com o broker indisponível, o serviço continua *ready*, e o `health` geral responde 503 com `kafkaBroker` DOWN. Comportamento validado por `KafkaOutageIT` e no teste ao vivo (evidências, seção 5).
 - Endpoints expostos: `health`, `info` e `prometheus`, só na porta de gerenciamento ([observability.md](observability.md)).
 
@@ -107,7 +108,7 @@ As 8 DLTs (`<tópico>.<serviço>.dlt`) são declaradas por cada serviço consumi
 
 - Rode apenas o perfil `core` e de um a três serviços. A observabilidade é um perfil separado (`observability`, ~0,5 GiB a mais, medido).
 - `SERVICE_JAVA_OPTS` padrão: `-Xms64m -Xmx256m -XX:+UseSerialGC -Xss512k`.
-- Consumo medido em repouso (nuvem): Kafka 300 MiB, MySQL 198 MiB, PostgreSQL 42 MiB e cerca de 292 MiB de RSS por serviço, **~1,4 GiB no total**. No notebook, IDE e navegador somam a isso.
+- Consumo medido em repouso (nuvem, 2026-12-31): Kafka 362 MiB, MySQL 200 MiB, PostgreSQL 40 MiB e de 303 a 376 MiB de RSS por serviço, **~1,6 GiB no total** ([medições](infrastructure-and-capacity.md#3-memória)). No notebook, sistema, Docker, IDE e navegador somam a isso: com 4 GB, use só o `core`, feche a IDE e o navegador, e deixe os testes de integração para o CI. **Não foi medido numa máquina de 4 GB.**
 - Testes de integração no notebook: um módulo por vez (`./mvnw -pl <módulo> -am verify`). O build completo roda no CI.
 
 ## 8. Troubleshooting
@@ -116,7 +117,10 @@ As 8 DLTs (`<tópico>.<serviço>.dlt`) são declaradas por cada serviço consumi
 |---|---|---|
 | `.env not found` | `.env` não foi criado | `scripts/init-env.sh` |
 | MySQL `Access denied` depois de regenerar o `.env` | O volume foi inicializado com as senhas antigas | `scripts/infra-down.sh --volumes` e depois `scripts/infra-up.sh core` |
-| Porta 3306, 5432 ou 9092 ocupada | Serviço local na mesma porta | Ajuste `MYSQL_HOST_PORT`, `POSTGRES_HOST_PORT` e `KAFKA_HOST_PORT` no `.env` (e as URLs correspondentes) |
+| Porta 3306, 5432 ou 9092 ocupada | Serviço local na mesma porta | Ajuste `MYSQL_HOST_PORT`, `POSTGRES_HOST_PORT` e `KAFKA_HOST_PORT` no `.env`. As URLs do `.env` acompanham. Num `.env` criado antes de 31/12/2026 as URLs têm a porta fixa: troque também nelas |
+| `… is already in use` ao iniciar um serviço (8081 a 8083, 9081 a 9083) | Outro programa, ou serviços iniciados de outra cópia do repositório | Pare o outro processo, ou defina `*_SERVICE_PORT` e `*_MANAGEMENT_PORT` no `.env`; os scripts usam as mesmas variáveis. O Prometheus coleta as portas 9081 a 9083: se mudar as de gerenciamento, ajuste `infrastructure/docker/observability/prometheus/prometheus.yml` |
+| `mysql` ou `postgres` nunca fica *healthy* | O script de criação dos bancos falhou, ou o `.env` mudou depois da primeira subida (os volumes guardam os usuários e senhas antigos) | Veja o log do contêiner. Se os dados locais podem ser apagados: `scripts/infra-down.sh --volumes` e suba de novo |
+| Tudo funciona, mas o Prometheus mostra os serviços como *down* | O endereço de gerenciamento não é alcançável de dentro dos contêineres (por exemplo, Docker *rootless*) | Defina `MANAGEMENT_ADDRESS` no `.env` com um endereço da máquina que os contêineres alcancem |
 | `kafkaTopics` DOWN e `kafkaBroker` DOWN | Broker fora do ar | `scripts/infra-up.sh core`. O provisionamento retoma sozinho (log: `Kafka topics provisioned after N attempt(s)`) |
 | `kafkaTopics` UP com WARN de *drift* | Tópico existente com partições ou RF diferentes | Avaliar manualmente. Nunca aumente partições de tópicos com dados sem um plano de reordenação |
 | Serviço não fica *ready* | Banco inacessível ou senha errada | `tail .run/<serviço>.log`; conferir as variáveis `*_DB_*` |

@@ -1,6 +1,6 @@
 # Infraestrutura e Capacidade — Saga Commerce
 
-> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**. **Todos os números de memória abaixo são estimativas** feitas a partir de experiência geral com esses componentes. Eles **não foram medidos** neste ambiente. A medição real da Fase 1 está na seção 3.1.
+> Status: **Aceito (Fase 0, aprovado em 2026-12-14)**; perfis, CI e scripts conferidos com o repositório em 2026-12-31. As medições estão nas seções 3.1 e 3.2. **Os números da seção 3.3 são as estimativas originais**, feitas antes de existir código, e ficam só como registro.
 
 ## 1. Restrições do ambiente
 
@@ -13,13 +13,12 @@
 | Perfil | Containers | Quando usar |
 |---|---|---|
 | `core` | `kafka` (KRaft, combined mode), `mysql` (`orders_db` + `payments_db`, D3), `postgres` (`inventory_db`) | Sempre que um serviço precisar rodar |
-| `observability` | `otel-collector`, `jaeger`, `loki`, `prometheus`, `grafana` | Fase 6 e demonstração |
+| `observability` | `otel-collector`, `jaeger`, `loki`, `prometheus`, `grafana` | Traces, logs, métricas, dashboards e alertas |
 | `tools` | `kafka-ui` | Depuração pontual |
-| `apps` | os três serviços como containers | Demo completa e E2E (máquina com 8 GB ou mais, ou CI) |
 
-Todos os containers terão versão fixada, `mem_limit`, *healthcheck* e portas em `127.0.0.1`. Os scripts `scripts/up.sh <perfis>` e `scripts/down.sh` serão simples wrappers sobre `docker compose --profile`.
+Os três serviços **não** são containers: rodam no host, pelos jars (`scripts/start-services.sh`). Os testes E2E também usam os jars, com bancos e Kafka do Testcontainers. Todos os containers têm versão fixada, limite de memória e portas em `127.0.0.1`. `scripts/infra-up.sh <perfis>` e `scripts/infra-down.sh` são *wrappers* simples sobre `docker compose --profile`.
 
-## 3. Estimativa de memória (a validar)
+## 3. Memória
 
 ### 3.1. Medição real da Fase 1 (2026-12-14, nuvem, em repouso)
 
@@ -31,9 +30,17 @@ Todos os containers terão versão fixada, `mem_limit`, *healthcheck* e portas e
 | Cada serviço (RSS, `-Xmx256m`) | ~292 MiB | 250–350 MB |
 | **`core` + 3 serviços** | **~1,4 GiB** | 1,45–2,15 GB |
 
-Os valores serão medidos de novo nas Fases 4 e 6 (com tráfego e com observabilidade). Detalhes em [phase-1.md](../testing/evidence/phase-1.md).
+Detalhes em [phase-1.md](../testing/evidence/phase-1.md).
 
-### 3.2. Estimativas originais da Fase 0
+### 3.2. Medição de 2026-12-31 (nuvem, 4 vCPUs, em repouso, perfil `demo`)
+
+| Componente | Só `core` + 3 serviços |
+|---|---|
+| Kafka · MySQL · PostgreSQL | 362 · 200 · 40 MiB |
+| Orders · Inventory · Payments (RSS) | 376 · 303 · 311 MiB |
+| **Total** | **~1,6 GiB** |
+
+### 3.3. Estimativas originais da Fase 0
 
 | Componente | Configuração proposta | RSS estimado |
 |---|---|---|
@@ -55,7 +62,7 @@ Os valores serão medidos de novo nas Fases 4 e 6 (com tráfego e com observabil
 **Leitura das estimativas:**
 - `core` com 1 serviço e editor leve parece viável em 4 GB, mas fica no limite.
 - `core` com os 3 serviços e sem IDE é possível, mas apertado.
-- Stack completa (`core`, `apps` e `observability`): estimativa de 2,5 a 3,7 GB **antes** da IDE. É **inviável** com IDE em 4 GB. Precisa de máquina com 8 GB ou mais, do CI ou de um ambiente remoto para gravar a demo.
+- Stack completa (`core`, os três serviços e `observability`): estimativa de 2,5 a 3,7 GB **antes** da IDE. É **inviável** com IDE em 4 GB. Precisa de máquina com 8 GB ou mais, do CI ou de um ambiente remoto para gravar a demo.
 
 **Mitigações locais:** habilitar zram no Ubuntu, fechar o navegador durante os testes de integração, rodar os serviços pelo jar (sem Maven residente) e desligar o perfil `observability` fora da Fase 6.
 
@@ -77,23 +84,29 @@ Os valores serão medidos de novo nas Fases 4 e 6 (com tráfego e com observabil
 
 ## 6. CI (GitHub Actions)
 
-| Job | Gatilho | Conteúdo |
+| Check (obrigatório em `main`) | Gatilho | Conteúdo |
 |---|---|---|
-| `fast` | push / PR | `./mvnw -B verify -DskipITs` (unit, ArchUnit, contrato), varredura de segredos |
-| `integration` | push / PR | `./mvnw -B verify` com Docker (Testcontainers), matriz por serviço |
-| `e2e` | manual / noturno | módulo `e2e-tests` |
+| `Build, unit and architecture tests` | push / PR | Testes dos scripts, versões de imagens, regras de alerta (`promtool`) e `./mvnw -B -DskipITs verify` (unitários, ArchUnit, contratos, Spotless, SpotBugs) |
+| `Integration tests (Testcontainers)` | push / PR | `./mvnw -B verify` com Docker: integração e E2E com MySQL, PostgreSQL e Kafka reais |
+| `Secret scan (gitleaks)` | push / PR | Histórico completo |
+| `Dependency review` | PR | Dependências novas com vulnerabilidade HIGH ou superior |
 
 Falha é falha: nada de `continue-on-error` nem testes desabilitados para passar.
 
-## 7. Scripts planejados
+## 7. Scripts
 
-| Script | Fase | Função |
-|---|---|---|
-| `scripts/up.sh`, `scripts/down.sh` | 1 | Subir e derrubar perfis |
-| `scripts/seed-demo.sh` | 4 | Criar produtos e estoque de demonstração |
-| `scripts/demo-*.sh` | 7 | Roteiros: happy path, sem estoque, recusa, timeout, Kafka fora |
-| `scripts/dlt-replay.sh` | 5 | Reprocessar a DLT para o tópico de origem |
-| `scripts/outbox-requeue.sh` | 5 | Reenfileirar `PARKED` (SQL parametrizado e documentado) |
+| Script | Função |
+|---|---|
+| `scripts/init-env.sh` | Criar o `.env` com senhas aleatórias |
+| `scripts/infra-up.sh`, `scripts/infra-down.sh` | Subir e derrubar os perfis do Compose |
+| `scripts/start-services.sh`, `scripts/stop-services.sh` | Iniciar e parar os três serviços pelos jars |
+| `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` | Conferir a stack em execução |
+| `scripts/demo-saga-flows.sh`, `scripts/demo-long-outage.sh` | Demonstrar os três desfechos; falha prolongada, DLT e replay |
+| `scripts/ops-cli.sh` | Inventário, inspeção e replay auditado das DLTs ([runbook](dlt-runbook.md)) |
+| `scripts/outbox-requeue.sh` | Reenfileirar um evento `PARKED` |
+| `scripts/check-*.sh` | Segredos, versões de imagens, regras de alerta e vulnerabilidades de dependências |
+| `scripts/test-*.sh` | Testes dos próprios scripts (rodam no CI, inclusive em bash 3.2) |
+| `scripts/benchmark/` | Carga com k6 e disparo de alertas ao vivo |
 
 ## 8. Desempenho e capacidade (plano de avaliação)
 

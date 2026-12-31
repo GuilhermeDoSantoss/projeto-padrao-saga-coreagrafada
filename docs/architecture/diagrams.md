@@ -282,7 +282,7 @@ flowchart LR
     MDC -. "OTLP/HTTP (appender OTel)" .-> COL
     COL -. traces .-> JAE["Jaeger"]
     COL -. logs .-> LOKI["Loki"]
-    PROM["Prometheus<br/>37 regras (SLIs e alertas)"] -. "scrape 15 s" .-> REG
+    PROM["Prometheus<br/>38 regras (SLIs e alertas)"] -. "scrape 15 s" .-> REG
     GRAF["Grafana<br/>4 dashboards"] --> PROM
     GRAF --> LOKI
     GRAF --> JAE
