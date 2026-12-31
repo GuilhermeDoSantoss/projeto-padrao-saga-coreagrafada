@@ -88,10 +88,7 @@ public final class DltReplayer implements AutoCloseable {
     /** Dead-letter topics of the cluster ({@code *.dlt}) with the number of records each one retains. */
     public Map<String, Long> inventory() {
         try {
-            List<String> topics = admin.listTopics().names().get(30, TimeUnit.SECONDS).stream()
-                    .filter(name -> name.endsWith(".dlt"))
-                    .sorted()
-                    .toList();
+            List<String> topics = deadLetterTopics();
             Map<String, Long> counts = new TreeMap<>();
             for (String topic : topics) {
                 counts.put(topic, retained(topic));
@@ -105,8 +102,41 @@ public final class DltReplayer implements AutoCloseable {
         }
     }
 
-    /** Every parked record of a dead-letter topic with the decision the policy would take now. */
+    private List<String> deadLetterTopics() throws Exception {
+        return admin.listTopics().names().get(30, TimeUnit.SECONDS).stream()
+                .filter(name -> name.endsWith(".dlt"))
+                .sorted()
+                .toList();
+    }
+
+    /**
+     * A misspelt topic reads as empty, and "0 records" would tell the operator that nothing is parked.
+     *
+     * @throws IllegalArgumentException if the cluster has no such dead-letter topic
+     */
+    private void requireDeadLetterTopic(String dltTopic) {
+        List<String> topics;
+        try {
+            topics = deadLetterTopics();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        } catch (Exception ex) {
+            throw new IllegalStateException("cannot list the dead-letter topics", ex);
+        }
+        if (!topics.contains(dltTopic)) {
+            throw new IllegalArgumentException(
+                    dltTopic + " is not a dead-letter topic of this cluster (list them with: ops-cli inventory)");
+        }
+    }
+
+    /**
+     * Every parked record of a dead-letter topic with the decision the policy would take now.
+     *
+     * @throws IllegalArgumentException if the cluster has no such dead-letter topic
+     */
     public List<ReplayDecision> plan(String dltTopic) {
+        requireDeadLetterTopic(dltTopic);
         Set<String> handled = ReplayAuditLog.handled(audit.lastActions());
         return new TopicReader(bootstrapServers)
                 .readAll(dltTopic).stream()
@@ -120,6 +150,8 @@ public final class DltReplayer implements AutoCloseable {
      * {@code dryRun}, nothing is published or audited: the result shows what would happen.
      *
      * @param readiness called once before publishing; a failed check stops the replay before any effect
+     * @throws IllegalArgumentException if the topic or one of the {@code coordinates} does not exist: a replay of
+     *     nothing must not look like a success
      */
     public List<ReplayResult> replay(
             String dltTopic,
@@ -130,7 +162,14 @@ public final class DltReplayer implements AutoCloseable {
             ReadinessCheck readiness) {
         requireText(operator, "operator");
         requireText(reason, "reason");
-        List<ReplayDecision> selected = plan(dltTopic).stream()
+        List<ReplayDecision> parked = plan(dltTopic);
+        List<String> found = parked.stream().map(d -> d.record().coordinates()).toList();
+        List<String> missing =
+                coordinates.stream().filter(c -> !found.contains(c)).toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("no record parked at " + missing + " in " + dltTopic);
+        }
+        List<ReplayDecision> selected = parked.stream()
                 .filter(d ->
                         coordinates.isEmpty() || coordinates.contains(d.record().coordinates()))
                 .toList();
@@ -221,6 +260,7 @@ public final class DltReplayer implements AutoCloseable {
     public List<ReplayStatus> resolveInDoubt(String dltTopic, String operator, String reason) {
         requireText(operator, "operator");
         requireText(reason, "reason");
+        requireDeadLetterTopic(dltTopic);
         List<ReplayStatus> resolved = new ArrayList<>();
         for (ReplayAuditLog.Entry entry : audit.lastActions().values()) {
             if (!entry.dltRecord().startsWith(dltTopic + ":") || !"STARTED".equals(entry.action())) {
@@ -279,6 +319,7 @@ public final class DltReplayer implements AutoCloseable {
      * a dead-letter topic (the cause is still there), or still waiting.
      */
     public List<ReplayStatus> status(String dltTopic) {
+        requireDeadLetterTopic(dltTopic);
         Map<String, ReplayAuditLog.Entry> last = audit.lastActions();
         List<DltRecord> parked = new TopicReader(bootstrapServers)
                 .readAll(dltTopic).stream().map(DltRecord::from).toList();

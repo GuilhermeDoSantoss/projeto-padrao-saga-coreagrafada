@@ -148,6 +148,42 @@ class DltReplayerIT {
         assertThat(replayer.inventory()).containsEntry(topic + ".svc.dlt", 3L);
     }
 
+    /** A typo reads an empty topic: "0 record(s)" and exit 0 would tell the operator that nothing is parked. */
+    @Test
+    void aTopicOrRecordThatDoesNotExistIsAnErrorNotAnEmptyResult() {
+        String topic = topics();
+        String dlt = topic + ".svc.dlt";
+        park(topic, UUID.randomUUID().toString(), envelope("typo"), "TECHNICAL", 0);
+        var output = new ByteArrayOutputStream();
+        OpsCli cli = new OpsCli(new PrintStream(output, true, StandardCharsets.UTF_8));
+        String bootstrap = KAFKA.getBootstrapServers();
+
+        for (String command : List.of("list", "status")) {
+            assertThat(cli.run(new String[] {"--bootstrap", bootstrap, command, topic + ".scv.dlt"}))
+                    .as(command)
+                    .isEqualTo(1);
+        }
+        assertThat(output.toString(StandardCharsets.UTF_8)).contains(topic + ".scv.dlt is not a dead-letter topic");
+
+        long before = endOffset(topic);
+        assertThat(cli.run(new String[] {
+                    "--bootstrap",
+                    bootstrap,
+                    "replay",
+                    dlt,
+                    "--record",
+                    dlt + ":0:999",
+                    "--operator",
+                    "ana",
+                    "--reason",
+                    "typo",
+                    "--skip-ready-check"
+                }))
+                .isEqualTo(1);
+        assertThat(output.toString(StandardCharsets.UTF_8)).contains("no record parked at [" + dlt + ":0:999]");
+        assertThat(endOffset(topic)).as("nothing republished").isEqualTo(before);
+    }
+
     @Test
     void theCommandLineListsReplaysAndReportsUsageErrors() {
         String topic = topics();

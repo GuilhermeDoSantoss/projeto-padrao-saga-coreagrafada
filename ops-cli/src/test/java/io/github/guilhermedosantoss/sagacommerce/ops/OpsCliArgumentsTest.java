@@ -43,6 +43,26 @@ class OpsCliArgumentsTest {
                 .contains("--dryrun");
     }
 
+    /** {@code --reason $REASON --dry-run} with REASON empty: the flag must not become the reason of a real replay. */
+    @Test
+    void anOptionIsNeverTakenAsTheValueOfAnotherOption() {
+        int exit = cli.run(new String[] {
+            "--bootstrap",
+            "unreachable:1",
+            "replay",
+            "orders.created.inventory-service.dlt",
+            "--operator",
+            "ana",
+            "--ready-url",
+            "http://localhost:1/ready",
+            "--reason",
+            "--dry-run"
+        });
+
+        assertThat(exit).as("usage error, nothing published").isEqualTo(1);
+        assertThat(output.toString(StandardCharsets.UTF_8)).contains("--reason needs a value");
+    }
+
     @Test
     void extraPositionalArgumentsAreRefused() {
         assertThat(OpsCli.unexpectedArguments("list", List.of("dlt-a", "dlt-b")))
