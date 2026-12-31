@@ -24,6 +24,9 @@ public record AdjustStockCommand(IdempotencyKey key, ProductId productId, int de
         if (reason.length() > MAX_REASON_LENGTH) {
             throw new DomainValidationException("reason must have at most " + MAX_REASON_LENGTH + " characters");
         }
+        if (reason.chars().anyMatch(Character::isISOControl)) {
+            throw new DomainValidationException("reason must not contain control characters");
+        }
     }
 
     public RequestFingerprint fingerprint() {

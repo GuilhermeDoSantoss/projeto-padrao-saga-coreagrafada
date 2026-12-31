@@ -19,16 +19,20 @@ import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -112,9 +116,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key reused", ex.getMessage(), request);
     }
 
+    /**
+     * The database cannot serve the request now. {@code TransactionSystemException} is a failed commit or rollback: when
+     * the connection is lost inside a transaction, the rollback fails too and its exception replaces the original one.
+     *
+     * <p>The outcome of a failed commit is unknown, so only a request that can be repeated safely (a query, or a command
+     * with an {@code Idempotency-Key}) is told to try again.
+     */
     @ExceptionHandler({
         CannotCreateTransactionException.class,
+        TransactionSystemException.class,
         DataAccessResourceFailureException.class,
+        RecoverableDataAccessException.class,
         TransientDataAccessException.class
     })
     ResponseEntity<Object> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) {
@@ -123,12 +136,19 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 request.getMethod(),
                 request.getRequestURI(),
                 ex.toString());
+        boolean repeatable = HttpMethod.GET.matches(request.getMethod())
+                || request.getHeader(ProductController.IDEMPOTENCY_KEY) != null;
         ResponseEntity<Object> response = problem(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "SERVICE_UNAVAILABLE",
                 "Service temporarily unavailable",
-                "The request could not be processed now; retry later (with the same Idempotency-Key, if any)",
+                repeatable
+                        ? "The request could not be processed now; retry later (with the same Idempotency-Key, if any)"
+                        : "The request may not have been processed; check the catalog before sending it again",
                 request);
+        if (!repeatable) {
+            return response;
+        }
         return ResponseEntity.status(response.getStatusCode())
                 .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
                 .body(response.getBody());
@@ -136,8 +156,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(RequestBodyTooLargeException.class)
     ResponseEntity<Object> handleBodyTooLarge(RequestBodyTooLargeException ex, HttpServletRequest request) {
-        return problem(
-                HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Request body too large", ex.getMessage(), request);
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(bodyTooLarge(ex, request.getRequestURI()));
+    }
+
+    private ProblemDetail bodyTooLarge(RequestBodyTooLargeException ex, String path) {
+        return build(
+                HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Request body too large", ex.getMessage(), path);
     }
 
     @ExceptionHandler(Exception.class)
@@ -170,6 +194,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof RequestBodyTooLargeException tooLarge) {
+                // the limit was crossed inside a field value: the JSON reader wraps the exception (A-F6)
+                return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(bodyTooLarge(tooLarge, path(request)));
+            }
+        }
         // the parser message may name internal classes: keep it in the log only
         log.debug("Unreadable request body: {}", ex.getMessage());
         return ResponseEntity.badRequest()
@@ -187,6 +217,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String detail = ex instanceof MissingRequestHeaderException missing
                 ? "Required header '" + missing.getHeaderName() + "' is missing"
                 : "The request is missing required parameters";
+        return ResponseEntity.badRequest()
+                .body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", "Missing parameter", detail, path(request)));
+    }
+
+    /** Spring reports a missing query parameter here, not in {@code handleServletRequestBindingException}. */
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestParameter(
+            MissingServletRequestParameterException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        String detail = "Required parameter '" + ex.getParameterName() + "' is missing";
         return ResponseEntity.badRequest()
                 .body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", "Missing parameter", detail, path(request)));
     }
