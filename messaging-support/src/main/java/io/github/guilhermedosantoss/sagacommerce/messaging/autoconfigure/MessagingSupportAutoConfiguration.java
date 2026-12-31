@@ -3,6 +3,7 @@ package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 import io.github.guilhermedosantoss.sagacommerce.messaging.jdbc.DatabaseCredentialsGuard;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.consumer.ConsumerRetryProperties;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaListenersHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.ConsumerLagMetrics;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.DeadLetterTopicMetrics;
@@ -90,6 +91,11 @@ public class MessagingSupportAutoConfiguration {
     @Bean
     KafkaTopicsHealthIndicator kafkaTopicsHealthIndicator(TopicProvisioningScheduler sagaTopicProvisioningScheduler) {
         return new KafkaTopicsHealthIndicator(sagaTopicProvisioningScheduler);
+    }
+
+    @Bean
+    KafkaListenersHealthIndicator kafkaListenersHealthIndicator() {
+        return new KafkaListenersHealthIndicator();
     }
 
     /** Gauges per owned dead-letter topic; refreshed only when the service enables scheduling. */

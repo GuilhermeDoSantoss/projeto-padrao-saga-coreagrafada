@@ -146,9 +146,9 @@ class DeadLetterErrorHandlersIT {
         start(false); // the DLT does not exist and the broker will not create it
         template.send(topic, "order-1", "contract").get(10, TimeUnit.SECONDS);
 
+        // null until the first delivery: the assertion then fails and is retried, where get() would end the wait
         await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(
-                        () -> assertThat(deliveries.get("contract").get()).isGreaterThanOrEqualTo(2));
+                .untilAsserted(() -> assertThat(deliveries.get("contract")).hasValueGreaterThanOrEqualTo(2));
         assertThat(committedOffset()).isNull();
 
         createTopic(DeadLetterErrorHandlers.deadLetterTopic(topic, SERVICE));
