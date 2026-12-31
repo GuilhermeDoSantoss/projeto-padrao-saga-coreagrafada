@@ -15,6 +15,7 @@ import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,8 +24,10 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -81,9 +84,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "Payment not found", ex.getMessage(), request);
     }
 
+    /**
+     * The database cannot serve the request now. {@code TransactionSystemException} is a failed commit or rollback: when
+     * the connection is lost inside a transaction, the rollback fails too and its exception replaces the original one.
+     */
     @ExceptionHandler({
         CannotCreateTransactionException.class,
+        TransactionSystemException.class,
         DataAccessResourceFailureException.class,
+        RecoverableDataAccessException.class,
         TransientDataAccessException.class
     })
     ResponseEntity<Object> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) {
@@ -150,6 +159,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String detail = ex instanceof MissingRequestHeaderException missing
                 ? "Required header '" + missing.getHeaderName() + "' is missing"
                 : "The request is missing required parameters";
+        return ResponseEntity.badRequest()
+                .body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", "Missing parameter", detail, path(request)));
+    }
+
+    /** Spring reports a missing query parameter here, not in {@code handleServletRequestBindingException}. */
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestParameter(
+            MissingServletRequestParameterException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        String detail = "Required parameter '" + ex.getParameterName() + "' is missing";
         return ResponseEntity.badRequest()
                 .body(build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", "Missing parameter", detail, path(request)));
     }

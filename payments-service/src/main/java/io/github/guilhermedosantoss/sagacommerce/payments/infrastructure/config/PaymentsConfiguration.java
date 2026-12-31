@@ -21,9 +21,11 @@ import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.Re
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.UnknownRetryPolicy;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.messaging.OutboxPaymentEventPublisher;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.persistence.JdbcPaymentTraceContexts;
+import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.MonitoredProviderAnomalies;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.ObservedPaymentProvider;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.SimulatedPaymentProvider;
 import io.github.guilhermedosantoss.sagacommerce.payments.infrastructure.provider.SimulatorSettings;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
@@ -122,9 +124,14 @@ class PaymentsConfiguration {
             PaymentProviderPort provider,
             Clock clock,
             MessageTracing tracing,
-            JdbcPaymentTraceContexts traceContexts) {
+            JdbcPaymentTraceContexts traceContexts,
+            MeterRegistry meters) {
         return new ProcessPaymentsUseCase(
-                transactions, provider, clock, new TracedPaymentAttempts(tracing, traceContexts::of));
+                transactions,
+                provider,
+                clock,
+                new TracedPaymentAttempts(tracing, traceContexts::of),
+                new MonitoredProviderAnomalies(meters));
     }
 
     @Bean
@@ -143,6 +150,7 @@ class PaymentsConfiguration {
                 reconciliation.overdueAfter(),
                 reconciliation.checkWindow(),
                 reconciliation.checkLimit(),
-                reconciliation.settleLag());
+                reconciliation.settleLag(),
+                reconciliation.checkBudget());
     }
 }

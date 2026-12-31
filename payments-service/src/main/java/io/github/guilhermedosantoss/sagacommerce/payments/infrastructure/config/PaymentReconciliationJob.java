@@ -6,6 +6,7 @@ import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.Pa
 import io.github.guilhermedosantoss.sagacommerce.payments.application.usecase.ReconcilePaymentsUseCase;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
@@ -17,7 +18,8 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the Payments reconciliation on a schedule and reports it: gauges {@code saga.payments.unknown},
  * {@code saga.payments.manual.review}, {@code saga.payments.overdue}, {@code saga.payments.expired.leases} and
- * {@code saga.payments.provider.mismatches}; WARN when work is overdue (the worker is not keeping up) and ERROR per
+ * {@code saga.payments.provider.mismatches}, {@code saga.payments.provider.unanswered} and {@code
+ * saga.payments.provider.check.lag}; WARN when work is overdue (the worker is not keeping up) and ERROR per
  * provider mismatch. It never changes a payment.
  */
 @Component
@@ -29,7 +31,8 @@ final class PaymentReconciliationJob {
 
     private final ReconcilePaymentsUseCase reconcile;
     private final AtomicReference<PaymentReconciliationReport> last =
-            new AtomicReference<>(new PaymentReconciliationReport(new PaymentBacklog(0, 0, 0, 0), 0, List.of(), 0, 0));
+            new AtomicReference<>(new PaymentReconciliationReport(
+                    new PaymentBacklog(0, 0, 0, 0), 0, List.of(), 0, 0, Duration.ZERO, Duration.ZERO));
 
     PaymentReconciliationJob(
             ReconcilePaymentsUseCase reconcile, MeterRegistry meters, ObjectProvider<SagaStepObserver> steps) {
@@ -61,6 +64,12 @@ final class PaymentReconciliationJob {
                 "saga.payments.provider.unanswered",
                 "Finalized payments the provider has not confirmed yet (asked again on the next runs)",
                 () -> last.get().unanswered());
+        Gauge.builder(
+                        "saga.payments.provider.check.lag",
+                        () -> last.get().checkLag().toSeconds())
+                .description("How far the check of final decisions is behind the newest one; 0 when it has caught up")
+                .baseUnit("seconds")
+                .register(meters);
     }
 
     @Scheduled(
@@ -94,6 +103,12 @@ final class PaymentReconciliationJob {
             log.warn(
                     "{} finalized payment(s) left the check window without any answer from the provider: not confirmed",
                     report.expiredUnconfirmed());
+        }
+        if (!report.skipped().isZero()) {
+            log.warn(
+                    "Payments finalized during {} left the check window unchecked: they are finalized faster than they"
+                            + " are checked (saga.payments.reconciliation.check-limit and check-budget)",
+                    report.skipped());
         }
         report.mismatches()
                 .forEach(m -> log.error(

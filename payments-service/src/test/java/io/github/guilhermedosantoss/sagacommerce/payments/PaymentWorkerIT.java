@@ -1,6 +1,7 @@
 package io.github.guilhermedosantoss.sagacommerce.payments;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.AuthorizationRequest;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentProviderPort;
@@ -21,6 +22,7 @@ import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.OrderId
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.PaymentDecision;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.PaymentType;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.ReservationId;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,9 +34,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The worker against real MySQL with the scheduled worker switched off, so the test drives every step: concurrent
@@ -48,6 +54,7 @@ import org.springframework.test.context.TestPropertySource;
             // the test reads payments it has just finalized; production keeps 1 minute (A-F4)
             "saga.payments.reconciliation.settle-lag=0s"
         })
+@ExtendWith(OutputCaptureExtension.class)
 class PaymentWorkerIT extends PaymentsIntegrationTest {
 
     @Autowired
@@ -64,6 +71,12 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
 
     @Autowired
     private ReconcilePaymentsUseCase reconcile;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Test
     void concurrentWorkersNeverProcessTheSamePaymentTwice() throws Exception {
@@ -187,6 +200,85 @@ class PaymentWorkerIT extends PaymentsIntegrationTest {
         assertThat(attemptResults(paymentId))
                 .as("the skipped attempt is closed (FENCED), not left looking like it is still running")
                 .containsExactly("AUTHORIZE:FENCED", "RECONCILE:AUTHORIZED");
+    }
+
+    /**
+     * A-F3 end to end: the provider recorded another amount. The payment waits for a person, and what that person needs
+     * (which payment, both amounts) is in an ERROR and in the counter behind the alert, not only in a generic code.
+     */
+    @Test
+    void anotherAmountAtTheProviderIsLoggedAndCountedAndNeverDecided(CapturedOutput output) throws Exception {
+        UUID order = request("sim-timeout-amount");
+        worker.runOnce(10, "worker-a", Duration.ofSeconds(30));
+        assertThat(paymentStatus(order)).isEqualTo("UNKNOWN");
+        UUID paymentId = paymentId(order);
+        jdbc.update(
+                "UPDATE sim_provider_transactions SET amount_cents = 4999 WHERE idempotency_key = ?",
+                paymentId.toString());
+        double before =
+                meters.get("saga.payments.provider.amount.mismatches").counter().count();
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            worker.runOnce(10, "worker-a", Duration.ofSeconds(30));
+            assertThat(jdbc.queryForObject(
+                            "SELECT last_error FROM payments WHERE id = ?", String.class, bytes(paymentId)))
+                    .startsWith("PROVIDER_AMOUNT_MISMATCH");
+        });
+
+        assertThat(paymentStatus(order)).isEqualTo("UNKNOWN");
+        assertThat(outboxRows("payments.authorized", order) + outboxRows("payments.denied", order))
+                .as("no decision was published")
+                .isZero();
+        assertThat(meters.get("saga.payments.provider.amount.mismatches")
+                        .counter()
+                        .count())
+                .isGreaterThan(before);
+        assertThat(output.getAll().lines().filter(line -> line.contains("Provider amount mismatch")))
+                .isNotEmpty()
+                .allSatisfy(line -> assertThat(line)
+                        .contains("ERROR", paymentId.toString(), "requested 5000 cents", "recorded 4999 cents"));
+        // leave nothing due for the other tests, which drive the worker themselves
+        jdbc.update("UPDATE payments SET next_attempt_at = NOW(6) + INTERVAL 1 DAY WHERE id = ?", bytes(paymentId));
+    }
+
+    /**
+     * Two payments instances claim at the same moment during a backlog: the second one must find work too. The claim is
+     * allowed to hold a few rows it does not return (it merges two queues), never the whole backlog.
+     */
+    @Test
+    void aClaimDoesNotLockTheBacklogItDoesNotReturn() throws Exception {
+        for (int i = 0; i < 40; i++) {
+            request("demo-customer-lock-" + i);
+        }
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                // the first claim joins this transaction, so its row locks stay held while the second one claims
+                List<ClaimedAttempt> mine = transactions.claim(Instant.now(), 5, "worker-a", Duration.ofSeconds(30));
+                List<ClaimedAttempt> theirs;
+                try {
+                    theirs = other.submit(
+                                    () -> transactions.claim(Instant.now(), 5, "worker-b", Duration.ofSeconds(30)))
+                            .get(20, TimeUnit.SECONDS);
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+                assertThat(mine).hasSize(5);
+                assertThat(theirs)
+                        .as("work left for a concurrent worker, out of 40 due payments")
+                        .hasSize(5);
+                assertThat(theirs)
+                        .extracting(ClaimedAttempt::paymentId)
+                        .doesNotContainAnyElementsOf(
+                                mine.stream().map(ClaimedAttempt::paymentId).toList());
+                status.setRollbackOnly();
+            });
+        } finally {
+            other.shutdownNow();
+            jdbc.update("DELETE FROM payment_attempts WHERE payment_id IN"
+                    + " (SELECT id FROM payments WHERE customer_id LIKE 'demo-customer-lock-%')");
+            jdbc.update("DELETE FROM payments WHERE customer_id LIKE 'demo-customer-lock-%'");
+        }
     }
 
     @Test

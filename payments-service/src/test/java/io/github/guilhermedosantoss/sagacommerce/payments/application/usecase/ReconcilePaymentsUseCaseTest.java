@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 class ReconcilePaymentsUseCaseTest {
 
     private static final Duration WINDOW = Duration.ofHours(1);
+    private static final Duration BUDGET = Duration.ofSeconds(30);
 
     private final PaymentUseCasesTest.MutableClock clock =
             new PaymentUseCasesTest.MutableClock(Instant.parse("2026-12-15T10:00:00Z"));
@@ -29,7 +30,7 @@ class ReconcilePaymentsUseCaseTest {
 
     private ReconcilePaymentsUseCase reconcile(int limit) {
         return new ReconcilePaymentsUseCase(
-                finalized, provider, clock, Duration.ofMinutes(1), WINDOW, limit, Duration.ZERO);
+                finalized, provider, clock, Duration.ofMinutes(1), WINDOW, limit, Duration.ZERO, BUDGET);
     }
 
     @Test
@@ -109,11 +110,143 @@ class ReconcilePaymentsUseCaseTest {
         assertThat(report.unanswered()).isZero();
     }
 
+    /**
+     * An unexpected failure of the provider client is "no answer", like a timeout: it must not end the run. Otherwise
+     * the backlog gauges freeze at their last value (and their alerts go blind) for as long as that payment is asked.
+     */
+    @Test
+    void anUnexpectedProviderFailureIsNoAnswerAndDoesNotEndTheRun() {
+        PaymentId before = authorized(clock.instant().minusSeconds(30));
+        PaymentId broken = authorized(clock.instant().minusSeconds(20));
+        PaymentId after = authorized(clock.instant().minusSeconds(10));
+        provider.brokenFor.add(broken.value().toString());
+        ReconcilePaymentsUseCase reconcile = reconcile(200);
+
+        PaymentReconciliationReport first = reconcile.run();
+        PaymentReconciliationReport second = reconcile.run();
+
+        assertThat(first.checked()).as("the payments around it are checked").isEqualTo(2);
+        assertThat(first.unanswered()).isEqualTo(1);
+        assertThat(first.mismatches()).as("no answer is not a contradiction").isEmpty();
+        assertThat(second.unanswered()).as("asked again").isEqualTo(1);
+        assertThat(provider.providerCalls)
+                .contains("status:" + before.value(), "status:" + after.value())
+                .filteredOn(("status:" + broken.value())::equals)
+                .hasSize(2);
+        clock.advance(WINDOW);
+        assertThat(reconcile.run().expiredUnconfirmed())
+                .as("it leaves the window reported, not silently")
+                .isEqualTo(1);
+    }
+
+    /** Payments without an answer share the run with the new ones: they never use up its whole budget. */
+    @Test
+    void unansweredPaymentsDoNotKeepNewOnesFromBeingChecked() {
+        ReconcilePaymentsUseCase reconcile = reconcile(4);
+        for (int i = 0; i < 4; i++) {
+            provider.unavailableFor.add(
+                    authorized(clock.instant().minusSeconds(50 - i)).value().toString());
+        }
+        assertThat(reconcile.run().unanswered()).isEqualTo(4);
+
+        authorized(clock.instant().minusSeconds(5));
+
+        assertThat(reconcile.run().checked()).as("the new payment").isEqualTo(1);
+    }
+
+    /** The same for time: calls that end in a timeout leave at least half of the budget to the new payments. */
+    @Test
+    void timeoutsOfUnansweredPaymentsLeaveTimeForTheNewOnes() {
+        ReconcilePaymentsUseCase reconcile = reconcile(200);
+        for (int i = 0; i < 30; i++) {
+            provider.unavailableFor.add(
+                    authorized(clock.instant().minusSeconds(100 - i)).value().toString());
+        }
+        assertThat(reconcile.run().unanswered()).isEqualTo(30);
+        authorized(clock.instant().minusSeconds(5));
+        provider.onStatus = () -> clock.advance(Duration.ofSeconds(2));
+
+        assertThat(reconcile.run().checked()).as("the new payment").isEqualTo(1);
+    }
+
+    /** The scheduler (or its database) was down for longer than the window, after a run that had caught up. */
+    @Test
+    void paymentsThatLeaveTheWindowDuringAnOutageAreReportedEvenIfTheLastRunHadCaughtUp() {
+        ReconcilePaymentsUseCase reconcile = reconcile(200);
+        assertThat(reconcile.run().checkLag()).isEqualTo(Duration.ZERO);
+        authorized(clock.instant().plusSeconds(10)); // finalized after that run
+
+        clock.advance(WINDOW.plusMinutes(5));
+        PaymentReconciliationReport report = reconcile.run();
+
+        assertThat(report.checked()).isZero();
+        assertThat(report.skipped()).isPositive();
+    }
+
+    /** ... and a backlog that is still inside the window when the runs resume was not skipped. */
+    @Test
+    void aBacklogStillInsideTheWindowIsNotReportedAsSkipped() {
+        ReconcilePaymentsUseCase reconcile = reconcile(2);
+        authorized(clock.instant().minusSeconds(3000));
+        authorized(clock.instant().minusSeconds(2999));
+        PaymentId pending = authorized(clock.instant().minusSeconds(10));
+        assertThat(reconcile.run().checkLag()).isPositive();
+
+        clock.advance(Duration.ofMinutes(30)); // the checkpoint leaves the window, the pending payment does not
+        PaymentReconciliationReport report = reconcile.run();
+
+        assertThat(report.skipped()).isEqualTo(Duration.ZERO);
+        assertThat(report.checked()).isEqualTo(1);
+        assertThat(provider.providerCalls).contains("status:" + pending.value());
+    }
+
+    /** Payments finalized faster than they are checked are reported, first as a lag and then as skipped. */
+    @Test
+    void aCheckThatCannotKeepUpSaysHowFarBehindItIsAndWhatItSkipped() {
+        ReconcilePaymentsUseCase reconcile = reconcile(2);
+        for (int i = 0; i < 6; i++) {
+            authorized(clock.instant().minusSeconds(60 - i * 10L)); // 60, 50, 40, 30, 20 and 10 seconds ago
+        }
+
+        PaymentReconciliationReport behind = reconcile.run();
+        assertThat(behind.checkLag()).as("checked up to 50 s ago").isEqualTo(Duration.ofSeconds(50));
+        assertThat(behind.skipped()).isEqualTo(Duration.ZERO);
+
+        clock.advance(WINDOW); // nothing else ran meanwhile: the other four are out of the window
+        PaymentReconciliationReport late = reconcile.run();
+        assertThat(late.checked()).isZero();
+        assertThat(late.skipped()).as("never silently").isEqualTo(Duration.ofSeconds(50));
+        assertThat(late.checkLag()).isEqualTo(Duration.ZERO);
+
+        clock.advance(WINDOW.multipliedBy(2));
+        assertThat(reconcile.run().skipped())
+                .as("an idle service is not a skipped backlog")
+                .isEqualTo(Duration.ZERO);
+    }
+
+    /** A provider that only times out must not hold a run (and its scheduler thread) for limit x timeout. */
+    @Test
+    void aRunStopsAskingWhenItsTimeBudgetIsUsedAndTheNextOneContinues() {
+        ReconcilePaymentsUseCase reconcile = reconcile(200);
+        for (int i = 0; i < 10; i++) {
+            authorized(clock.instant().minusSeconds(100 - i));
+        }
+        provider.onStatus = () -> clock.advance(Duration.ofSeconds(10));
+
+        PaymentReconciliationReport first = reconcile.run();
+        PaymentReconciliationReport second = reconcile.run();
+
+        assertThat(first.checked()).as("3 answers of 10 s in a budget of 30 s").isEqualTo(3);
+        assertThat(first.checkLag()).isPositive();
+        assertThat(second.checked()).isEqualTo(3);
+        assertThat(provider.providerCalls).doesNotHaveDuplicates().hasSize(6);
+    }
+
     /** A-F4: a payment whose deciding transaction committed after the checkpoint moved is still checked. */
     @Test
     void onlySettledPaymentsAreReadSoALateCommitIsNotPassedOver() {
         ReconcilePaymentsUseCase reconcile = new ReconcilePaymentsUseCase(
-                finalized, provider, clock, Duration.ofMinutes(1), WINDOW, 200, Duration.ofMinutes(1));
+                finalized, provider, clock, Duration.ofMinutes(1), WINDOW, 200, Duration.ofMinutes(1), BUDGET);
         PaymentId settled = authorized(clock.instant().minusSeconds(90));
         PaymentId fresh = authorized(clock.instant().minusSeconds(30)); // inside the settle lag
         assertThat(reconcile.run().checked()).isEqualTo(1);

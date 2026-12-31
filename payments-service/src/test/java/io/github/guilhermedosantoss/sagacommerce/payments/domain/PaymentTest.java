@@ -191,4 +191,18 @@ class PaymentTest {
                 UUID.randomUUID(),
                 T0);
     }
+
+    /**
+     * A reference that {@code provider_reference} cannot store is refused where the answer is read, so the attempt ends
+     * UNKNOWN for manual review. Accepted here, it would fail on every save and the payment would never leave PROCESSING.
+     */
+    @Test
+    void aProviderReferenceThatCannotBeStoredIsNotADecision() {
+        String longest = "r".repeat(PaymentDecision.Approved.MAX_REFERENCE_LENGTH);
+
+        assertThat(new PaymentDecision.Approved(longest).providerReference()).isEqualTo(longest);
+        assertThatThrownBy(() -> new PaymentDecision.Approved(longest + "r"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PaymentDecision.Approved(" ")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

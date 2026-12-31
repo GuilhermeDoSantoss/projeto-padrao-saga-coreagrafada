@@ -142,7 +142,10 @@ saga:
       interval: 1m
       overdue-after: 1m
       check-window: 1h
-      check-limit: 200
+      # The highest rate the check can follow is check-limit per interval (about 33 payments/s). Beyond it, the gauge
+      # saga.payments.provider.check.lag grows and a WARN names what left the window unchecked.
+      check-limit: 2000
+      check-budget: 30s
     simulator:
       # Demo business rule: CREDIT_CARD above R$ 1.000,00 is declined (AMOUNT_LIMIT_EXCEEDED); PIX is approved.
       credit-card-limit-cents: 100000
@@ -226,9 +229,9 @@ management:
         # Kafka is deliberately excluded: the service keeps accepting writes while the broker is down.
         readiness:
           include: readinessState,db
-        # A relay stopped by a fatal JVM error reports DOWN here, so the orchestrator restarts the process.
+        # A relay or a consumer stopped by a fatal JVM error reports DOWN here, so the orchestrator restarts the process.
         liveness:
-          include: livenessState,outboxRelay
+          include: livenessState,outboxRelay,kafkaListeners
 
 # Structured JSON on the console (ADR-010): timestamp, level, logger, thread, message, traceId, spanId and the MDC.
 logging:

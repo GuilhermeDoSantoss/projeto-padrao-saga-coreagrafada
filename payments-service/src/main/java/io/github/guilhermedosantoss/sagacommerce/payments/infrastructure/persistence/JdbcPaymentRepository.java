@@ -21,15 +21,19 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Payments on MySQL. The worker claim uses two locking reads in index order with {@code FOR UPDATE SKIP LOCKED}
- * (one per index), so concurrent workers never claim the same payment and a claim only locks the rows it returns.
+ * Payments on MySQL. The worker claim uses one locking read per status, each in index order with {@code FOR UPDATE SKIP
+ * LOCKED}, so concurrent workers never claim the same payment and a claim locks at most {@code limit} rows of each
+ * queue. A single query over several statuses would need a sort, and MySQL then locks every due row, not only the ones
+ * it returns: a second worker would find nothing during a backlog.
  */
 @Repository
 class JdbcPaymentRepository implements PaymentRepository {
@@ -114,19 +118,30 @@ class JdbcPaymentRepository implements PaymentRepository {
                 .params(utc(now), limit)
                 .query((rs, row) -> map(rs))
                 .list());
-        if (claimable.size() < limit) {
-            claimable.addAll(jdbc.sql("SELECT " + COLUMNS + """
-                             FROM payments
-                            WHERE status IN ('PENDING', 'UNKNOWN') AND next_attempt_at <= ?
-                            ORDER BY next_attempt_at
-                            LIMIT ?
-                            FOR UPDATE SKIP LOCKED
-                            """)
-                    .params(utc(now), limit - claimable.size())
-                    .query((rs, row) -> map(rs))
-                    .list());
+        int remaining = limit - claimable.size();
+        if (remaining > 0) {
+            // merged by due time; the rows left out are unlocked when this short transaction ends
+            Stream.concat(
+                            lockDue(PaymentStatus.PENDING, now, remaining).stream(),
+                            lockDue(PaymentStatus.UNKNOWN, now, remaining).stream())
+                    .sorted(Comparator.comparing(p -> p.snapshot().nextAttemptAt()))
+                    .limit(remaining)
+                    .forEach(claimable::add);
         }
         return claimable;
+    }
+
+    private List<Payment> lockDue(PaymentStatus status, Instant now, int limit) {
+        return jdbc.sql("SELECT " + COLUMNS + """
+                         FROM payments
+                        WHERE status = ? AND next_attempt_at <= ?
+                        ORDER BY next_attempt_at
+                        LIMIT ?
+                        FOR UPDATE SKIP LOCKED
+                        """)
+                .params(status.name(), utc(now), limit)
+                .query((rs, row) -> map(rs))
+                .list();
     }
 
     @Override
