@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.config.IdempotencyKeyPurgeJob;
 import io.github.guilhermedosantoss.sagacommerce.orders.infrastructure.messaging.OrdersCreatedContractTest;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -253,6 +254,89 @@ class OrderApiIT {
         assertThat(ordersOf(customer)).isZero();
     }
 
+    private java.net.http.HttpResponse<String> postChunked(String content) throws Exception {
+        return java.net.http.HttpClient.newHttpClient()
+                .send(
+                        java.net.http.HttpRequest.newBuilder(
+                                        java.net.URI.create("http://localhost:" + port + "/api/v1/orders"))
+                                .header("Idempotency-Key", uniqueKey())
+                                .header("Content-Type", "application/json")
+                                .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(
+                                        () -> new java.io.ByteArrayInputStream(
+                                                content.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+                                .build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * The database drops the connection while a statement of the order's transaction is running (MySQL restarted or
+     * killed the session). Nothing is stored, and the client is told to retry with the same key, which then works.
+     */
+    @Test
+    void aConnectionKilledInsideTheTransactionIsA503AndTheRetryPlacesTheOrder() throws Exception {
+        String customer = uniqueCustomer();
+        String key = null;
+        ResponseEntity<JsonNode> response = null;
+        for (int attempt = 0; response == null && attempt < 5; attempt++) {
+            key = uniqueKey();
+            response = placeOrderAndKillItsConnection(customer, key);
+        }
+
+        assertThat(response).as("the waiting session was found and killed").isNotNull();
+        assertThat(response.getStatusCode().value())
+                .as(String.valueOf(response.getBody()))
+                .isEqualTo(503);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("5");
+        assertThat(ordersOf(customer)).isZero();
+        assertThat(post(key, body(customer, 1, "PIX")).getStatusCode().value()).isEqualTo(201);
+        assertThat(ordersOf(customer)).isEqualTo(1);
+    }
+
+    /**
+     * Holds the key in an uncommitted transaction, so the request waits for it inside its own, and kills the waiting
+     * session. Null when the session was not caught in time: the wait lasts at most innodb_lock_wait_timeout (2 s).
+     */
+    private ResponseEntity<JsonNode> placeOrderAndKillItsConnection(String customer, String key) throws Exception {
+        String earlierKey = uniqueKey();
+        post(earlierKey, body(uniqueCustomer(), 1, "PIX"));
+        ExecutorService client = Executors.newSingleThreadExecutor();
+        try (Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var claim = holder.prepareStatement(
+                    "UPDATE order_idempotency_keys SET idempotency_key = ? WHERE idempotency_key = ?")) {
+                claim.setString(1, key);
+                claim.setString(2, earlierKey);
+                claim.executeUpdate();
+            }
+            Future<ResponseEntity<JsonNode>> request = client.submit(() -> post(key, body(customer, 1, "PIX")));
+            boolean killed = false;
+            while (!killed && !request.isDone()) {
+                killed = killSessionWaitingForAKey();
+            }
+            ResponseEntity<JsonNode> response = request.get(20, TimeUnit.SECONDS);
+            holder.rollback();
+            return killed ? response : null;
+        } finally {
+            client.shutdownNow();
+        }
+    }
+
+    private boolean killSessionWaitingForAKey() {
+        List<Long> waiting = jdbc.queryForList(
+                "SELECT id FROM information_schema.processlist WHERE id <> CONNECTION_ID()"
+                        + " AND info LIKE '%order_idempotency_keys%' AND info NOT LIKE 'SELECT%'",
+                Long.class);
+        if (waiting.isEmpty()) {
+            return false;
+        }
+        try {
+            jdbc.execute("KILL " + waiting.getFirst());
+            return true;
+        } catch (org.springframework.dao.DataAccessException alreadyGone) {
+            return false;
+        }
+    }
+
     /** A-F6: a valid body padded past the limit is refused, whether its length is declared or chunked. */
     @Test
     void anOversizedBodyIsRefusedWith413WithoutCreatingAnOrder() throws Exception {
@@ -263,19 +347,13 @@ class OrderApiIT {
         assertThat(declared.getStatusCode().value()).isEqualTo(413);
         assertThat(declared.getBody().get("code").asString()).isEqualTo("PAYLOAD_TOO_LARGE");
 
-        java.net.http.HttpResponse<String> chunked = java.net.http.HttpClient.newHttpClient()
-                .send(
-                        java.net.http.HttpRequest.newBuilder(
-                                        java.net.URI.create("http://localhost:" + port + "/api/v1/orders"))
-                                .header("Idempotency-Key", uniqueKey())
-                                .header("Content-Type", "application/json")
-                                .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(
-                                        () -> new java.io.ByteArrayInputStream(
-                                                padded.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
-                                .build(),
-                        java.net.http.HttpResponse.BodyHandlers.ofString());
-        assertThat(chunked.statusCode()).as(chunked.body()).isEqualTo(413);
-        assertThat(chunked.body()).contains("PAYLOAD_TOO_LARGE");
+        // the limit is crossed between tokens and then inside a field value, where the JSON reader wraps the exception
+        String oversizedField = body("x".repeat(20 * 1024), 1, "PIX");
+        for (String content : List.of(padded, oversizedField)) {
+            java.net.http.HttpResponse<String> chunked = postChunked(content);
+            assertThat(chunked.statusCode()).as(chunked.body()).isEqualTo(413);
+            assertThat(chunked.body()).contains("PAYLOAD_TOO_LARGE");
+        }
 
         assertThat(ordersOf(customer)).isZero();
         assertThat(post(uniqueKey(), body(customer, 1, "PIX")).getStatusCode().value())

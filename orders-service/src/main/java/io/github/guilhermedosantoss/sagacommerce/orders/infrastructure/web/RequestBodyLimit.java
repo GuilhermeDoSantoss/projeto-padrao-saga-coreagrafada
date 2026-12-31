@@ -62,8 +62,8 @@ final class RequestBodyLimit extends RequestBodyAdviceAdapter {
     }
 
     /**
-     * Throws (unchecked, so the JSON reader does not turn it into a parse error) once more than {@code limit} bytes
-     * have been read.
+     * Throws once more than {@code limit} bytes have been read. Unchecked, so the JSON reader lets it through between
+     * tokens; inside a field value the reader wraps it, and {@link ApiExceptionHandler} looks for it in the causes.
      */
     static final class LimitedInputStream extends FilterInputStream {
 
