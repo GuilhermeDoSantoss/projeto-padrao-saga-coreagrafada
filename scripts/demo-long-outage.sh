@@ -8,8 +8,8 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 load_env
 
-orders="http://localhost:${SERVICE_PORT[orders-service]}/api/v1/orders"
-inventory="http://localhost:${SERVICE_PORT[inventory-service]}"
+orders="http://localhost:$(service_port orders-service)/api/v1/orders"
+inventory="http://localhost:$(service_port inventory-service)"
 inventory_ready="$(management_url inventory-service /actuator/health/readiness)"
 dlt="orders.created.inventory-service.dlt"
 postgres="$(compose ps -q postgres)"

@@ -76,8 +76,13 @@ services:
       - mysql-data:/var/lib/mysql
       - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      # TCP ping only succeeds after the init scripts finished (they run with networking disabled).
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      # Each service user reaches its own database over TCP. A ping is not enough: after a failed init script the
+      # container restarts on the half-created data directory, skips the init and would answer pings without databases.
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$ORDERS_DB_PASSWORD" mysql -h 127.0.0.1 -u"$$ORDERS_DB_USERNAME" -e 'SELECT 1' orders_db &&
+          MYSQL_PWD="$$PAYMENTS_DB_PASSWORD" mysql -h 127.0.0.1 -u"$$PAYMENTS_DB_USERNAME" -e 'SELECT 1' payments_db
       interval: 5s
       timeout: 5s
       retries: 24
@@ -102,7 +107,12 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d inventory_db"]
+      # The service user reaches its database with its password (pg_isready would answer even if the init script had
+      # failed). Through the container's own address: the image trusts 127.0.0.1 without a password.
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$INVENTORY_DB_PASSWORD" psql -h "$$(hostname)" -U "$$INVENTORY_DB_USERNAME" -d inventory_db -c 'SELECT 1'
       interval: 5s
       timeout: 5s
       retries: 24

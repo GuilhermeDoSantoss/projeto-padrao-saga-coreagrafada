@@ -22,8 +22,8 @@ JAEGER="http://127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}"
 LOKI="http://127.0.0.1:${LOKI_HOST_PORT:-3100}"
 PROMETHEUS="http://127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}"
 COLLECTOR_HEALTH="http://127.0.0.1:${OTEL_HEALTH_HOST_PORT:-13133}"
-ORDERS="http://localhost:${SERVICE_PORT[orders-service]}"
-INVENTORY="http://localhost:${SERVICE_PORT[inventory-service]}"
+ORDERS="http://localhost:$(service_port orders-service)"
+INVENTORY="http://localhost:$(service_port inventory-service)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -66,7 +66,7 @@ create_product() { # price quantity
 }
 place_order() { # customer product quantity type
     curl -fsS -X POST "$ORDERS/api/v1/orders" -H 'Content-Type: application/json' \
-        -H "Idempotency-Key: obs-smoke-$(date +%s%N)" \
+        -H "Idempotency-Key: obs-smoke-$(date +%s)-$RANDOM$RANDOM" \
         -d "{\"customerId\":\"$1\",\"productId\":\"$2\",\"quantity\":$3,\"paymentType\":\"$4\"}" | jq -r .orderId
 }
 order_status() { curl -fsS "$ORDERS/api/v1/orders/$1" | jq -r .status; }
@@ -228,7 +228,7 @@ while IFS=$'\t' read -r title expr; do
 done < <(dashboard_queries)
 check "Grafana dashboards: every Prometheus query is valid PromQL" test "$panels_invalid" -eq 0
 info "dashboard queries with data: $panels_with_data; without data yet: ${#panels_empty[@]}"
-for title in "${panels_empty[@]}"; do
+for title in ${panels_empty[@]+"${panels_empty[@]}"}; do
     info "  no data yet: $title"
 done
 
