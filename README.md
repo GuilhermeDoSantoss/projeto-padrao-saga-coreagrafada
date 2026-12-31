@@ -259,7 +259,7 @@ Cada número abaixo vem de uma execução registrada, com o commit testado.
 
 | Verificação | Resultado | Onde |
 |---|---|---|
-| `./mvnw clean verify` (commit `ba06cf6`, 15/12/2026; repetido em `6823442` com o mesmo resultado) | **550 testes, 0 falhas**: 330 unitários e de arquitetura, 196 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-review-pr2.md#7-gate-executado) |
+| `./mvnw clean verify` (commit `73c01e1`, 31/12/2026, num clone limpo) | **575 testes, 0 falhas**: 346 unitários e de arquitetura, 205 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-audit.md#4-gate-no-clone-limpo) |
 | Cenários de ponta a ponta | **19 de 20 validados**; o 20º (Redis) não se aplica, porque Redis não faz parte da v1 | [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
 | Smoke na stack Docker | Funcional **76/76** · observabilidade **34/34** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
 | Análise estática | SpotBugs sem achados, Spotless, ArchUnit; cobertura JaCoCo informativa (76 % a 95 % das linhas, conforme o módulo) | [`ci.yml`](.github/workflows/ci.yml) |
@@ -279,7 +279,7 @@ A medição encontrou e corrigiu um gargalo real: o worker de pagamento limitava
 
 ## Como executar
 
-**Pré-requisitos:** Java 21, Docker com Compose v2, bash (Linux, macOS ou WSL), e `curl` e `jq` para os exemplos. O Maven é baixado pelo `./mvnw`. Os três serviços com o perfil `core` usam cerca de 1,6 GiB em repouso; o perfil `observability` é opcional e acrescenta cinco contêineres.
+**Pré-requisitos:** Java 21, Docker com Compose v2, bash (Linux, macOS ou WSL), e `curl` e `jq` para os exemplos. O Maven é baixado pelo `./mvnw`. Memória medida: cerca de 1,6 GiB só com o perfil `core` e os três serviços, 2,3 GiB com o `observability`, que é opcional. Isso é além do sistema, do Docker e da IDE: com 4 GB de RAM, use só o `core` (**não testado** nessa máquina).
 
 **1. Variáveis de ambiente.** Gera um `.env` local (ignorado pelo git) com senhas aleatórias:
 

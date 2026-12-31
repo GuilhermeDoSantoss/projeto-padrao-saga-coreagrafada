@@ -72,7 +72,7 @@ Contratos: [contracts/events](../contracts/README.md) e [catálogo de eventos](.
 ./mvnw -pl inventory-service -am verify
 ```
 
-59 testes unitários, de contrato e de arquitetura, e 50 de integração com PostgreSQL e Kafka reais (Testcontainers, auto-criação de tópicos desligada como no ambiente real):
+60 testes unitários, de contrato e de arquitetura, e 59 de integração com PostgreSQL e Kafka reais (Testcontainers, auto-criação de tópicos desligada como no ambiente real):
 
 | Classe | O que prova |
 |---|---|

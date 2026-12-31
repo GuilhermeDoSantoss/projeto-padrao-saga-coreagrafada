@@ -32,13 +32,16 @@ Os três serviços **não** são containers: rodam no host, pelos jars (`scripts
 
 Detalhes em [phase-1.md](../testing/evidence/phase-1.md).
 
-### 3.2. Medição de 2026-12-31 (nuvem, 4 vCPUs, em repouso, perfil `demo`)
+### 3.2. Medição de 2026-12-31 (nuvem, 4 vCPUs)
 
-| Componente | Só `core` + 3 serviços |
-|---|---|
-| Kafka · MySQL · PostgreSQL | 362 · 200 · 40 MiB |
-| Orders · Inventory · Payments (RSS) | 376 · 303 · 311 MiB |
-| **Total** | **~1,6 GiB** |
+| Componente | Mínimo: `core` + 3 serviços, em repouso | Completo: com `observability`, depois de uso |
+|---|---|---|
+| Kafka · MySQL · PostgreSQL | 362 · 200 · 40 MiB | 434 · 195 · 23 MiB |
+| Orders · Inventory · Payments (RSS) | 376 · 303 · 311 MiB | 411 · 335 · 345 MiB |
+| Grafana · Prometheus · Loki · Collector · Jaeger | — | 373 · 72 · 65 · 48 · 20 MiB |
+| **Total** | **~1,6 GiB** | **~2,3 GiB** |
+
+Fora da conta: sistema operacional, Docker, IDE, navegador e o próprio build (`./mvnw clean verify` sobe outros bancos e JVMs).
 
 ### 3.3. Estimativas originais da Fase 0
 
