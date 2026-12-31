@@ -56,8 +56,6 @@ public final class ReconcilePaymentsUseCase {
     private final Duration checkBudget;
     private Instant checkedUpTo;
     private PaymentId lastChecked;
-    /** The last run stopped before the newest settled payment: there is a backlog after the checkpoint. */
-    private boolean behind;
 
     public ReconcilePaymentsUseCase(
             PaymentDiagnostics diagnostics,
@@ -124,7 +122,7 @@ public final class ReconcilePaymentsUseCase {
         int remaining = checkLimit - asked;
         // one more than can be checked, only to know whether there is more
         List<FinalizedPayment> page = diagnostics.finalizedAfter(checkedUpTo, lastChecked, settledUntil, remaining + 1);
-        behind = page.size() > remaining;
+        boolean behind = page.size() > remaining;
         for (FinalizedPayment payment : page.subList(0, Math.min(remaining, page.size()))) {
             if (!clock.instant().isBefore(deadline)) {
                 behind = true;

@@ -16,7 +16,7 @@ trap cleanup EXIT
 
 copy="$work/repo"
 mkdir -p "$copy" "$work/bin"
-cp -r "$root/scripts" "$root/.env.example" "$copy/"
+cp -R "$root/scripts" "$root/.env.example" "$copy/"
 for service in orders-service inventory-service payments-service; do
     mkdir -p "$copy/$service/target"
     # a stand-in for the service: a process whose command line names the jar, as `java -jar` does
