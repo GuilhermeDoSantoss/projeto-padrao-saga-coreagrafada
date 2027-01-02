@@ -11,7 +11,8 @@
 #   - Loki: log records of the three services carry the same trace id (Collector -> Loki over OTLP);
 #   - Prometheus: the three services are scraped, saga metrics have samples, p95 is computable, every rule of
 #     alerts.yml is loaded and evaluates without error;
-#   - Grafana: the three data sources are healthy and the four dashboards are provisioned.
+#   - Grafana: the three data sources are healthy, a trace opens and can be searched, and the four dashboards are
+#     provisioned.
 # Requires curl and jq. Exit code is non-zero if any check fails.
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -110,8 +111,11 @@ trace_has() { # order operation...
     done
 }
 trace_services() { jq -r '[.[].service] | unique | join(",")' "$OUT/$1.json"; }
-# every parent is in the trace and there is exactly one root (the POST): no hop lost the context
+# Every parent is in the trace and there is exactly one root (the POST): no hop lost the context. Each service exports
+# its spans in its own batches, so a parent may reach Jaeger after its child: the trace is read again until it is whole
+# (a context that was really lost never connects).
 trace_connected() {
+    trace_of "$1" || return 1
     jq -e '([.[].spanId]) as $ids | ([.[] | select(.parent == "")] | length == 1)
         and all(.[]; .parent == "" or (.parent as $p | $ids | index($p)))' "$OUT/$1.json" >/dev/null
 }
@@ -121,13 +125,13 @@ check "Jaeger: flow A trace has the steps of the three services" \
     "payment attempt" "payment provider authorize" order.confirm stock.confirm
 check "Jaeger: flow A trace spans orders, inventory and payments" \
     test "$(trace_services "$confirmed")" == "inventory-service,orders-service,payments-service"
-check "Jaeger: flow A trace is one connected tree" trace_connected "$confirmed"
+check "Jaeger: flow A trace is one connected tree" eventually 30 trace_connected "$confirmed"
 check "Jaeger: flow B trace has the rejection" \
     eventually 60 trace_has "$rejected" order.create stock.reserve order.cancel-on-rejection
 check "Jaeger: flow C trace has the compensation" \
     eventually 60 trace_has "$denied" "payment attempt" stock.release order.begin-cancellation \
     order.complete-cancellation
-check "Jaeger: flow C trace is one connected tree" trace_connected "$denied"
+check "Jaeger: flow C trace is one connected tree" eventually 30 trace_connected "$denied"
 trace_a="$(cat "$OUT/$confirmed.id" 2>/dev/null)"
 info "flow A trace id: ${trace_a:-<none>} (open $JAEGER/trace/${trace_a:-})"
 
@@ -182,6 +186,17 @@ check "Prometheus: no rule fails to evaluate" eventually 60 rules_healthy
 for uid in prometheus loki jaeger; do
     check "Grafana: data source $uid healthy" eventually 30 grafana "/api/datasources/uid/$uid/health"
 done
+# The health of the data source is not enough: the Jaeger plugin of Grafana 13.4 searches traces only through the v1
+# query API, which Jaeger removed in 2.21, and its health can be green while every search fails (PEND-F6-06).
+grafana_jaeger() { # query fields -> succeeds when Grafana returns rows
+    curl -fsS -u "admin:${GRAFANA_ADMIN_PASSWORD}" -H 'Content-Type: application/json' -X POST "$GRAFANA/api/ds/query" \
+        -d "{\"from\":\"now-1h\",\"to\":\"now\",
+             \"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"jaeger\",\"uid\":\"jaeger\"},$1}]}" |
+        jq -e '.results.A.frames[0].data.values[0] | length > 0' >/dev/null
+}
+check "Grafana: the flow A trace opens through the Jaeger data source" grafana_jaeger "\"query\":\"$trace_a\""
+check "Grafana: traces can be searched through the Jaeger data source" \
+    eventually 20 grafana_jaeger '"queryType":"search","service":"orders-service","limit":20'
 check "Grafana: four Saga Commerce dashboards provisioned" \
     test "$(grafana '/api/search?tag=saga-commerce' | jq 'length')" == "4"
 
