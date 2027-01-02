@@ -108,7 +108,8 @@ Falha é falha: nada de `continue-on-error` nem testes desabilitados para passar
 | `scripts/ops-cli.sh` | Inventário, inspeção e replay auditado das DLTs ([runbook](dlt-runbook.md)) |
 | `scripts/outbox-requeue.sh` | Reenfileirar um evento `PARKED` |
 | `scripts/check-*.sh` | Segredos, versões de imagens, regras de alerta e vulnerabilidades de dependências |
-| `scripts/test-*.sh` | Testes dos próprios scripts (rodam no CI, inclusive em bash 3.2) |
+| `scripts/check-dependency-vulnerabilities.sh` | Saída 0: nenhum aviso; 1: há vulnerabilidade conhecida; 2: a varredura não foi feita, e nada se sabe. Pede rede; não pede `mvn install` antes |
+| `scripts/test-*.sh` | Testes dos próprios scripts (rodam no CI; os de execução local, também em bash 3.2) |
 | `scripts/benchmark/` | Carga com k6 e disparo de alertas ao vivo |
 
 ## 8. Desempenho e capacidade (plano de avaliação)
