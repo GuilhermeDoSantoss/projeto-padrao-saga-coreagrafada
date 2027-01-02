@@ -8,22 +8,24 @@
 |---|---|
 | Projeto | **Saga Commerce — Distributed Order Processing** |
 | Repositório | [GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada) |
-| Última atualização | 2027-01-02 (revalidação da auditoria final sobre `main` `eda1fa7` e diagnóstico dos PRs #45, #51 e #53) |
+| Última atualização | 2027-01-02 (#53 integrado, #45 fechado sem merge, validação final de `main` `acf048a` e correção da varredura de dependências) |
 | Branch de referência | `main` |
-| Commit de referência | [`eda1fa7`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/eda1fa7) (`main`: revisão final completa, [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43), e as atualizações do Dependabot [#46](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/46), [#47](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/47), [#48](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/48), [#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49), [#50](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/50), [#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51) e [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52); CI de push verde no run [53238126665](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53238126665)) |
-| Branch de trabalho atual | `claude/final-audit-fixes` (`main` `eda1fa7` incorporado): correções da auditoria final, um único PR contra `main`, [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53) |
+| Commit de referência | [`acf048a`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/acf048a) (`main`: auditoria final, [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53), sobre a revisão final completa, [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43), e as atualizações do Dependabot [#46](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/46), [#47](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/47), [#48](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/48), [#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49), [#50](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/50), [#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51) e [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52); CI de push verde no run [53257280368](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53257280368)) |
+| Branch de trabalho atual | `claude/fix-dependency-scan-clean-clone` (a partir de `main` `acf048a`): correção da varredura de dependências, um único PR contra `main` |
 | Branch padrão no GitHub | **`main`** (API `default_branch=main`, conferido de novo no início da Fase 5) |
-| Status global | **Revisão final integrada em `main`** (550 testes) · **Auditoria final: 21 defeitos corrigidos no branch de trabalho, nenhum crítico**, 575 testes, segunda instalação limpa aprovada, revalidada em 2027-01-02 (mais 3 defeitos de scripts e de teste corrigidos) · E2E **19 de 20** validados + 5 de observabilidade · **`main` protegida** (ruleset `main-protection`, sem bypass) · vídeo legendado produzido, **publicação no README pendente** (upload pelo responsável) |
+| Status global | **Revisão final integrada em `main`** (550 testes) · **Auditoria final integrada em `main`: 21 defeitos corrigidos, nenhum crítico**, e mais 3 de scripts e de teste na revalidação · **validação final em clone limpo (Linux) aprovada**, 575 testes · E2E **19 de 20** validados + 5 de observabilidade · **`main` protegida** (ruleset `main-protection`, sem bypass) · vídeo legendado produzido, **publicação no README pendente** (upload pelo responsável) |
 | Prazo-alvo | **28/02/2027** |
 | Regras de governança | [Seção 16 — obrigatórias para todas as fases](#16-regras-permanentes-de-governança) |
 | O que falta | [Pendências e próximos passos](#pendências-e-próximos-passos) |
 
 ## 2. Resumo executivo
 
+- **Varredura de dependências corrigida** (2027-01-02). `scripts/check-dependency-vulnerabilities.sh` falhava em clone limpo: o módulo irmão `messaging-support` só era encontrado se um `mvn install` anterior o tivesse deixado no repositório local. A revisão achou também quatro situações em que o script responderia "sem vulnerabilidades" sem ter olhado tudo. Corrigido com teste de regressão no CI. Resultado em clone limpo: 156 dependências de *runtime* nos 6 módulos, **0 avisos**. Detalhes em [final-audit.md §9](testing/evidence/final-audit.md).
+- **Validação final de `main` `acf048a`** (2027-01-02). Clone limpo com usuário novo e o README na ordem, sem passo manual: 575 testes, smokes 76/76 e 36/36, três desfechos conferidos nos bancos. Só em Linux (PEND-FA-01).
 - **PRs #45, #51 e #53: diagnóstico e revalidação** (2027-01-02). Detalhes em [final-audit.md §8](testing/evidence/final-audit.md).
   - [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53) estava bloqueado por conflito no `pom.xml` com o [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52) (mesmas linhas) e, antes disso, por uma falha intermitente causada pelo próprio PR (`start-services.sh`, G-1). Conflito resolvido, causa raiz corrigida com teste que falhava sempre, suíte completa no commit `22252a8`.
   - [#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51) (springdoc 3.3.1) já estava integrado. Correção de segurança confirmada sob concorrência: 382 de 28.367 respostas vazavam o `Host` de outro cliente na 3.3.0; 0 na 3.3.1.
-  - [#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45) (Jaeger 2.23.0) **não deve ser integrado**: não inicia com a configuração atual e, mesmo corrigida, quebra a busca de traces no Grafana 13.4.1. Mantida a 2.20.0 (PEND-F6-06). O fechamento depende do responsável.
+  - [#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45) (Jaeger 2.23.0) **não deve ser integrado**: não inicia com a configuração atual e, mesmo corrigida, quebra a busca de traces no Grafana 13.4.1. Mantida a 2.20.0 (PEND-F6-06). **Fechado sem merge** em 2027-01-02, com autorização do responsável; motivo e risco residual registrados no PR.
   - Smoke de observabilidade com **36 checagens**: as duas novas abrem e buscam traces pelo Grafana.
   - Causa de governança: a regra "branch atualizado" da proteção de `main` deixa os outros PRs atrasados a cada merge. Não é defeito; recomenda-se integrar um PR de cada vez.
 - **Auditoria final de engenharia e de execução local** (2026-12-31). Base `5c099f1`; um único PR contra `main`. Detalhes, com reprodução, causa, correção e teste de cada defeito, em [final-audit.md](testing/evidence/final-audit.md).
@@ -213,7 +215,7 @@
 
 ### Próximos passos, em ordem de prioridade
 
-1. **Responsável:** integrar o PR da auditoria final depois dos 4 checks; escolher a licença (PEND-GOV-04; recomendação: Apache-2.0); decidir a limpeza de branches (PEND-GOV-07) e os PRs do Dependabot (seção 9.3).
+1. **Responsável:** integrar o PR da varredura de dependências depois dos 4 checks; escolher a licença (PEND-GOV-04; recomendação: Apache-2.0); decidir a limpeza de branches (PEND-GOV-07).
 2. **Publicação do vídeo (P7-20):** upload do MP4 legendado pelo responsável e inclusão no README; até **28/02/2027**.
 3. **Validação em outros ambientes** (PEND-FA-01) e baixa severidade, sem prazo obrigatório: PEND-F7-02 a PEND-F7-05; PEND-F7-06 a cada *patch* novo das imagens.
 
@@ -531,7 +533,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | PEND-F7-03 | *Outcomes* da Inbox e dos casos de uso do Payments como *enum*, como no Orders e no Inventory (revisão B, D8) | Baixa | 7+ | ⚪ NÃO INICIADO | Um erro de digitação compilaria e pularia a métrica de anomalia |
 | PEND-F7-04 | Exigir `causationId == null` em `orders.created` no Inventory e cruzar `aggregateId` com o *payload* nos consumidores (revisão B, D9) | Baixa | 7+ | ⚪ NÃO INICIADO | Os testes de contrato do produtor já cobrem o lado de quem publica |
 | PEND-F7-05 | Métrica de atraso de consumo (tempo entre a publicação e o processamento) (revisão C, N6) | Baixa | Pós-v1 | ⚪ NÃO INICIADO | O *lag* em registros e o atraso do outbox existem |
-| PEND-F7-06 | CVEs de pacotes do sistema e de binários auxiliares nas imagens de terceiros (Trivy: Kafka, Grafana, Jaeger, MySQL, PostgreSQL, Kafka UI) | Média | Contínuo | 🟡 RISCO ACEITO para a demo local (portas em `127.0.0.1`); reavaliado em 2026-12-31 com a base do dia ([final-audit.md](testing/evidence/final-audit.md) §6) | Revisar a cada *patch* novo das linhas fixadas |
+| PEND-F7-06 | CVEs de pacotes do sistema e de binários auxiliares nas imagens de terceiros (Trivy: Kafka, Grafana, Jaeger, MySQL, PostgreSQL, Kafka UI) | Média | Contínuo | 🟡 RISCO ACEITO para a demo local (portas em `127.0.0.1`); reavaliado em 2026-12-31 com a base do dia ([final-audit.md](testing/evidence/final-audit.md) §6). Jaeger 2.20.0 medido de novo em 2027-01-02: 51 HIGH e 0 CRITICAL, todos com correção publicada, mas só em versões incompatíveis (PEND-F6-06) | Revisar a cada *patch* novo das linhas fixadas |
 | PEND-FA-01 | Executar o README em macOS, em Windows/WSL e numa máquina com 4 GB | Média | Pós-auditoria | 🟢 IMPLEMENTADO / NÃO VALIDADO: bash 3.2 real e rede do Docker Desktop simulada, só em Linux | Rodar os passos 1 a 5 do README numa máquina de cada tipo e registrar o resultado |
 | PEND-F6-07 | Fragilidade de *timing* do portão de prontidão sob carga (F6-D08) | Baixa | 7 | ✅ investigado: sem carga concorrente, 9/9 nos dois gates; o portão falha fechado (seguro). Mantido como risco de ambiente | Ver phase-6.md §6 |
 
@@ -613,8 +615,8 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 
 | Estado | Tarefas |
 |---|---|
-| ✅ Concluídas e validadas | Fases 0 a 6, revisão final em 3 PRs (em `main` `5c099f1`, CI verde); auditoria final validada no Claude Code; auditoria geral; branch padrão = `main`; proteção de `main` ativa; JSON Schemas 7/7; perfis Spring; *Dependency review* |
-| 🔵 Em andamento | Auditoria final: PR em revisão no GitHub; vídeo produzido, publicação no README pendente |
+| ✅ Concluídas e validadas | Fases 0 a 6, revisão final em 3 PRs; auditoria final (em `main` `acf048a`, CI verde); validação final em clone limpo; auditoria geral; branch padrão = `main`; proteção de `main` ativa; JSON Schemas 7/7; perfis Spring; *Dependency review* |
+| 🔵 Em andamento | Correção da varredura de dependências: PR em revisão no GitHub; vídeo produzido, publicação no README pendente |
 | ⚪ Pendentes | P7-20 (publicação do vídeo); PEND-FA-01; PEND-F7-02 a F7-06 (baixa severidade) |
 | 🔴 Bloqueadas (decisão do responsável) | Licença (PEND-GOV-04); apagar branches antigos (PEND-GOV-07) |
 
@@ -753,7 +755,8 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | [#42](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/42) Revisão final, PR 2: segurança, arquitetura, performance e SLOs | `claude/final-review-pr2` → `main` | Integrado (2026-12-15T17:55:24Z, head `3da0baa`) depois dos 4 checks verdes; push de `main` verde nos 3 jobs ([49608443515](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49608443515)) | `44ecfb8` |
 | [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43) Revisão final, PR 3: apresentação do portfólio | `claude/final-portfolio-presentation` → `main` | Integrado (2026-12-15T19:12:57Z, `bada129`) | — |
 | [#44](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/44) Projeto do vídeo técnico de 5 minutos | `claude/video-presentation` → `main` | **Fechado sem merge** por decisão do responsável: o projeto de renderização não entra em `main` | — |
-| Auditoria final de engenharia e de execução local | `claude/final-audit-fixes` → `main` | Aberto contra `main` nesta entrega. Não integrado | — |
+| [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53) Auditoria final de engenharia e de execução local | `claude/final-audit-fixes` → `main` | Integrado pelo responsável (2027-01-02T05:59:44Z; árvore idêntica ao head `0987b8f`) depois dos 4 checks verdes; push de `main` verde nos 3 jobs ([53257280368](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53257280368)) | `acf048a` |
+| Varredura de dependências em clone limpo | `claude/fix-dependency-scan-clean-clone` → `main` | Aberto contra `main` nesta entrega. Não integrado | — |
 
 ### 9.2. PRs do Dependabot — análise
 
@@ -787,7 +790,7 @@ Abertos depois que o `dependabot.yml` corrigido chegou ao branch padrão (#19). 
 | [#46](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/46) | Spring Boot 4.2.0 → 4.2.1 | 4 jobs ✅ | *Patch*; Spring 7.1.1, Spring Kafka 4.2.1, Liquibase 5.0.5 | **Integrado em `main`** (2026-12-21, `7560568`) |
 | [#47](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/47) | `lz4-java` 1.11.4 → 1.16.0 | 4 jobs ✅ | Compatível | **Integrado em `main`** (2026-12-25, `657ea03`) |
 | [#48](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/48) | `snappy-java` 1.1.10.9 → 1.1.10.12 | 4 jobs ✅ | Compatível | **Integrado em `main`** (2026-12-27, `5c099f1`) |
-| [#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45) | `jaeger` 2.20.0 → 2.23.0 | *Build* 🔴 (guarda de tags) | **Incompatível**, testado na stack real: não inicia (`enable_mcp`) e, corrigido, a busca de traces do Grafana 13.4.1 responde 404 | **Não integrar** (PEND-F6-06); aberto, decisão do responsável |
+| [#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45) | `jaeger` 2.20.0 → 2.23.0 | *Build* 🔴 (guarda de tags) | **Incompatível**, testado na stack real: não inicia (`enable_mcp`) e, corrigido, a busca de traces do Grafana 13.4.1 responde 404 | **Fechado sem merge** (2027-01-02T10:12:00Z), com autorização do responsável; [motivo e risco residual](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45#issuecomment-8304485247) (PEND-F6-06) |
 | [#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49) | Grafana 13.4.0 → 13.4.1 | 4 jobs ✅ | Compatível com o Jaeger 2.20.0 | **Integrado em `main`** (2026-12-31) |
 | [#50](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/50) | `maven-wrapper` 3.3.4 → 3.4.0 | 4 jobs ✅ | Compatível; verificação SHA-256 preservada | **Integrado em `main`** (2026-12-31) |
 | [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52) | `snappy-java` 1.1.10.12 → 1.1.10.13 | 4 jobs ✅ | Compatível | **Integrado em `main`** (2026-12-31) |
@@ -845,7 +848,7 @@ Abertos depois que o `dependabot.yml` corrigido chegou ao branch padrão (#19). 
 
 ## 12. Próxima ação
 
-1. **Responsável:** revisar e integrar o [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53) (auditoria final) depois dos 4 checks verdes, antes de qualquer outro merge. Decidir o fechamento do [#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45), que não deve ser integrado. Escolher a licença (PEND-GOV-04) e autorizar ou não a limpeza de branches (PEND-GOV-07).
+1. **Responsável:** revisar e integrar o PR da varredura de dependências depois dos 4 checks verdes. Escolher a licença (PEND-GOV-04) e autorizar ou não a limpeza de branches (PEND-GOV-07).
 2. **Publicar o vídeo** no README (P7-20): depende do upload do MP4 pelo responsável. Nada mais de código está planejado para a v1; os itens de baixa severidade (PEND-F7-02 a F7-06), PEND-FA-01 e as melhorias futuras ficam registrados.
 
 ## 13. Preparação da documentação e do vídeo

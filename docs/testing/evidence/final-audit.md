@@ -152,7 +152,7 @@ O replay da DLT é manual. O processamento é *at-least-once* com efeito único 
 
 ## 6. Dependências e imagens
 
-- **Bibliotecas Java** (`scripts/check-dependency-vulnerabilities.sh`, OSV): 156 dependências, 0 avisos.
+- **Bibliotecas Java** (`scripts/check-dependency-vulnerabilities.sh`, OSV): 156 dependências, 0 avisos (medido de novo em clone limpo, §9.2).
 - **Imagens Docker** (Trivy 0.77.0, base de 2026-12-31, HIGH e CRITICAL):
 
 | Imagem | HIGH + CRITICAL | CRITICAL | Onde está o CRITICAL |
@@ -233,3 +233,52 @@ Medição com 16 conexões simultâneas em `/v3/api-docs`, metade com `Host: att
 | 3.3.1 | Orders · Inventory · Payments | 16.579 · 10.327 · 16.332 | **0 · 0 · 0** |
 
 A documentação continua desligada fora do perfil `demo` (404, conferido por `*FoundationIT`) e a API só escuta em `127.0.0.1`. Nenhum contrato REST mudou.
+
+## 9. Validação final de `main` e varredura de dependências (2027-01-02)
+
+### 9.1 `main` `acf048a` em clone limpo
+
+O #53 foi integrado (merge `acf048a`, CI de push verde no run [53257280368](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53257280368)) e `main` foi validada mais uma vez: usuário novo, clone do GitHub, README na ordem e sem passo manual.
+
+| Verificação | Resultado |
+|---|---|
+| `./mvnw clean verify` | **575 testes, 0 falhas** (346 + 205 + 24 E2E) |
+| Smoke funcional · de observabilidade | **76/76** · **36/36** |
+| Três desfechos da saga | estados e saldos conferidos por SQL nos três bancos |
+| Encerramento | nenhum contêiner, volume, rede ou processo Java restante |
+
+Só em Linux (Ubuntu 24.04). macOS, Windows/WSL2, Docker Desktop e uma máquina de 4 GB continuam sem validação (PEND-FA-01).
+
+### 9.2 `check-dependency-vulnerabilities.sh` falhava em clone limpo
+
+**Sintoma:** saída 1, com `Could not find artifact …:messaging-support:jar:0.1.0-SNAPSHOT`. Só um dos seis módulos chegava a ser listado.
+
+**Causa:** `dependency:list` sozinho não oferece ao *reactor* o módulo irmão. O Maven o procura no repositório local, onde ele só existe se alguém já rodou `mvn install`. As medições anteriores (§6 e revisão final) passaram porque o repositório local daquelas máquinas tinha o módulo; o resultado delas, 156 dependências e 0 avisos, se confirma agora.
+
+**Correção:** `compile` na mesma chamada do Maven. Ao revisar o script, apareceram outros caminhos em que a resposta seria errada. Todos foram reproduzidos antes da correção:
+
+| Situação | Antes | Agora |
+|---|---|---|
+| Um módulo não é listado (ou só existe a lista de uma execução anterior) | "sem vulnerabilidade", saída 0 | saída 2, com o nome do módulo |
+| Linha da lista que não se consegue ler | ignorada, saída 0 | saída 2 |
+| Duas versões do mesmo artefato em módulos diferentes | só uma era comparada | as duas são comparadas |
+| Nenhum aviso da base cita um pacote afetado | "sem vulnerabilidade", saída 0 | saída 2 |
+| Aviso ilegível ou falha do comparador | "há vulnerabilidades", saída 1 | saída 2 |
+| Artefato com classificador | o classificador era lido como versão | a versão correta é comparada |
+
+No escopo `runtime` de hoje, nenhuma dessas situações acontece. No escopo `test`, `commons-io` é resolvido em duas versões (2.20.0 e 2.22.0), e a mais antiga não era verificada.
+
+**Códigos de saída:** 0, nenhum aviso; 1, há vulnerabilidade conhecida; 2, a varredura não foi feita e nada se sabe.
+
+**Teste de regressão:** `scripts/test-dependency-scan.sh`, no CI. Usa o Maven e o comparador reais numa cópia só dos arquivos versionados, com uma versão do projeto que nenhum repositório local tem; só a base do OSV é substituída. Cada proteção foi retirada, uma por vez, e o teste reprovou em todas.
+
+**Resultado em clone limpo do GitHub, com `~/.m2` vazio:**
+
+| Execução | Dependências | Avisos na base | Correspondências | Saída |
+|---|---|---|---|---|
+| `runtime` (padrão) | 156, nos 6 módulos | 7.493 | 0 | 0 |
+| `test` | 208 | 7.493 | 0 | 0 |
+| Prova positiva: `snappy-java` trocado por 1.1.10.3 numa cópia | 156 | 7.493 | **5** (4 HIGH) | 1 |
+| Base do OSV inacessível | — | — | — | 2 |
+
+A base do OSV muda todo dia: "0 avisos" vale para a data da medição.
