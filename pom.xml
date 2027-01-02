@@ -38,7 +38,7 @@
         <java.version>21</java.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- springdoc 3.x targets Spring Boot 4 / Spring Framework 7 (3.3.0 is built against Boot 4.2.0). -->
-        <springdoc.version>3.3.0</springdoc.version>
+        <springdoc.version>3.3.1</springdoc.version>
         <!-- 3.x is built on Jackson 3 (tools.jackson), the line managed by Spring Boot 4. -->
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- Not managed by the Spring Boot parent; pinned so the enforcer's requirePluginVersions rule passes. -->
