@@ -57,9 +57,11 @@ A decisão foi implementada sem mudança de arquitetura. Pontos que refinam o te
 | Exposição | actuator HTTP: `health`, `info`, `prometheus` | mínimo necessário (ADR-015); em produção, porta de gerência ou rede interna |
 
 Versões das imagens do perfil `observability`: Collector contrib 0.167.0, **Jaeger 2.20.0**, Loki 3.7.11, Prometheus
-v3.17.0, Grafana 13.4.0. Jaeger fica na 2.20.0 de propósito: a 2.21.0 removeu a API HTTP de consulta v1
+v3.17.0, Grafana 13.4.1. Jaeger fica na 2.20.0 de propósito: a 2.21.0 removeu a API HTTP de consulta v1
 (`/api/services`, `/api/traces`), que é a usada pelo datasource Jaeger do Grafana 13.4 (verificado: health 404 com a
-2.23.0, 200 com a 2.20.0). Os testes e o smoke usam a API v3 (`/api/v3/traces/{id}`), presente nas duas. Reavaliar
+2.23.0, 200 com a 2.20.0). Conferido de novo em 2027-01-02 com o Grafana 13.4.1: o *toggle* `jaegerEnableGrpcEndpoint`
+recupera a saúde, mas a busca de traces continua em 404; além disso, a 2.21 trocou `enable_mcp` por `mcp`, e o Jaeger
+2.23.0 não inicia com a configuração atual ([final-audit.md §8.3](../testing/evidence/final-audit.md)). Os testes e o smoke usam a API v3 (`/api/v3/traces/{id}`), presente nas duas. Reavaliar
 quando o datasource do Grafana passar a usar a API v3. Operação: [docs/operations/observability.md](../operations/observability.md); evidências:
 [docs/testing/evidence/phase-6.md](../testing/evidence/phase-6.md).
 

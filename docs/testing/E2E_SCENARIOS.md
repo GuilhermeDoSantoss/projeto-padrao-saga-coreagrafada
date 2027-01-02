@@ -3,7 +3,7 @@
 > Registro de acompanhamento dos cenários definidos no MASTER ENGINEERING PROMPT V2.0 (§21.4) e detalhados na [estratégia de testes](test-strategy.md#3-mapa-e2e-01e2e-20).
 > **Regra:** um cenário só fica ✅ Validado quando o teste existe **e** foi executado com sucesso, com evidência (run do CI ou registro em `docs/testing/evidence/`). Legenda no [checklist mestre](../PROJECT_CHECKLIST.md#3-legenda-de-estados).
 
-**Situação na auditoria final (2026-12-31, branch `claude/final-audit-fixes`, gate em `73c01e1`):** **19 de 20 validados**, sem mudança de cenário; os 24 testes E2E passaram no clone limpo ([final-audit.md](evidence/final-audit.md)).
+**Situação na auditoria final (revalidada em 2027-01-02, branch `claude/final-audit-fixes`, gate em `22252a8`):** **19 de 20 validados**, sem mudança de cenário; os 24 testes E2E passaram no clone limpo ([final-audit.md](evidence/final-audit.md)).
 
 **Situação na revisão final, PR 2 (2026-12-15, branch `claude/final-review-pr2`, gate em `ba06cf6`):** **19 de 20 validados**, sem mudança de cenário. Os 24 testes E2E passaram de novo com a porta de gerenciamento, o *grant* explícito do MySQL (o `SagaStack` usa o mesmo script de init), o limite de corpo e o worker que drena o backlog. `SagaObservabilityIT` agora também prova que a porta da API não serve o Actuator. Carga, falha prolongada do Kafka e alertas foram medidos fora da suíte, na stack real ([performance-baseline.md](evidence/performance-baseline.md), [slos.md](../operations/slos.md)). Gate: 550 testes, 0 falhas ([final-review-pr2.md](evidence/final-review-pr2.md)).
 

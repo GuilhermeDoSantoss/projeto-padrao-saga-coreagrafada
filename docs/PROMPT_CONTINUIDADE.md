@@ -1,19 +1,21 @@
 # SAGA COMMERCE — CONTINUIDADE, CORREÇÕES PENDENTES E FINALIZAÇÃO DO PROJETO
 
-> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado na **auditoria final de 2026-12-31** (base `main` `5c099f1`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
+> Prompt para iniciar uma sessão nova do Claude Code sem perder contexto. Escrito ao fim da auditoria geral de 2026-12-15 e atualizado na **auditoria final** (2026-12-31, revalidada em 2027-01-02 sobre `main` `eda1fa7`), a partir do código real. **Antes de agir, confira o estado atual no GitHub**: o que está escrito aqui é o estado daquele momento, não uma garantia de agora.
 
 ---
 
 Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Processing** no repositório `GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada`. Não reinicie o projeto, não recrie serviços e não troque a arquitetura. Atue como Principal Software Engineer, Tech Lead e Product Manager, com relatórios em português brasileiro, código e commits em inglês (Conventional Commits).
 
-## 1. Estado real do repositório (2026-12-31, auditoria final)
+## 1. Estado real do repositório (2027-01-02, auditoria final revalidada)
 
-- **`main` = `5c099f1`** (revisão final completa, [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) a [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43), mais Spring Boot 4.2.1, `lz4-java` e `snappy-java` pelo Dependabot). CI de push verde (run 52050469113). É o branch padrão e a única fonte da verdade.
-- **Auditoria final** (branch `claude/final-audit-fixes`, um único PR contra `main`; **confira no GitHub se já foi integrada**): duas instalações do zero, cinco revisões independentes, 21 defeitos corrigidos, 575 testes (346 + 205 + 24 E2E). Defeitos, reproduções e resultados em `docs/testing/evidence/final-audit.md`.
+- **`main` = `eda1fa7`** (revisão final completa, [#41](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/41) a [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43), mais Spring Boot 4.2.1, `lz4-java` 1.16.0, `snappy-java` 1.1.10.13, Grafana 13.4.1, `maven-wrapper` 3.4.0 e springdoc 3.3.1 pelo Dependabot, [#46](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/46) a [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52), menos o [#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45)). CI de push verde (run 53238126665). É o branch padrão e a única fonte da verdade.
+- **Auditoria final** (branch `claude/final-audit-fixes`, um único PR contra `main`; **confira no GitHub se já foi integrada**): duas instalações do zero, cinco revisões independentes, 21 defeitos corrigidos, 575 testes (346 + 205 + 24 E2E). Revalidada no commit `22252a8` depois de incorporar `main`, com mais 3 defeitos de scripts e de teste corrigidos (§8 da evidência). Defeitos, reproduções e resultados em `docs/testing/evidence/final-audit.md`.
 - **Revisão final em três PRs sequenciais:**
   - **PR 1** (correções): integrada.
   - **PR 2** (segurança, arquitetura, dependências, performance e SLOs): integrada (#42). Gate `ba06cf6`: **550 testes, 0 falhas** (330 unitários e de arquitetura, 196 de integração, 24 E2E); SpotBugs 0; smoke 76/76 e 34/34. Evidências em `docs/testing/evidence/final-review-pr2.md`, `performance-baseline.md` e `docs/operations/slos.md`.
   - **PR 3** (README, roadmap visual, diagramas, roteiros de vídeo): integrada (#43).
+- **Jaeger 2.23.0 ([#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45)) não deve ser integrado:** não inicia com a configuração atual e quebra a busca de traces no Grafana 13.4.1, mesmo com o *toggle* `jaegerEnableGrpcEndpoint` (§8.3 da evidência; PEND-F6-06). Só o responsável fecha o PR.
+- **A proteção de `main` exige o branch atualizado:** cada merge deixa os outros PRs abertos atrasados e pede um CI novo neles. Integre um PR de cada vez.
 - **E2E: 19 de 20 cenários validados** (E2E-20 não se aplica) e **5 testes E2E de observabilidade** (`SagaObservabilityIT`).
 - **Proteção de `main` ativa** (ruleset `main-protection`, id 29554232, 4 checks obrigatórios, `bypass_actors: []`). Não tente contorná-la.
 - **O responsável costuma integrar PRs pela interface**, às vezes antes do CI terminar. Depois de cada push, confira se o PR já existe ou já foi integrado, e registre o estado real.
@@ -73,7 +75,7 @@ Claude, você vai continuar o projeto **Saga Commerce — Distributed Order Proc
 ### 3.2 O que a Fase 6 entregou (não refazer; conferir)
 - `messaging-support`: `MessageTracing`/`MicrometerMessageTracing`/`W3cTraceContext` (contexto gravado no outbox e publicado num span filho), `OutboxRelayMetrics`, `ConsumerLagMetrics`, `KafkaMessageContextInterceptor` (MDC), `SagaStepObserver` (`saga.step`, `saga.reconciliation`), `ObservabilityAutoConfiguration`.
 - Orders: `order.create` e `saga.duration{outcome}` (timestamps duráveis); Inventory: `stock.reserve/confirm/release`; Payments: `payments.traceparent` (migration 0007), porta `PaymentTracing`, `ObservedPaymentProvider`.
-- Compose `observability`: Collector 0.167.0, **Jaeger 2.20.0** (fixado: a 2.21+ removeu a API usada pelo Grafana), Loki 3.7.11, Prometheus v3.17.0, Grafana 13.4.0 (512 MiB; 256 era morto por OOM). 4 dashboards gerados por `generate_dashboards.py`; as 14 regras de alerta foram substituídas na PR 2 (seção 1.1).
+- Compose `observability`: Collector 0.167.0, **Jaeger 2.20.0** (fixado: a 2.21+ removeu a API usada pela busca do Grafana), Loki 3.7.11, Prometheus v3.17.0, Grafana 13.4.1 (512 MiB; 256 era morto por OOM). 4 dashboards gerados por `generate_dashboards.py`; as 14 regras de alerta foram substituídas na PR 2 (seção 1.1).
 - Validação: `scripts/observability-smoke.sh` (pipeline real), `SagaObservabilityIT`, capturas em `docs/testing/evidence/img/phase-6-*`. Guia: `docs/operations/observability.md`. Evidências e defeitos F6-D01–D08: `docs/testing/evidence/phase-6.md`.
 - Pendências abertas pela fase: PEND-F6-08 (teste do appender OTel/Logback `2.34.0-alpha` no CI; hoje só o smoke de observabilidade o exercita), PEND-F6-02 (`traceId` no Problem Details), PEND-F6-03 (porta de gerência), PEND-F6-04 (SLOs no lugar dos limiares *DEMO*), PEND-F6-05/06 (Jaeger persistente, *tail sampling*, voltar ao Jaeger mais novo), PEND-F6-07 (timing do portão de prontidão sob carga).
 

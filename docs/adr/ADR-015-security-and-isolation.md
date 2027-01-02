@@ -50,6 +50,6 @@ Auditoria de segurança (revisor A). Os itens 3, 4 e 6 da decisão foram reforç
 - **Erros do provedor (achado F2, item 8):** a API de pagamentos não expõe mais nome de exceção nem mensagem; só os códigos `UNCLASSIFIED_PROVIDER_FAILURE` e `PROVIDER_AMOUNT_MISMATCH`.
 - **Replay (achado F5):** o `ops-cli` só reenvia para o tópico que dá nome à DLT. Ver ADR-017.
 - **Cadeia de suprimentos (achado F9):** *actions* fixadas por commit, `persist-credentials: false`, imagem do gitleaks por *digest* e verificação SHA-256 da distribuição do Maven.
-- **Dependências:** `snappy-java` 1.1.10.9 e `lz4-java` 1.11.4 fixados na época (em 2026-12-31: 1.1.10.12 e 1.16.0, pelo Dependabot) (6 avisos, 3 deles HIGH, nas versões trazidas pelo `kafka-clients`). O scanner OSV `scripts/check-dependency-vulnerabilities.sh` termina com 0 avisos.
+- **Dependências:** `snappy-java` 1.1.10.9 e `lz4-java` 1.11.4 fixados na época (em 2027-01-02: 1.1.10.13 e 1.16.0, pelo Dependabot) (6 avisos, 3 deles HIGH, nas versões trazidas pelo `kafka-clients`). O scanner OSV `scripts/check-dependency-vulnerabilities.sh` termina com 0 avisos.
 - **Imagens Docker:** o Trivy aponta CVEs de pacotes do sistema e de binários auxiliares em imagens que já estão no *patch* mais recente da linha. A remediação depende dos fornecedores. O risco é aceito para a demo local, porque todas as portas ficam em `127.0.0.1` (`docs/testing/evidence/final-review-pr2.md`).
 - **Aceito sem mudança (achado F10):** ausência de autenticação na v1, item 1.

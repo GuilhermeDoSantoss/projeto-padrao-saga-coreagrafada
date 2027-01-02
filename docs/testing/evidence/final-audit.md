@@ -165,7 +165,7 @@ O replay da DLT é manual. O processamento é *at-least-once* com efeito único 
 | `jaegertracing/jaeger:2.20.0` | 51 | 0 | — |
 | `prom/prometheus:v3.17.0` · `grafana/loki:3.7.11` · `otel/opentelemetry-collector-contrib:0.167.0` | 12 · 5 · 0 | 0 | — |
 
-Os números subiram desde 15/12 porque novos avisos foram publicados; nenhuma imagem mudou. Nenhum está no código do projeto. O Grafana 13.4.1 (PR [#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49), já verde) reduz de 111 para 98. O risco continua aceito **para a demonstração local**, com todas as portas em `127.0.0.1` (PEND-F7-06). Não use este Compose em produção.
+Os números subiram desde 15/12 porque novos avisos foram publicados; nenhuma imagem mudou. Nenhum está no código do projeto. O Grafana 13.4.1 ([#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49), integrado em 31/12) reduz de 111 para 98. O risco continua aceito **para a demonstração local**, com todas as portas em `127.0.0.1` (PEND-F7-06). Não use este Compose em produção.
 
 ## 7. Riscos residuais
 
@@ -177,3 +177,59 @@ Os números subiram desde 15/12 porque novos avisos foram publicados; nenhuma im
 - **CVEs das imagens de terceiros:** seção 6.
 
 Esta auditoria reduz a chance de defeitos conhecidos. Não prova a ausência de outros.
+
+## 8. Revalidação depois das atualizações de `main` (2027-01-02)
+
+Entre 31/12 e 02/01, `main` recebeu Grafana 13.4.1 ([#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49)), `maven-wrapper` 3.4.0 ([#50](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/50)), `snappy-java` 1.1.10.13 ([#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52)) e springdoc 3.3.1 ([#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51)) e chegou a [`eda1fa7`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/eda1fa7). O branch da auditoria incorporou `main` e foi validado de novo no commit `22252a8`. As seções 3 a 6 registram a execução de 31/12 e não foram alteradas.
+
+### 8.1 Resultado
+
+| Verificação | Resultado |
+|---|---|
+| `./mvnw clean verify`, clone limpo, término às 05:33:18Z (16 min 22 s) | **575 testes, 0 falhas**, nenhum ignorado: 346 unitários e de arquitetura, 205 de integração, 24 E2E |
+| SpotBugs · Spotless · ArchUnit | 0 achados · sem violações · aprovado |
+| `scripts/smoke-test.sh --with-services` | **76/76** |
+| `scripts/observability-smoke.sh` (Jaeger 2.20.0, Grafana 13.4.1) | **36/36** |
+| `scripts/demo-saga-flows.sh` | os três desfechos conferidos; estoque de `3/0/0` para `2/0/1` |
+| `scripts/demo-long-outage.sh` | evento na DLT, 1 replay **manual** e auditado, pedido `CONFIRMED`; a segunda execução publica 0 |
+| `scripts/test-local-scripts.sh` | aprovado em bash 5.2 e em bash 3.2 |
+| `check-image-versions.sh`, `docker compose config`, `check-alert-rules.sh`, actionlint, ShellCheck | aprovados |
+| Trivy nos *jars* empacotados | 146 pacotes, 0 avisos |
+
+A distribuição por módulo é a da seção 4. Nenhum teste foi removido, ignorado ou relaxado.
+
+### 8.2 Defeitos encontrados nesta etapa
+
+| ID | Severidade | Problema | Causa | Correção | Teste |
+|---|---|---|---|---|---|
+| G-1 | Baixa | `start-services.sh` podia responder "exited during startup" para um serviço saudável. Apareceu no CI ([run 52964820500](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/52964820500), primeira tentativa) | Introduzido pela correção D-5: a prova de vida era a linha de comando do jar, que só existe depois do `exec`. Logo após o `fork`, o processo está vivo e ainda não mostra o jar | O serviço só é dado como morto se o processo não existir; a identidade é conferida depois que a porta responde | `test-local-scripts.sh`, caso com início lento: falha sempre sem a correção |
+| G-2 | Baixa | O smoke de observabilidade falhou uma vez em "flow C trace is one connected tree"; relido segundos depois, o mesmo trace tinha 22 spans, 1 raiz e nenhum órfão. `SagaObservabilityIT` tinha a mesma fragilidade | Cada serviço exporta os spans em lotes próprios: o pai pode chegar ao Jaeger depois do filho, e o trace era lido uma vez só | A leitura se repete, com prazo, até o trace estar inteiro. Contexto perdido de verdade continua reprovando | Os próprios testes |
+| G-3 | Baixa | O smoke aprovava um Grafana incapaz de buscar traces | Só a saúde do *datasource* era conferida | Duas checagens novas: abrir e buscar traces pelo Grafana | 36 checagens no lugar de 34 |
+
+### 8.3 Jaeger 2.23.0 não foi adotado ([#45](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/45))
+
+Testado na stack real com o Grafana 13.4.1 e o plugin Jaeger que ele traz (13.0.9):
+
+| Configuração | Jaeger | Saúde do *datasource* | Abrir trace por id | Buscar traces |
+|---|---|---|---|---|
+| 2.20.0 (atual) | ok | ok | ok | ok |
+| 2.23.0, só a troca de imagem (como no PR) | **não inicia**, reinicia em ciclo: `'jaegerai.Config' has invalid keys: enable_mcp` | — | — | — |
+| 2.23.0, com `mcp: {}` no lugar de `enable_mcp: true` | ok | **erro** | ok | **404** |
+| 2.23.0, com `mcp: {}` e o *toggle* `jaegerEnableGrpcEndpoint` do Grafana | ok | ok | ok | **404** |
+
+A 2.21 removeu a API de consulta v1, e a busca do plugin só usa essa API. O *toggle* muda a saúde, a lista de serviços e a abertura por id, mas não a busca. Nenhum painel dos *dashboards* usa o *datasource* Jaeger; a perda é a busca em Grafana → Explore. A interface do próprio Jaeger funciona nas duas versões.
+
+**Decisão:** manter a 2.20.0 (PEND-F6-06). **Custo aceito:** a 2.20.0 tem 51 avisos HIGH e nenhum CRITICAL no Trivy; a 2.23.0 tem 25 e nenhum. As portas ficam em `127.0.0.1`.
+
+### 8.4 springdoc 3.3.1: correção de segurança confirmada ([#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51))
+
+O aviso GHSA-x95v-pjqx-w86x (moderado, CVSS 4.7) descreve que, até a 3.3.0, o cabeçalho `Host` de uma requisição podia aparecer em `servers[0].url` do documento OpenAPI entregue a outro cliente. O projeto não declara `servers`, portanto estava exposto enquanto o perfil `demo` estivesse ligado.
+
+Medição com 16 conexões simultâneas em `/v3/api-docs`, metade com `Host: attacker.example`:
+
+| Versão | Serviço | Respostas às vítimas | Com o endereço do atacante |
+|---|---|---|---|
+| 3.3.0 | Payments | 28.367 | **382** |
+| 3.3.1 | Orders · Inventory · Payments | 16.579 · 10.327 · 16.332 | **0 · 0 · 0** |
+
+A documentação continua desligada fora do perfil `demo` (404, conferido por `*FoundationIT`) e a API só escuta em `127.0.0.1`. Nenhum contrato REST mudou.

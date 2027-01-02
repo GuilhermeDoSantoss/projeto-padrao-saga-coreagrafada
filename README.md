@@ -259,9 +259,9 @@ Cada número abaixo vem de uma execução registrada, com o commit testado.
 
 | Verificação | Resultado | Onde |
 |---|---|---|
-| `./mvnw clean verify` (commit `73c01e1`, 31/12/2026, num clone limpo) | **575 testes, 0 falhas**: 346 unitários e de arquitetura, 205 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-audit.md#4-gate-no-clone-limpo) |
+| `./mvnw clean verify` (commit `22252a8`, 02/01/2027, num clone limpo) | **575 testes, 0 falhas**: 346 unitários e de arquitetura, 205 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-audit.md#8-revalidação-depois-das-atualizações-de-main-2027-01-02) |
 | Cenários de ponta a ponta | **19 de 20 validados**; o 20º (Redis) não se aplica, porque Redis não faz parte da v1 | [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Smoke na stack Docker | Funcional **76/76** · observabilidade **34/34** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
+| Smoke na stack Docker | Funcional **76/76** · observabilidade **36/36** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
 | Análise estática | SpotBugs sem achados, Spotless, ArchUnit; cobertura JaCoCo informativa (76 % a 95 % das linhas, conforme o módulo) | [`ci.yml`](.github/workflows/ci.yml) |
 | Segurança | gitleaks no histórico, Dependency review, scanner OSV (0 avisos em 156 dependências de *runtime*) | [revisão de segurança](docs/testing/evidence/final-review-pr2.md#2-segurança-revisor-a) |
 | Regras de alerta | `promtool` (sintaxe e testes unitários), disparo e recuperação observados na stack real | [slos.md](docs/operations/slos.md#5-validação) |
