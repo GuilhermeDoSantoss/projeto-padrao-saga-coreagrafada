@@ -230,6 +230,8 @@ mede (uma reentrega ou um replay é `NO_OP` e não mede de novo).
 | `saga_orders_stalled{status}` | pedidos não terminais sem progresso |
 | `saga_inventory_reservations_aged`, `saga_inventory_invariant_violations` | diagnóstico do Inventory |
 | `saga_payments_unknown`, `..._manual_review`, `..._overdue`, `..._expired_leases`, `..._provider_mismatches` | backlog de pagamentos |
+| `saga_payments_provider_check_lag_seconds` | atraso da conferência das decisões finais com o provedor; 0 quando ela alcançou a decisão mais nova |
+| `saga_payments_provider_amount_mismatches_total` | consultas em que o provedor tinha **outro valor** para o pagamento (detalhe no log ERROR; alerta `PaymentProviderAmountMismatch`) |
 | `saga_anomalies_total{consumer}`, `inbox_duplicates_total{consumer}` | anomalias e duplicatas absorvidas pela inbox |
 
 ### 5.3 Métricas de plataforma
@@ -259,7 +261,7 @@ idempotência ou qualquer texto livre. Esses valores ficam em atributos de span 
 `messaging.message.id`, `saga.payment.id`...) e em logs.
 
 Labels permitidos: `service`/`application`, `topic`, `consumer_group`/`consumer`, `step`, `operation`, `outcome`,
-`status`, `category`, `event`, `job`, `error` — todos de conjunto fechado e pequeno.
+`status`, `category`, `event`, `task`, `error` — todos de conjunto fechado e pequeno.
 
 Testes: `SagaStepObserverTest` (20 pedidos → 1 série, nenhum valor com formato UUID nos labels) e
 `SagaObservabilityIT.metricsAreExposedWithBoundedLabelsOnly` (o scrape real dos três serviços não contém o id do
@@ -281,7 +283,7 @@ latência no Prometheus → trace.
 
 ## 8. Alertas
 
-37 regras em `infrastructure/docker/observability/prometheus/alerts.yml`: *recording rules* de SLI, alertas de *burn rate* dos SLOs candidatos e alertas operacionais. Ficam visíveis no Prometheus (`/alerts`) e no Grafana; **não há canal externo de notificação**.
+38 regras em `infrastructure/docker/observability/prometheus/alerts.yml`: *recording rules* de SLI, alertas de *burn rate* dos SLOs candidatos e alertas operacionais. Ficam visíveis no Prometheus (`/alerts`) e no Grafana; **não há canal externo de notificação**.
 
 - **Validação:** `scripts/check-alert-rules.sh` roda `promtool check rules` e `promtool test rules` (`alerts-test.yml`) no CI. O smoke de observabilidade confirma que todas as regras estão carregadas e nenhuma falha ao ser avaliada.
 - **Na stack real:** o disparo e a recuperação foram observados com o Kafka parado e com um registro numa DLT.

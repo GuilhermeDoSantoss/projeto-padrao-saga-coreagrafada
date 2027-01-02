@@ -65,6 +65,12 @@ class EnvelopeReaderTest {
         assertThatThrownBy(() -> read(null)).isInstanceOf(InvalidEventException.class);
     }
 
+    /** Valid JSON, but no envelope: a contract error (straight to the DLT), not a technical one to retry. */
+    @Test
+    void rejectsTheJsonLiteralNull() {
+        assertThatThrownBy(() -> read("null")).isInstanceOf(InvalidEventException.class);
+    }
+
     @Test
     void rejectsAMissingRequiredEnvelopeField() {
         String noCorrelation = json("\"quantity\": 2", "").replaceFirst("\"correlationId\": \"[^\"]+\",", "");

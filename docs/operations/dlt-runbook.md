@@ -103,7 +103,9 @@ Um replay repetido é seguro de qualquer forma: a Inbox do consumidor descarta o
 
 ## 4. Evento `PARKED` no outbox
 
-Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, tópico inexistente ou registro grande demais), ou que esgotou o limite de falhas **não classificadas** (10, contadas à parte das retriáveis em `unclassified_failures`). O relay não insiste.
+Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, registro grande demais ou nome de tópico inválido), ou que esgotou o limite de falhas **não classificadas** (10, contadas à parte das retriáveis em `unclassified_failures`). O relay não insiste.
+
+**Tópico inexistente não vira `PARKED`.** É um erro retriável: o evento volta para `PENDING` com `last_error` = `UnknownTopicOrPartitionException` e é tentado de novo com *backoff*. Quem avisa é `OutboxPublishRetrying` e, depois, `OutboxEventsWaiting`. Cada serviço cria os tópicos que faltam ao iniciar: reinicie o serviço dono do tópico e o evento sai sozinho, sem `outbox-requeue.sh`.
 
 **Atenção:** a publicação respeita a ordem por pedido. Enquanto um evento do agregado não está `SENT`, os eventos **seguintes do mesmo pedido** esperam atrás dele (`OutboxRelay`, condição *head of aggregate*). Um `inventory.reserved` parado em `PARKED` segura, por exemplo, o `inventory.released` da mesma reserva. É intencional (ADR-005), e o WARN de `PARKED` e o *gauge* `saga.outbox.events{status="PARKED"}` avisam. Tratar um `PARKED` é, portanto, urgente.
 
@@ -112,7 +114,7 @@ Um evento `PARKED` é um que o broker recusou de forma definitiva (por exemplo, 
 3. Reenfileire:
 
 ```bash
-scripts/outbox-requeue.sh orders-service <event-id> "topic recreated"
+scripts/outbox-requeue.sh orders-service <event-id> "record size limit raised"
 ```
 
 Só `PARKED` vira `PENDING`, com `attempts` e `unclassified_failures` zerados. O relay republica com o **mesmo** `eventId`, e quem já o processou descarta na Inbox.
@@ -128,11 +130,13 @@ Só `PARKED` vira `PENDING`, com `attempts` e `unclassified_failures` zerados. O
 | `saga.payments.overdue`, `saga.payments.expired.leases` e WARN | Payments | Worker parado ou que caiu no meio de uma tentativa | Ver se o serviço está vivo; o próximo worker retoma pela mesma chave |
 | `saga.payments.provider.mismatches` e ERROR | Payments (confere cada decisão final uma vez, de forma incremental, só depois de 1 min do commit; depois de um restart, a última hora de novo) | Decisão final que o provedor não confirma, inclusive com **outro valor** | Defeito: investigar manualmente; nada é compensado nem cobrado de novo |
 | `saga.payments.provider.unanswered` e WARN "… left the check window without any answer from the provider" | Payments | O provedor não respondeu à conferência; o pagamento é consultado de novo nas execuções seguintes | Se sair da janela sem resposta, conferir manualmente com o provedor |
-| `last_error` = `UNCLASSIFIED_PROVIDER_FAILURE` ou `PROVIDER_AMOUNT_MISMATCH` (`GET /api/v1/payments?orderId=`) e alerta `PaymentProviderUnclassifiedFailure` | Payments | Falha do provedor que não é decisão nem *timeout*, ou decisão registrada com outro valor: pagamento em revisão manual | O detalhe (exceção, valores) está só no log ERROR; nunca há segunda autorização |
+| `last_error` = `UNCLASSIFIED_PROVIDER_FAILURE` (`GET /api/v1/payments?orderId=`) e alerta `PaymentProviderUnclassifiedFailure` | Payments | Falha do provedor que não é decisão nem *timeout*: pagamento em revisão manual | O detalhe (exceção) está só no log ERROR; nunca há segunda autorização |
+| `last_error` = `PROVIDER_AMOUNT_MISMATCH`, `saga.payments.provider.amount.mismatches`, ERROR "Provider amount mismatch" e alerta `PaymentProviderAmountMismatch` | Payments | O provedor tem uma decisão registrada com **outro valor**: pagamento `UNKNOWN` em revisão manual | O log ERROR traz o pagamento e os dois valores; acertar com o provedor. Nada é decidido nem cobrado de novo sozinho |
+| `saga.payments.provider.check.lag` e WARN "… left the check window unchecked" | Payments | A conferência das decisões finais não acompanha o volume; o que o WARN cita saiu da janela **sem** ser conferido | Aumentar `saga.payments.reconciliation.check-limit` ou `check-budget` e conferir o intervalo citado com o provedor |
 | `saga.outbox.events{status}`, `saga.outbox.oldest.pending.age` e WARN de `PARKED` | Os três | Eventos esperando o broker | Kafka fora: esperar; `PARKED`: ver a seção 4 |
 | `saga.dlt.records{topic}` e WARN "new record(s) parked" | Os três | Mensagem estacionada | Seção 3 |
 
-Liveness e readiness **não** usam esses sinais. A readiness considera só o banco: com o Kafka fora, os serviços continuam aceitando comandos e o outbox guarda os eventos. A liveness considera o relay (erro fatal da JVM).
+Liveness e readiness **não** usam esses sinais. A readiness considera só o banco: com o Kafka fora, os serviços continuam aceitando comandos e o outbox guarda os eventos. A liveness considera o relay (`outboxRelay`) e os consumidores (`kafkaListeners`): um deles parado por erro fatal da JVM derruba a liveness, porque só um restart do processo o traz de volta.
 
 ## 6. Retenção e por que ela não abre brecha para efeito duplicado
 

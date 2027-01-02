@@ -63,21 +63,22 @@ inventory_db_owned_by_service_role() {
 health_components_up() {
     local body
     body="$(curl -fsS "$(management_url "$1" /actuator/health)")"
-    for component in db kafkaBroker kafkaTopics; do
+    for component in db kafkaBroker kafkaTopics kafkaListeners; do
         grep -q "\"$component\":{\"status\":\"UP\"}" <<<"$body" || return 1
     done
 }
 
 # PEND-F6-03: actuator answers only on the management port; the API port knows nothing about it
 actuator_not_on_api_port() {
-    [[ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:${SERVICE_PORT[$1]}/actuator/health")" == "404" ]]
+    [[ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$(service_port "$1")/actuator/health")" == "404" ]]
 }
 
 # ADR-015: the API listens on loopback only. Checked by behaviour, with curl only (no ss/netstat, absent on many
 # machines): the API answers on 127.0.0.1 and refuses a connection on another address of this host (on Linux the
 # Docker bridge gateway, where the management port does answer).
 api_listens_on_loopback_only() {
-    local port="${SERVICE_PORT[$1]}" other="$2" code
+    local port other="$2" code
+    port="$(service_port "$1")"
     code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/actuator/health")"
     [[ "$code" != "000" ]] || return 1
     curl -s -o /dev/null -m 3 "http://$other:$port/" && return 1
@@ -92,7 +93,7 @@ postgres_changesets_applied() {
     [[ "$(psql_admin inventory_db 'SELECT COUNT(*) FROM databasechangelog')" -ge 2 ]]
 }
 
-ORDERS_URL="http://localhost:${SERVICE_PORT[orders-service]:-8081}/api/v1/orders"
+ORDERS_URL="http://localhost:$(service_port orders-service)/api/v1/orders"
 SMOKE_TMP="$(mktemp -d)"
 trap 'rm -rf "$SMOKE_TMP"' EXIT
 SMOKE_KEY="smoke-$(date +%s)-$RANDOM"
@@ -158,7 +159,7 @@ orders_created_on_kafka() {
     on_kafka orders.created "$SMOKE_ORDER_ID"
 }
 
-INVENTORY_URL="http://localhost:${SERVICE_PORT[inventory-service]:-8082}/api/v1"
+INVENTORY_URL="http://localhost:$(service_port inventory-service)/api/v1"
 SMOKE_INVENTORY_PRODUCT=""
 SMOKE_RESERVED_ORDER=""
 SMOKE_SHORT_ORDER=""
@@ -237,7 +238,7 @@ place_order_for() {
     json_field orderId
 }
 
-PAYMENTS_URL="http://localhost:${SERVICE_PORT[payments-service]:-8083}/api/v1/payments"
+PAYMENTS_URL="http://localhost:$(service_port payments-service)/api/v1/payments"
 SMOKE_DENIED_PRODUCT=""
 SMOKE_DENIED_ORDER=""
 
@@ -360,7 +361,7 @@ if [[ "${1:-}" == "--with-services" ]]; then
     for service in "${SERVICES[@]}"; do
         check "$service readiness is UP (management port)" curl -fsS "$(management_url "$service" /actuator/health/readiness)"
         check "$service liveness is UP (management port)" curl -fsS "$(management_url "$service" /actuator/health/liveness)"
-        check "$service components db, kafkaBroker, kafkaTopics are UP" health_components_up "$service"
+        check "$service components db, kafkaBroker, kafkaTopics, kafkaListeners are UP" health_components_up "$service"
         check "$service serves no actuator endpoint on its API port" actuator_not_on_api_port "$service"
         if [[ "$(management_address)" != 127.* ]]; then
             check "$service API listens on loopback only" api_listens_on_loopback_only "$service" "$(management_address)"

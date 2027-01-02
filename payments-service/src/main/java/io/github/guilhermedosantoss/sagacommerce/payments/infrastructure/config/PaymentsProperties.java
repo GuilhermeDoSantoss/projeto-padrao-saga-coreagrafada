@@ -23,7 +23,9 @@ public record PaymentsProperties(
      * @param interval delay between runs
      * @param overdueAfter a PENDING or UNKNOWN payment due for longer than this means the worker is not keeping up
      * @param checkWindow finalized payments checked against the provider (by status query) on each run
-     * @param checkLimit payments checked per run
+     * @param checkLimit payments checked per run; with the interval, the highest rate the check can follow
+     * @param checkBudget a run stops asking the provider after this long, so a provider that only times out does not
+     *     hold the scheduler; the next run continues
      * @param settleLag payments finalized more recently than this are checked on a later run (their transaction may
      *     not have committed yet)
      */
@@ -31,8 +33,9 @@ public record PaymentsProperties(
             @DefaultValue("1m") Duration interval,
             @DefaultValue("1m") Duration overdueAfter,
             @DefaultValue("1h") Duration checkWindow,
-            @DefaultValue("200") int checkLimit,
-            @DefaultValue("1m") Duration settleLag) {}
+            @DefaultValue("2000") int checkLimit,
+            @DefaultValue("1m") Duration settleLag,
+            @DefaultValue("30s") Duration checkBudget) {}
 
     /**
      * @param retention how long a processed event stays deduplicated; longer than the DLT retention plus a replay

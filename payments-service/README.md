@@ -18,7 +18,7 @@ Processa **pagamentos de forma assíncrona** por meio de um **provedor simulado*
 | Saga completa com Orders e Inventory | ✅ Validado (módulo `e2e-tests`) |
 | Runbook e sinais para `UNKNOWN` em revisão manual (*gauges* `saga.payments.unknown`, `.manual.review`); replay da DLT pelo `ops-cli` | ✅ Validado ([runbook](../docs/operations/dlt-runbook.md)); painel *Payments & Reliability* no Grafana |
 | Observabilidade: `payments.traceparent` (migration 0007) para o worker continuar o trace do pedido; span `payment attempt` e `payment.provider` (timer por operação e desfecho; `UNCERTAIN` não é erro); `saga.payments.attempts{outcome}`; porta `PaymentTracing` sem tipos de telemetria na aplicação | ✅ Validado (`PaymentFlowIT.theWorkerContinuesTheTraceOfTheRequestThatCreatedThePayment`) |
-| Reconciliação com o provedor: decisões finais da última hora conferidas por consulta; divergência vira ERROR e *gauge*, **sem** mudar nada (`ReconcilePaymentsUseCase`) | ✅ Validado (`PaymentWorkerIT`) |
+| Reconciliação com o provedor: decisões finais da última hora conferidas por consulta; divergência vira ERROR e *gauge*, **sem** mudar nada; divergência de valor num `UNKNOWN` vira ERROR, contador e alerta (`ReconcilePaymentsUseCase`) | ✅ Validado (`PaymentWorkerIT`) |
 
 Não existe endpoint para **iniciar** pagamentos: o pagamento começa sempre a partir de `inventory.reserved` ([ADR-009](../docs/adr/ADR-009-simulated-payment-provider.md)). Detalhes: [arquitetura do Payments](../docs/architecture/payments-service.md).
 
@@ -58,7 +58,7 @@ Cenários de falha (somente nos perfis `demo` e `test`), escolhidos pelo prefixo
 | `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger e os cenários `sim-*`; sem perfil, ficam desligados |
 | `saga.payments.worker.*` | Intervalo (1s), lote (10), lease (30s) e `max-batches-per-poll` (50: um lote cheio é seguido de outro na hora, até esse número por ciclo) |
 | `saga.payments.unknown.*` | Reconciliação de `UNKNOWN`: 5s até 5 min; revisão manual depois de 30 min (sem virar recusa) |
-| `saga.payments.reconciliation.*` | A cada `interval` (1 min): atrasos depois de `overdue-after` (1 min) e conferência com o provedor na `check-window` (1 h, até 200), só de pagamentos finalizados há mais de `settle-lag` (1 min) |
+| `saga.payments.reconciliation.*` | A cada `interval` (1 min): atrasos depois de `overdue-after` (1 min) e conferência com o provedor na `check-window` (1 h, até `check-limit` = 2.000 por execução e `check-budget` = 30 s), só de pagamentos finalizados há mais de `settle-lag` (1 min) |
 | `PAYMENTS_DB_SOCKET_TIMEOUT_MS` | Timeout de socket do MySQL, padrão `30000` |
 
 ## Testes

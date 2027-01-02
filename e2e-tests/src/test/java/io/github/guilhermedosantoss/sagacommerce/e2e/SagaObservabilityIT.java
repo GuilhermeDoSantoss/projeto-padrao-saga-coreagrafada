@@ -320,8 +320,9 @@ class SagaObservabilityIT extends SagaEndToEndTest {
     }
 
     /**
-     * Waits until Jaeger returns the trace with at least these span names, and returns its spans. Jaeger v2 serves the
-     * trace over its API v3 in OTLP JSON (the v1 {@code /api/traces} endpoint no longer exists).
+     * Waits until Jaeger returns the whole trace, with at least these span names, and returns its spans. Each service
+     * exports its spans in its own batches, so a parent may arrive after its child: a partial trace is read again, and
+     * a context that was really lost never connects. Jaeger v2 serves the trace over its API v3 in OTLP JSON.
      */
     private static List<Span> awaitTrace(String traceId, Set<String> operations) {
         List<Span> trace = new ArrayList<>();
@@ -353,6 +354,7 @@ class SagaObservabilityIT extends SagaEndToEndTest {
                                 }));
                     });
                     assertThat(operationsOf(spans)).containsAll(operations);
+                    assertSingleConnectedTree(spans);
                     trace.clear();
                     trace.addAll(spans);
                 });

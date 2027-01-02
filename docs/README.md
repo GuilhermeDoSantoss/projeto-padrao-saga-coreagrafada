@@ -34,6 +34,7 @@
 | [testing/test-strategy.md](testing/test-strategy.md) | Pirâmide de testes, injeção de falhas e evidências |
 | [testing/E2E_SCENARIOS.md](testing/E2E_SCENARIOS.md) | Os 20 cenários de ponta a ponta, com estado, teste e evidência |
 | [testing/evidence/performance-baseline.md](testing/evidence/performance-baseline.md) | Benchmark reproduzível: método, ambiente, resultados e defeitos encontrados pela medição |
+| [testing/evidence/final-audit.md](testing/evidence/final-audit.md) | Auditoria final: instalação do zero, defeitos corrigidos, falhas na stack real, carga e riscos residuais |
 | [testing/evidence/final-review-pr2.md](testing/evidence/final-review-pr2.md) · [final-review-pr1.md](testing/evidence/final-review-pr1.md) | Revisões finais: segurança, arquitetura, dependências, performance, correções e gates |
 | [testing/evidence/audit-2026-12-15.md](testing/evidence/audit-2026-12-15.md) | Auditoria geral do repositório contra o System Design |
 | [testing/evidence/phase-1.md](testing/evidence/phase-1.md) a [phase-6.md](testing/evidence/phase-6.md) | Registros históricos de cada entrega: testes, execuções reais, exemplos e defeitos corrigidos |

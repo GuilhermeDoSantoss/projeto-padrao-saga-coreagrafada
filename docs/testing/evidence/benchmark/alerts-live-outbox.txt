@@ -1,0 +1,37 @@
+12:41:51 product 01a279b9-39fb-729c-bfa4-81e30e5b4eee; before: 
+12:41:51 kafka paused
+12:42:02 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: 
+12:42:17 age: inventory-service=0 orders-service=5 payments-service=0 | alerts: 
+12:42:32 age: inventory-service=0 orders-service=5 payments-service=0 | alerts: 
+12:42:47 age: inventory-service=0 orders-service=35 payments-service=0 | alerts: OutboxPublishRetrying[orders-service]=pending
+12:43:02 age: inventory-service=0 orders-service=35 payments-service=0 | alerts: OutboxPublishRetrying[orders-service]=pending
+12:43:17 age: inventory-service=0 orders-service=65 payments-service=0 | alerts: OutboxPublishRetrying[orders-service]=pending
+12:43:32 age: inventory-service=0 orders-service=65 payments-service=0 | alerts: OutboxPublishRetrying[orders-service]=pending
+12:43:47 age: inventory-service=0 orders-service=95 payments-service=0 | alerts: OutboxPublishRetrying[orders-service]=pending
+12:44:03 age: inventory-service=0 orders-service=95 payments-service=0 | alerts: OutboxPublishRetrying[orders-service]=pending
+12:44:18 age: inventory-service=0 orders-service=125 payments-service=0 | alerts: OutboxEventsWaiting[orders-service]=pending OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:44:33 age: inventory-service=0 orders-service=125 payments-service=0 | alerts: OutboxEventsWaiting[orders-service]=pending OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:44:48 age: inventory-service=0 orders-service=155 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=pending OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:45:03 age: inventory-service=0 orders-service=155 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=pending OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:45:18 age: inventory-service=0 orders-service=185 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:45:33 age: inventory-service=0 orders-service=185 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:45:48 age: inventory-service=0 orders-service=215 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:46:03 age: inventory-service=0 orders-service=215 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:46:19 age: inventory-service=0 orders-service=245 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:46:24 kafka unpaused (54 orders posted during the pause)
+12:46:39 age: inventory-service=0 orders-service=275 payments-service=0 | alerts: OrdersStalled[orders-service]=pending OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:46:54 age: inventory-service=0 orders-service=275 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:47:09 age: inventory-service=0 orders-service=305 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:47:24 age: inventory-service=0 orders-service=305 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:47:39 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxEventsWaiting[orders-service]=firing OutboxPublishRetrying[orders-service]=pending SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:47:54 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:48:09 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:48:24 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:48:39 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=pending SagaLatencyBudgetSlowBurn[-]=pending
+12:48:54 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending
+12:49:09 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending
+12:49:24 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending
+12:49:39 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending
+12:49:54 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending
+12:50:09 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending
+12:50:24 age: inventory-service=0 orders-service=0 payments-service=0 | alerts: OrdersStalled[orders-service]=firing OutboxPublishRetrying[orders-service]=firing SagaLatencyBudgetFastBurn[-]=firing SagaLatencyBudgetSlowBurn[-]=pending

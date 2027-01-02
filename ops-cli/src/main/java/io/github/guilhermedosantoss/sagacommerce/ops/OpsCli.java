@@ -55,7 +55,12 @@ public final class OpsCli {
                 .contains(command)) {
             return usage("unknown command " + command); // before connecting to the cluster
         }
-        String problem = unexpectedArguments(command, args);
+        String problem;
+        try {
+            problem = unexpectedArguments(command, args);
+        } catch (IllegalArgumentException ex) {
+            problem = ex.getMessage(); // an option without its value
+        }
         if (problem != null) {
             return usage(problem); // also before connecting: a typo must never widen a replay
         }
@@ -190,7 +195,6 @@ public final class OpsCli {
         return 0;
     }
 
-    /** Removes {@code name value} from the arguments and returns the value. */
     /**
      * Rejects anything a command would not consume. Without this check, a misspelt option was left over and ignored:
      * {@code replay dlt --recrod dlt:0:5 ...} replayed every eligible record instead of one (review finding F6).
@@ -221,12 +225,18 @@ public final class OpsCli {
         return null;
     }
 
+    /**
+     * Removes {@code name value} from the arguments and returns the value.
+     *
+     * @throws IllegalArgumentException if there is no value, or if it is another option: with an empty shell variable,
+     *     {@code --reason $REASON --dry-run} would otherwise drop the dry run and publish for real
+     */
     static Optional<String> option(List<String> args, String name) {
         int index = args.indexOf(name);
         if (index < 0) {
             return Optional.empty();
         }
-        if (index + 1 >= args.size()) {
+        if (index + 1 >= args.size() || args.get(index + 1).startsWith("--")) {
             throw new IllegalArgumentException(name + " needs a value");
         }
         String value = args.get(index + 1);

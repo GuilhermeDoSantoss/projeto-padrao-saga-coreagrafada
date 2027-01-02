@@ -11,7 +11,8 @@
 #   - Loki: log records of the three services carry the same trace id (Collector -> Loki over OTLP);
 #   - Prometheus: the three services are scraped, saga metrics have samples, p95 is computable, every rule of
 #     alerts.yml is loaded and evaluates without error;
-#   - Grafana: the three data sources are healthy and the four dashboards are provisioned.
+#   - Grafana: the three data sources are healthy, a trace opens and can be searched, and the four dashboards are
+#     provisioned.
 # Requires curl and jq. Exit code is non-zero if any check fails.
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -22,8 +23,8 @@ JAEGER="http://127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}"
 LOKI="http://127.0.0.1:${LOKI_HOST_PORT:-3100}"
 PROMETHEUS="http://127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}"
 COLLECTOR_HEALTH="http://127.0.0.1:${OTEL_HEALTH_HOST_PORT:-13133}"
-ORDERS="http://localhost:${SERVICE_PORT[orders-service]}"
-INVENTORY="http://localhost:${SERVICE_PORT[inventory-service]}"
+ORDERS="http://localhost:$(service_port orders-service)"
+INVENTORY="http://localhost:$(service_port inventory-service)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -66,7 +67,7 @@ create_product() { # price quantity
 }
 place_order() { # customer product quantity type
     curl -fsS -X POST "$ORDERS/api/v1/orders" -H 'Content-Type: application/json' \
-        -H "Idempotency-Key: obs-smoke-$(date +%s%N)" \
+        -H "Idempotency-Key: obs-smoke-$(date +%s)-$RANDOM$RANDOM" \
         -d "{\"customerId\":\"$1\",\"productId\":\"$2\",\"quantity\":$3,\"paymentType\":\"$4\"}" | jq -r .orderId
 }
 order_status() { curl -fsS "$ORDERS/api/v1/orders/$1" | jq -r .status; }
@@ -110,8 +111,11 @@ trace_has() { # order operation...
     done
 }
 trace_services() { jq -r '[.[].service] | unique | join(",")' "$OUT/$1.json"; }
-# every parent is in the trace and there is exactly one root (the POST): no hop lost the context
+# Every parent is in the trace and there is exactly one root (the POST): no hop lost the context. Each service exports
+# its spans in its own batches, so a parent may reach Jaeger after its child: the trace is read again until it is whole
+# (a context that was really lost never connects).
 trace_connected() {
+    trace_of "$1" || return 1
     jq -e '([.[].spanId]) as $ids | ([.[] | select(.parent == "")] | length == 1)
         and all(.[]; .parent == "" or (.parent as $p | $ids | index($p)))' "$OUT/$1.json" >/dev/null
 }
@@ -121,13 +125,13 @@ check "Jaeger: flow A trace has the steps of the three services" \
     "payment attempt" "payment provider authorize" order.confirm stock.confirm
 check "Jaeger: flow A trace spans orders, inventory and payments" \
     test "$(trace_services "$confirmed")" == "inventory-service,orders-service,payments-service"
-check "Jaeger: flow A trace is one connected tree" trace_connected "$confirmed"
+check "Jaeger: flow A trace is one connected tree" eventually 30 trace_connected "$confirmed"
 check "Jaeger: flow B trace has the rejection" \
     eventually 60 trace_has "$rejected" order.create stock.reserve order.cancel-on-rejection
 check "Jaeger: flow C trace has the compensation" \
     eventually 60 trace_has "$denied" "payment attempt" stock.release order.begin-cancellation \
     order.complete-cancellation
-check "Jaeger: flow C trace is one connected tree" trace_connected "$denied"
+check "Jaeger: flow C trace is one connected tree" eventually 30 trace_connected "$denied"
 trace_a="$(cat "$OUT/$confirmed.id" 2>/dev/null)"
 info "flow A trace id: ${trace_a:-<none>} (open $JAEGER/trace/${trace_a:-})"
 
@@ -182,6 +186,17 @@ check "Prometheus: no rule fails to evaluate" eventually 60 rules_healthy
 for uid in prometheus loki jaeger; do
     check "Grafana: data source $uid healthy" eventually 30 grafana "/api/datasources/uid/$uid/health"
 done
+# The health of the data source is not enough: the Jaeger plugin of Grafana 13.4 searches traces only through the v1
+# query API, which Jaeger removed in 2.21, and its health can be green while every search fails (PEND-F6-06).
+grafana_jaeger() { # query fields -> succeeds when Grafana returns rows
+    curl -fsS -u "admin:${GRAFANA_ADMIN_PASSWORD}" -H 'Content-Type: application/json' -X POST "$GRAFANA/api/ds/query" \
+        -d "{\"from\":\"now-1h\",\"to\":\"now\",
+             \"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"jaeger\",\"uid\":\"jaeger\"},$1}]}" |
+        jq -e '.results.A.frames[0].data.values[0] | length > 0' >/dev/null
+}
+check "Grafana: the flow A trace opens through the Jaeger data source" grafana_jaeger "\"query\":\"$trace_a\""
+check "Grafana: traces can be searched through the Jaeger data source" \
+    eventually 20 grafana_jaeger '"queryType":"search","service":"orders-service","limit":20'
 check "Grafana: four Saga Commerce dashboards provisioned" \
     test "$(grafana '/api/search?tag=saga-commerce' | jq 'length')" == "4"
 
@@ -228,7 +243,7 @@ while IFS=$'\t' read -r title expr; do
 done < <(dashboard_queries)
 check "Grafana dashboards: every Prometheus query is valid PromQL" test "$panels_invalid" -eq 0
 info "dashboard queries with data: $panels_with_data; without data yet: ${#panels_empty[@]}"
-for title in "${panels_empty[@]}"; do
+for title in ${panels_empty[@]+"${panels_empty[@]}"}; do
     info "  no data yet: $title"
 done
 

@@ -11,12 +11,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.hibernate.TransactionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -24,7 +26,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.ServletRequestBindingException;
@@ -94,9 +98,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key reused", ex.getMessage(), request);
     }
 
+    /**
+     * The database cannot serve the request now. {@code TransactionSystemException} is a failed commit or rollback: when
+     * the connection is lost inside a transaction, the rollback fails too and its exception replaces the original one.
+     */
     @ExceptionHandler({
         CannotCreateTransactionException.class,
+        TransactionSystemException.class,
         DataAccessResourceFailureException.class,
+        RecoverableDataAccessException.class,
         TransientDataAccessException.class
     })
     ResponseEntity<Object> handleDatabaseUnavailable(Exception ex, HttpServletRequest request) {
@@ -116,10 +126,22 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(response.getBody());
     }
 
+    /** Hibernate reports a rollback that failed because the connection is gone as a generic JPA system error. */
+    @ExceptionHandler(JpaSystemException.class)
+    ResponseEntity<Object> handleJpaSystemFailure(JpaSystemException ex, HttpServletRequest request) {
+        return ex.getCause() instanceof TransactionException
+                ? handleDatabaseUnavailable(ex, request)
+                : handleUnexpected(ex, request);
+    }
+
     @ExceptionHandler(RequestBodyTooLargeException.class)
     ResponseEntity<Object> handleBodyTooLarge(RequestBodyTooLargeException ex, HttpServletRequest request) {
-        return problem(
-                HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Request body too large", ex.getMessage(), request);
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(bodyTooLarge(ex, request.getRequestURI()));
+    }
+
+    private ProblemDetail bodyTooLarge(RequestBodyTooLargeException ex, String path) {
+        return build(
+                HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Request body too large", ex.getMessage(), path);
     }
 
     @ExceptionHandler(Exception.class)
@@ -152,6 +174,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof RequestBodyTooLargeException tooLarge) {
+                // the limit was crossed inside a field value: the JSON reader wraps the exception (A-F6)
+                return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(bodyTooLarge(tooLarge, path(request)));
+            }
+        }
         // the parser message may name internal classes: keep it in the log only
         log.debug("Unreadable request body: {}", ex.getMessage());
         return ResponseEntity.badRequest()

@@ -75,3 +75,13 @@ A decisão foi implementada sem mudança de direção. Detalhes e diagramas: [pa
   - Ele é reportado (`saga.payments.provider.unanswered`, WARN) quando sai da janela de conferência.
 - **Mensagens sanitizadas (achado A-F2):** o `last_error` público usa códigos estáveis; o detalhe fica só no log.
 - **Alerta:** `PaymentProviderUnclassifiedFailure` (`docs/operations/slos.md`).
+
+## Nota da auditoria final (2026-12-31)
+
+- **Divergência de valor sem aviso (achado C-1):** a consulta que descobre outro valor **dá certo**, então não gera `outcome="FAILED"`, e o alerta acima nunca disparava para ela. O log também não trazia os dois valores.
+  - Agora a porta `ProviderAnomalies` registra a divergência: log ERROR com o pagamento e os dois valores, contador `saga.payments.provider.amount.mismatches` e alerta `PaymentProviderAmountMismatch`.
+- **Conferência das decisões finais (achados C-2 e C-3):**
+  - Uma exceção inesperada do provedor conta como "sem resposta"; antes, ela abortava a execução inteira e congelava os *gauges*.
+  - O limite por execução passou de 200 para 2.000, com um orçamento de tempo (`check-budget`, 30 s). Com 200, o que passava de ~3 pagamentos/s saía da janela sem conferência e sem aviso.
+  - Pagamentos sem resposta usam no máximo metade do limite e do tempo, para um provedor que só expira em algumas chaves não parar a conferência das outras. O atraso aparece no *gauge* `saga.payments.provider.check.lag`, e um WARN cita o que sair da janela sem ser conferido.
+- **Referência do provedor (achado C-5):** `providerReference` é validada no domínio (1 a 64 caracteres). Uma referência maior que a coluna prenderia o pagamento em `PROCESSING`.

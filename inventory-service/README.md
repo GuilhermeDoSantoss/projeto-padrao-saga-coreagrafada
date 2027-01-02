@@ -6,7 +6,7 @@ Dono do **catálogo, dos preços, dos saldos de estoque e das decisões de reser
 
 | Item | Estado |
 |---|---|
-| Aplicação Spring Boot, health, liveness (com `outboxRelay`) e readiness | ✅ Validado |
+| Aplicação Spring Boot, health, liveness (com `outboxRelay` e `kafkaListeners`) e readiness | ✅ Validado |
 | Porta de gerenciamento (`INVENTORY_MANAGEMENT_PORT`, padrão `9082`): `health`, `info` e `prometheus`; a API escuta só em `127.0.0.1` (`SERVER_ADDRESS`) e responde 404 em `/actuator/**` | ✅ Validado (revisão final) |
 | Limite do corpo das requisições (`saga.http.max-request-body`, 16 KB): 413 `PAYLOAD_TOO_LARGE` | ✅ Validado (revisão final) |
 | Domínio: `Product`, `StockLevel`, `StockReservation`, `ReservationPolicy`, invariantes INV-01 a INV-04 | ✅ Validado (testes unitários) |
@@ -72,7 +72,7 @@ Contratos: [contracts/events](../contracts/README.md) e [catálogo de eventos](.
 ./mvnw -pl inventory-service -am verify
 ```
 
-59 testes unitários, de contrato e de arquitetura, e 50 de integração com PostgreSQL e Kafka reais (Testcontainers, auto-criação de tópicos desligada como no ambiente real):
+60 testes unitários, de contrato e de arquitetura, e 59 de integração com PostgreSQL e Kafka reais (Testcontainers, auto-criação de tópicos desligada como no ambiente real):
 
 | Classe | O que prova |
 |---|---|

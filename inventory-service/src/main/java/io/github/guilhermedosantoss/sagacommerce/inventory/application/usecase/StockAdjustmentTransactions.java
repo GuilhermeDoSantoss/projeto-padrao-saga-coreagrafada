@@ -33,18 +33,18 @@ public class StockAdjustmentTransactions {
     /** @throws IdempotencyKeyReusedException if the key was used with another payload */
     @Transactional(readOnly = true)
     public Optional<AdjustStockResult> findReplay(AdjustStockCommand command) {
-        return adjustments.findByKey(command.key()).map(record -> {
-            if (!record.fingerprint().equals(command.fingerprint())) {
-                throw new IdempotencyKeyReusedException(command.key());
-            }
-            return AdjustStockResult.of(record, true);
-        });
+        return recordedResult(command);
     }
 
     /**
      * Locks the balances, applies the delta and stores the adjustment in one transaction.
      *
+     * <p>The key is read again once the lock is held: a concurrent request with the same key may have committed while
+     * this one waited. Its effect is already in the balance, so without this check a removal that used the stock up
+     * would be answered as "insufficient stock" to the very client that made it.
+     *
      * @throws ProductNotFoundException if the product does not exist
+     * @throws IdempotencyKeyReusedException if the key was used with another payload
      * @throws io.github.guilhermedosantoss.sagacommerce.inventory.domain.stock.InsufficientStockException if the removal exceeds the available balance
      */
     @Transactional
@@ -52,6 +52,10 @@ public class StockAdjustmentTransactions {
         StockLevel stock = stockLevels
                 .lock(command.productId())
                 .orElseThrow(() -> new ProductNotFoundException(command.productId()));
+        Optional<AdjustStockResult> alreadyApplied = recordedResult(command);
+        if (alreadyApplied.isPresent()) {
+            return alreadyApplied.get();
+        }
         Instant now = clock.instant();
         stock.adjust(command.delta(), now);
         stockLevels.update(stock);
@@ -68,5 +72,14 @@ public class StockAdjustmentTransactions {
                 now);
         adjustments.add(record);
         return AdjustStockResult.of(record, false);
+    }
+
+    private Optional<AdjustStockResult> recordedResult(AdjustStockCommand command) {
+        return adjustments.findByKey(command.key()).map(record -> {
+            if (!record.fingerprint().equals(command.fingerprint())) {
+                throw new IdempotencyKeyReusedException(command.key());
+            }
+            return AdjustStockResult.of(record, true);
+        });
     }
 }

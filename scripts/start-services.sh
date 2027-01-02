@@ -18,26 +18,35 @@ MANAGEMENT_ADDRESS="$(management_address)"
 export MANAGEMENT_ADDRESS
 
 for service in "${targets[@]}"; do
-    [[ -n "${SERVICE_PORT[$service]:-}" ]] || die "unknown service: $service"
+    port="$(service_port "$service")" || die "unknown service: $service"
     jar="$(find "$REPO_ROOT/$service/target" -maxdepth 1 -name "$service-*.jar" ! -name '*-plain.jar' 2>/dev/null | head -1)"
     [[ -n "$jar" ]] || die "$service jar not found; run ./mvnw -DskipTests package first"
-    pid_file="$RUN_DIR/$service.pid"
-    if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
-        warn "$service already running (pid $(cat "$pid_file"))"
+    if pid="$(service_pid "$service")"; then
+        warn "$service already running (pid $pid)"
         continue
     fi
-    info "starting $service on port ${SERVICE_PORT[$service]} (management ${MANAGEMENT_ADDRESS}:${MANAGEMENT_PORT[$service]})"
-    nohup java "${java_opts[@]}" -jar "$jar" >"$RUN_DIR/$service.log" 2>&1 &
-    echo $! >"$pid_file"
+    # without this check, another copy of the service on the port would answer the readiness probe below
+    management_port="$(management_port "$service")"
+    for address in "127.0.0.1:$port" "$MANAGEMENT_ADDRESS:$management_port"; do
+        if port_in_use "${address%:*}" "${address##*:}"; then
+            die "$service cannot start: $address is already in use, by another program or by services started from" \
+                "another copy of this repository. Stop it, or choose another port in .env (see .env.example)"
+        fi
+    done
+    info "starting $service on port $port (management $MANAGEMENT_ADDRESS:$management_port)"
+    nohup java ${java_opts[@]+"${java_opts[@]}"} -jar "$jar" >"$RUN_DIR/$service.log" 2>&1 &
+    echo $! >"$RUN_DIR/$service.pid"
 done
 
 for service in "${targets[@]}"; do
     url="$(management_url "$service" /actuator/health/readiness)"
     for _ in $(seq 1 90); do
-        if curl -fsS "$url" >/dev/null 2>&1; then
+        # an answer counts only if it is this service that is still running
+        if curl -fsS "$url" >/dev/null 2>&1 && service_pid "$service" >/dev/null; then
             ok "$service is ready ($url)"
             continue 2
         fi
+        # not service_pid: right after the launch the command line of the new process does not name the jar yet
         if ! kill -0 "$(cat "$RUN_DIR/$service.pid")" 2>/dev/null; then
             tail -n 40 "$RUN_DIR/$service.log" >&2 || true
             die "$service exited during startup (see .run/$service.log)"

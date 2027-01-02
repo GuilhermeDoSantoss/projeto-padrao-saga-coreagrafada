@@ -43,9 +43,9 @@
 
 | Função | Tecnologias (versões em uso) |
 |---|---|
-| Linguagem e framework | Java 21 · Spring Boot 4.2.0 (Spring Framework 7.1) · Maven 3.10.3 multi-módulo |
+| Linguagem e framework | Java 21 · Spring Boot 4.2.1 (Spring Framework 7.1) · Maven 3.10.3 multi-módulo |
 | Mensageria | Apache Kafka 4.3.2 em modo KRaft · Spring Kafka 4.2 |
-| Persistência | MySQL 8.4.13 (Orders e Payments) · PostgreSQL 18.7 (Inventory) · Spring Data JPA e Spring JDBC · HikariCP · Liquibase 5.0.4 |
+| Persistência | MySQL 8.4.13 (Orders e Payments) · PostgreSQL 18.7 (Inventory) · Spring Data JPA e Spring JDBC · HikariCP · Liquibase 5.0.5 |
 | API | REST · OpenAPI (springdoc) · Problem Details (RFC 9457) · Bean Validation |
 | Contratos | JSON Schema 2020-12 para os 7 eventos, validados nos dois lados |
 | Testes | JUnit 6 · Mockito · Testcontainers (MySQL, PostgreSQL e Kafka reais) · ArchUnit · Awaitility |
@@ -221,7 +221,7 @@ flowchart LR
     LOG -. "OTLP/HTTP" .-> COL
     COL -. "traces" .-> JAE["Jaeger"]
     COL -. "logs" .-> LOKI["Loki"]
-    PROM["Prometheus<br/>37 regras"] -. "scrape" .-> MET
+    PROM["Prometheus<br/>38 regras"] -. "scrape" .-> MET
     GRAF["Grafana<br/>4 dashboards"] --> PROM
     GRAF --> LOKI
     GRAF --> JAE
@@ -259,9 +259,9 @@ Cada número abaixo vem de uma execução registrada, com o commit testado.
 
 | Verificação | Resultado | Onde |
 |---|---|---|
-| `./mvnw clean verify` (commit `ba06cf6`, 15/12/2026; repetido em `6823442` com o mesmo resultado) | **550 testes, 0 falhas**: 330 unitários e de arquitetura, 196 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-review-pr2.md#7-gate-executado) |
+| `./mvnw clean verify` (commit `22252a8`, 02/01/2027, num clone limpo) | **575 testes, 0 falhas**: 346 unitários e de arquitetura, 205 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-audit.md#8-revalidação-depois-das-atualizações-de-main-2027-01-02) |
 | Cenários de ponta a ponta | **19 de 20 validados**; o 20º (Redis) não se aplica, porque Redis não faz parte da v1 | [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
-| Smoke na stack Docker | Funcional **76/76** · observabilidade **34/34** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
+| Smoke na stack Docker | Funcional **76/76** · observabilidade **36/36** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
 | Análise estática | SpotBugs sem achados, Spotless, ArchUnit; cobertura JaCoCo informativa (76 % a 95 % das linhas, conforme o módulo) | [`ci.yml`](.github/workflows/ci.yml) |
 | Segurança | gitleaks no histórico, Dependency review, scanner OSV (0 avisos em 156 dependências de *runtime*) | [revisão de segurança](docs/testing/evidence/final-review-pr2.md#2-segurança-revisor-a) |
 | Regras de alerta | `promtool` (sintaxe e testes unitários), disparo e recuperação observados na stack real | [slos.md](docs/operations/slos.md#5-validação) |
@@ -279,7 +279,7 @@ A medição encontrou e corrigiu um gargalo real: o worker de pagamento limitava
 
 ## Como executar
 
-**Pré-requisitos:** Java 21, Docker com Compose v2, bash (Linux, macOS ou WSL), e `curl` e `jq` para os exemplos. O Maven é baixado pelo `./mvnw`. Os três serviços com o perfil `core` usam cerca de 1,4 GiB em repouso; o perfil `observability` é opcional e acrescenta cinco contêineres.
+**Pré-requisitos:** Java 21, Docker com Compose v2, bash (Linux, macOS ou WSL), e `curl` e `jq` para os exemplos. O Maven é baixado pelo `./mvnw`. Memória medida: cerca de 1,6 GiB só com o perfil `core` e os três serviços, 2,3 GiB com o `observability`, que é opcional. Isso é além do sistema, do Docker e da IDE: com 4 GB de RAM, use só o `core` (**não testado** nessa máquina).
 
 **1. Variáveis de ambiente.** Gera um `.env` local (ignorado pelo git) com senhas aleatórias:
 

@@ -2,6 +2,12 @@ package io.github.guilhermedosantoss.sagacommerce.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -112,7 +118,10 @@ class InventoryApiIT extends InventoryIntegrationTest {
         assertThat(reservation.getStatusCode().value()).isEqualTo(404);
         assertThat(reservation.getBody().get("code").asString()).isEqualTo("RESERVATION_NOT_FOUND");
         assertThat(get("/api/v1/products/not-a-uuid").getStatusCode().value()).isEqualTo(400);
-        assertThat(get("/api/v1/stock-reservations").getStatusCode().value()).isEqualTo(400);
+        ResponseEntity<JsonNode> noOrderId = get("/api/v1/stock-reservations");
+        assertThat(noOrderId.getStatusCode().value()).isEqualTo(400);
+        assertThat(noOrderId.getBody().get("code").asString()).isEqualTo("MISSING_PARAMETER");
+        assertThat(noOrderId.getBody().get("detail").asString()).contains("orderId");
     }
 
     /** A-F6: a valid body padded past the limit is refused before the stock is touched. */
@@ -125,6 +134,40 @@ class InventoryApiIT extends InventoryIntegrationTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(413);
         assertThat(response.getBody().get("code").asString()).isEqualTo("PAYLOAD_TOO_LARGE");
+        assertThat(balances(product)).containsExactly(3, 0, 0);
+    }
+
+    /** A-F6: chunked body whose limit is crossed inside a field value, where the JSON reader wraps the exception. */
+    @Test
+    void anOversizedFieldInAChunkedBodyIsRefusedWith413() throws Exception {
+        UUID product = createProduct("Chunked", 2_000, 3);
+        String body = "{\"delta\":5,\"reason\":\"" + "x".repeat(20 * 1024) + "\"}";
+
+        HttpResponse<String> response = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://localhost:" + port + adjustments(product)))
+                                .header("Idempotency-Key", "adjust-" + UUID.randomUUID())
+                                .header("Content-Type", "application/json")
+                                .POST(HttpRequest.BodyPublishers.ofInputStream(
+                                        () -> new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8))))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(413);
+        assertThat(response.body()).contains("PAYLOAD_TOO_LARGE");
+        assertThat(balances(product)).containsExactly(3, 0, 0);
+    }
+
+    /** PostgreSQL cannot store NUL in text: it is an invalid request, not an internal error. */
+    @Test
+    void aReasonWithControlCharactersIsAnInvalidRequest() {
+        UUID product = createProduct("Control characters", 2_000, 3);
+
+        ResponseEntity<JsonNode> response =
+                post(adjustments(product), "adjust-" + UUID.randomUUID(), "{\"delta\":1,\"reason\":\"a\\u0000b\"}");
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().get("code").asString()).isEqualTo("VALIDATION_FAILED");
         assertThat(balances(product)).containsExactly(3, 0, 0);
     }
 
@@ -178,6 +221,28 @@ class InventoryApiIT extends InventoryIntegrationTest {
     @Test
     void concurrentRequestsWithTheSameKeyApplyTheAdjustmentOnce() throws Exception {
         UUID product = createProduct("Concurrent adjust", 2_000, 0);
+
+        assertAppliedOnce(concurrentAdjustments(product, "{\"delta\":10,\"reason\":\"Initial load\"}"));
+
+        assertThat(balances(product)).containsExactly(10, 0, 0);
+    }
+
+    /**
+     * A removal that uses the stock up: the requests that lost the race find no balance left, and still have to get the
+     * winner's response. Answering "insufficient stock" would tell the client that a removal it made did not happen.
+     */
+    @Test
+    void concurrentRemovalsWithTheSameKeyNeverReportTheirOwnRemovalAsMissingStock() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            UUID product = createProduct("Concurrent removal " + round, 2_000, 10);
+
+            assertAppliedOnce(concurrentAdjustments(product, "{\"delta\":-10,\"reason\":\"Damaged\"}"));
+
+            assertThat(balances(product)).containsExactly(0, 0, 0);
+        }
+    }
+
+    private List<ResponseEntity<JsonNode>> concurrentAdjustments(UUID product, String body) throws Exception {
         String key = "concurrent-" + UUID.randomUUID();
         ExecutorService threads = Executors.newFixedThreadPool(6);
         try {
@@ -186,7 +251,7 @@ class InventoryApiIT extends InventoryIntegrationTest {
             for (int i = 0; i < 6; i++) {
                 calls.add(threads.submit(() -> {
                     start.await(10, TimeUnit.SECONDS);
-                    return post(adjustments(product), key, "{\"delta\":10,\"reason\":\"Initial load\"}");
+                    return post(adjustments(product), key, body);
                 }));
             }
             start.countDown();
@@ -194,20 +259,22 @@ class InventoryApiIT extends InventoryIntegrationTest {
             for (Future<ResponseEntity<JsonNode>> call : calls) {
                 responses.add(call.get(30, TimeUnit.SECONDS));
             }
-
-            assertThat(responses)
-                    .allSatisfy(r -> assertThat(r.getStatusCode().value()).isEqualTo(201));
-            assertThat(responses)
-                    .filteredOn(r -> "false".equals(r.getHeaders().getFirst("Idempotent-Replayed")))
-                    .hasSize(1);
-            assertThat(responses)
-                    .extracting(r -> r.getBody().get("adjustmentId").asString())
-                    .containsOnly(
-                            responses.getFirst().getBody().get("adjustmentId").asString());
-            assertThat(balances(product)).containsExactly(10, 0, 0);
+            return responses;
         } finally {
             threads.shutdownNow();
         }
+    }
+
+    private static void assertAppliedOnce(List<ResponseEntity<JsonNode>> responses) {
+        assertThat(responses).allSatisfy(r -> assertThat(r.getStatusCode().value())
+                .as(String.valueOf(r.getBody()))
+                .isEqualTo(201));
+        assertThat(responses)
+                .filteredOn(r -> "false".equals(r.getHeaders().getFirst("Idempotent-Replayed")))
+                .hasSize(1);
+        assertThat(responses)
+                .extracting(r -> r.getBody().get("adjustmentId").asString())
+                .containsOnly(responses.getFirst().getBody().get("adjustmentId").asString());
     }
 
     @Test

@@ -1,8 +1,11 @@
 package io.github.guilhermedosantoss.sagacommerce.messaging.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaBrokerHealthIndicator;
+import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaListenersHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.health.KafkaTopicsHealthIndicator;
 import io.github.guilhermedosantoss.sagacommerce.messaging.kafka.topic.TopicProvisioningScheduler;
 import java.time.Duration;
@@ -10,8 +13,11 @@ import java.util.Map;
 import org.apache.kafka.clients.admin.Admin;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.kafka.event.ConsumerStoppedEvent;
+import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.kafka.support.LoggingProducerListener;
 import org.springframework.kafka.support.ProducerListener;
 
@@ -37,6 +43,24 @@ class MessagingSupportAutoConfigurationTest {
                     assertThat(context).hasBean("kafkaBrokerHealthIndicator");
                     assertThat(context).hasSingleBean(KafkaBrokerHealthIndicator.class);
                     assertThat(context).hasSingleBean(KafkaTopicsHealthIndicator.class);
+                });
+    }
+
+    /** The indicator hears the consumer events through the application context, as in a running service. */
+    @Test
+    void aConsumerStoppedByAnErrorTurnsTheListenersHealthDown() {
+        runner.withConfiguration(AutoConfigurations.of(KafkaAutoConfiguration.class))
+                .withPropertyValues("spring.kafka.bootstrap-servers=localhost:1")
+                .run(context -> {
+                    var health = context.getBean("kafkaListenersHealthIndicator", KafkaListenersHealthIndicator.class);
+                    assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+                    var container = mock(MessageListenerContainer.class);
+                    given(container.getListenerId()).willReturn("orders-service.payments.denied");
+
+                    context.publishEvent(
+                            new ConsumerStoppedEvent(container, container, ConsumerStoppedEvent.Reason.ERROR));
+
+                    assertThat(health.health().getStatus()).isEqualTo(Status.DOWN);
                 });
     }
 

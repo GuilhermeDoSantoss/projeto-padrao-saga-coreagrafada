@@ -71,7 +71,7 @@ Mostrar o diagrama da §1 de [observability.md](observability.md).
 
 ## Parte 6 — Alertas (1 min)
 
-Prometheus → `/alerts`: 14 regras. Diferenciar limiares de regra de negócio (qualquer evento `PARKED`, qualquer
+Prometheus → `/alerts`: 38 regras. Diferenciar limiares de regra de negócio (qualquer evento `PARKED`, qualquer
 registro em DLT, pagamento em revisão manual) de limiares de demonstração (backlog, lag, p95).
 
 ## Fechamento

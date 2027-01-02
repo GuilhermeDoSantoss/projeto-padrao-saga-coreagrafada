@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts one PARKED outbox event back in the queue (PEND-F2-05, docs/operations/dlt-runbook.md).
-# A PARKED event is one the broker refused for good (for example, a missing topic or an oversized record).
+# A PARKED event is one the broker refused for good (for example, an oversized record or an invalid topic name; a
+# missing topic is retried by itself and never needs this script).
 # Requeue it only after fixing that cause. The relay publishes it again with the SAME eventId, so consumers that
 # already processed it discard it in their inbox: requeueing never produces a second business effect.
 #   scripts/outbox-requeue.sh <orders-service|inventory-service|payments-service> <event-id> "<reason>"

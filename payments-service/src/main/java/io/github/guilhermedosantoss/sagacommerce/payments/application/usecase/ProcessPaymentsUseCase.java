@@ -2,6 +2,7 @@ package io.github.guilhermedosantoss.sagacommerce.payments.application.usecase;
 
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentProviderPort;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentTracing;
+import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderAnomalies;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderCallException;
 import io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderStatus;
 import io.github.guilhermedosantoss.sagacommerce.payments.domain.payment.ProviderOperation;
@@ -35,17 +36,23 @@ public final class ProcessPaymentsUseCase {
     private final PaymentProviderPort provider;
     private final Clock clock;
     private final PaymentTracing tracing;
+    private final ProviderAnomalies anomalies;
 
     public ProcessPaymentsUseCase(PaymentAttemptTransactions transactions, PaymentProviderPort provider, Clock clock) {
-        this(transactions, provider, clock, PaymentTracing.NONE);
+        this(transactions, provider, clock, PaymentTracing.NONE, ProviderAnomalies.NONE);
     }
 
-    /** @param tracing continues the trace of the payment's request around each attempt (ADR-010) */
+    /**
+     * @param tracing continues the trace of the payment's request around each attempt (ADR-010)
+     * @param anomalies told about provider answers a person has to look at
+     */
     public ProcessPaymentsUseCase(
             PaymentAttemptTransactions transactions,
             PaymentProviderPort provider,
             Clock clock,
-            PaymentTracing tracing) {
+            PaymentTracing tracing,
+            ProviderAnomalies anomalies) {
+        this.anomalies = Objects.requireNonNull(anomalies, "anomalies");
         this.tracing = Objects.requireNonNull(tracing, "tracing");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.provider = Objects.requireNonNull(provider, "provider");
@@ -104,8 +111,11 @@ public final class ProcessPaymentsUseCase {
             if (attempt.operation() == ProviderOperation.RECONCILE) {
                 ProviderStatus status = provider.status(attempt.request().idempotencyKey());
                 if (status instanceof ProviderStatus.Found found) {
-                    if (found.amountCents() != attempt.request().amount().amountCents()) {
-                        // a decision for another amount is never accepted as this payment's decision (A-F3)
+                    long requested = attempt.request().amount().amountCents();
+                    if (found.amountCents() != requested) {
+                        // a decision for another amount is never accepted as this payment's decision (A-F3); the
+                        // amounts go to the log and the alert, not to last_error, which the API shows
+                        anomalies.amountMismatch(attempt.paymentId(), requested, found.amountCents());
                         return new AttemptResult.Failed(PROVIDER_AMOUNT_MISMATCH);
                     }
                     return new AttemptResult.Decided(found.decision());

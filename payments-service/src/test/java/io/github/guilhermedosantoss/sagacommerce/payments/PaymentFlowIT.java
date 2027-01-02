@@ -258,6 +258,14 @@ class PaymentFlowIT extends PaymentsIntegrationTest {
         assertThat(body.get("attempts")).hasSize(2);
         assertThat(body.get("attempts").get(0).get("result").asString()).isEqualTo("UNKNOWN");
         assertThat(missing).isEqualTo(404);
+        JsonNode noOrderId = client.get()
+                .uri("/api/v1/payments")
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (req, res) -> {})
+                .body(JsonNode.class);
+        assertThat(noOrderId.get("status").asInt()).isEqualTo(400);
+        assertThat(noOrderId.get("code").asString()).isEqualTo("MISSING_PARAMETER");
+        assertThat(noOrderId.get("detail").asString()).contains("orderId");
         assertThat(client.get()
                         .uri("/v3/api-docs")
                         .retrieve()

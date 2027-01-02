@@ -59,6 +59,9 @@ public final class EnvelopeReader {
         } catch (JacksonException | IllegalArgumentException ex) {
             throw new InvalidEventException("malformed envelope: " + reason(ex), ex);
         }
+        if (raw == null) { // the JSON literal null parses, to nothing
+            throw new InvalidEventException("the record value is the JSON literal null, not an envelope");
+        }
         if (!expectedEventType.equals(raw.eventType())) {
             throw new InvalidEventException(
                     "eventType " + raw.eventType() + " does not match topic " + expectedEventType);

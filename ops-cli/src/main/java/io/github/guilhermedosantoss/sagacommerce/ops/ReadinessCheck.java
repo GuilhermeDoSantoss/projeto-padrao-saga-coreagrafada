@@ -21,7 +21,7 @@ public interface ReadinessCheck {
         return () -> {};
     }
 
-    /** {@code GET <url>} must answer 200, e.g. {@code http://localhost:8082/actuator/health/readiness}. */
+    /** {@code GET <url>} must answer 200, e.g. {@code http://localhost:9082/actuator/health/readiness}. */
     static ReadinessCheck http(String url) {
         return () -> {
             HttpClient client = HttpClient.newBuilder()

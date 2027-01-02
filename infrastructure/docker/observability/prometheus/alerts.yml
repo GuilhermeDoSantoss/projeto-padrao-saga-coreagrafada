@@ -228,8 +228,8 @@ groups:
           description: "A defect for a person: nothing is compensated or charged again automatically. See the ERROR log 'Provider mismatch'."
 
       - alert: PaymentProviderUnclassifiedFailure
-        # A-F2/A-F3: the provider call failed in a way that is neither a decision nor a timeout (a defect or an amount
-        # recorded by the provider that differs from ours). The payment is held for manual review, never decided.
+        # A-F2: the provider call failed in a way that is neither a decision nor a timeout (a defect). The payment is
+        # held for manual review, never decided.
         # F2 pattern: the FAILED series is created on the first failure.
         expr: |
           sum by (service, operation) (increase(payment_provider_seconds_count{outcome="FAILED"}[15m])) > 0
@@ -240,7 +240,19 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.service }}: unclassified payment provider failure on {{ $labels.operation }}"
-          description: "The payment stays PROCESSING/UNKNOWN for manual review (no retry with another decision). The detail is in the ERROR log; the API only shows UNCLASSIFIED_PROVIDER_FAILURE or PROVIDER_AMOUNT_MISMATCH."
+          description: "The payment stays PROCESSING/UNKNOWN for manual review (no retry with another decision). The detail is in the ERROR log; the API only shows UNCLASSIFIED_PROVIDER_FAILURE."
+
+      - alert: PaymentProviderAmountMismatch
+        # A-F3: the provider holds a decision for the payment's key, but for another amount. The call itself succeeds, so
+        # no FAILED outcome is recorded; the counter exists from startup, so increase() sees its first increment. The
+        # worker asks again at most every 5 min, so the alert lasts until a person settles the payment.
+        expr: sum by (service) (increase(saga_payments_provider_amount_mismatches_total[15m])) > 0
+        keep_firing_for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}: the payment provider recorded another amount for a payment"
+          description: "The payment is held as UNKNOWN for manual review and is never decided or charged again automatically. The ERROR log 'Provider amount mismatch' has the payment and both amounts; the API only shows PROVIDER_AMOUNT_MISMATCH."
 
       - alert: StockInvariantViolated
         expr: max by (service) (saga_inventory_invariant_violations) > 0

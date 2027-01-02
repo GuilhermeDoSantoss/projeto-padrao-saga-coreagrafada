@@ -19,6 +19,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -62,7 +64,12 @@ class PaymentUseCasesTest {
                         return work.get();
                     }
                 };
-        ProcessPaymentsUseCase tracedWorker = new ProcessPaymentsUseCase(transactions, store, clock, recording);
+        ProcessPaymentsUseCase tracedWorker = new ProcessPaymentsUseCase(
+                transactions,
+                store,
+                clock,
+                recording,
+                io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.ProviderAnomalies.NONE);
         request.execute(command(UUID.randomUUID(), order(), 25_980));
 
         var summary = tracedWorker.runOnce(10, "worker-1", Duration.ofSeconds(30));
@@ -207,9 +214,20 @@ class PaymentUseCasesTest {
         String key = id.value().toString();
         store.providerRecords.put(key, new PaymentDecision.Approved("sim-other"));
         store.providerAmounts.put(key, 999_999L);
+        List<String> reported = new ArrayList<>();
+        ProcessPaymentsUseCase monitored = new ProcessPaymentsUseCase(
+                transactions,
+                store,
+                clock,
+                io.github.guilhermedosantoss.sagacommerce.payments.application.port.out.PaymentTracing.NONE,
+                (payment, requested, recorded) -> reported.add(payment.value() + ":" + requested + ":" + recorded));
 
         clock.advance(Duration.ofSeconds(5));
-        assertThat(worker.runOnce(10, "w1", LEASE)).isEqualTo(Map.of(AttemptFinish.UNKNOWN, 1));
+        assertThat(monitored.runOnce(10, "w1", LEASE)).isEqualTo(Map.of(AttemptFinish.UNKNOWN, 1));
+
+        assertThat(reported)
+                .as("a person must learn which payment and which amounts")
+                .containsExactly(key + ":25980:999999");
 
         Payment.Snapshot payment = store.payment(id).snapshot();
         assertThat(payment.status()).isEqualTo(PaymentStatus.UNKNOWN);

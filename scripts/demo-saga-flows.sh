@@ -10,9 +10,9 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 command -v jq >/dev/null || die "jq is required"
 
-ORDERS="http://localhost:${SERVICE_PORT[orders-service]}"
-INVENTORY="http://localhost:${SERVICE_PORT[inventory-service]}"
-PAYMENTS="http://localhost:${SERVICE_PORT[payments-service]}"
+ORDERS="http://localhost:$(service_port orders-service)"
+INVENTORY="http://localhost:$(service_port inventory-service)"
+PAYMENTS="http://localhost:$(service_port payments-service)"
 run="demo-$(date +%s)"
 
 create_product() { # name, price in cents, initial quantity -> productId

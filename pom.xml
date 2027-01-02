@@ -49,7 +49,7 @@
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <!-- ADR-010: OTLP log export. The instrumentation line 2.34.x depends on OpenTelemetry API 1.68.0, the
-             version managed by Spring Boot 4.2.0, so upgrade it only together with Boot's OpenTelemetry line. The
+             version managed by Spring Boot 4.2.x, so upgrade it only together with Boot's OpenTelemetry line. The
              "-alpha" suffix marks this library module as not yet stable upstream (configuration and emitted attributes
              may change between minor releases). It is pinned here and guarded in CI by OpenTelemetryLogExportIT (the
              real logback-spring.xml, trace correlation and MDC capture) and end to end by observability-smoke.sh. -->
@@ -57,7 +57,8 @@
         <!-- Security patches of compression codecs that kafka-clients 4.4.0 brings at runtime (OSV scan, final review):
              snappy-java 1.1.10.7 -> GHSA-gwq9-9ffj-mvrv, GHSA-q233-g92q-qxp6 (high), GHSA-xqrx-qh46-34m7;
              lz4-java 1.11.2 -> GHSA-mcr4-qmvw-px4g (high), GHSA-gm45-99xc-r7wv, GHSA-343h-94h5-c4wr.
-             Patch releases of the same lines; drop the pins once kafka-clients depends on these versions or later. -->
+             The pins are at or above the first fixed versions (snappy-java 1.1.10.9, lz4-java 1.11.4); drop them once
+             kafka-clients depends on those versions or later. -->
         <snappy-java.version>1.1.10.13</snappy-java.version>
         <lz4-java.version>1.16.0</lz4-java.version>
     </properties>

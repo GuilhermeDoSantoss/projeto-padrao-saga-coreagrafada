@@ -15,19 +15,26 @@ import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.Plac
 import io.github.guilhermedosantoss.sagacommerce.orders.application.usecase.PlaceOrderUseCase;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderId;
 import io.github.guilhermedosantoss.sagacommerce.orders.domain.order.OrderStatus;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.http.MediaType;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 
 /** HTTP contract of the Orders API: status codes, headers and RFC 9457 bodies. */
 @WebMvcTest(OrderController.class)
@@ -156,6 +163,40 @@ class OrderControllerTest {
         assertProblem(result, 503, "SERVICE_UNAVAILABLE");
         assertThat(result).hasHeader("Retry-After", "5");
         assertThat(result).bodyJson().extractingPath("$.detail").asString().doesNotContain("Connection");
+    }
+
+    /**
+     * A connection lost inside the transaction: the rollback fails too and its exception replaces the original one.
+     * Still a database outage, so the client must get 503 and the hint to retry with the same key, never a 500.
+     */
+    @ParameterizedTest
+    @MethodSource("connectionLostInsideTheTransaction")
+    void aConnectionLostInsideTheTransactionIsAlso503(RuntimeException lost) {
+        given(placeOrder.execute(any())).willThrow(lost);
+
+        MvcTestResult result = post("key-00000001", BODY);
+
+        assertProblem(result, 503, "SERVICE_UNAVAILABLE");
+        assertThat(result).hasHeader("Retry-After", "5");
+        assertThat(result).bodyJson().extractingPath("$.detail").asString().contains("same Idempotency-Key");
+    }
+
+    static Stream<RuntimeException> connectionLostInsideTheTransaction() {
+        SQLException closed = new SQLException("Connection is closed");
+        return Stream.of(
+                new JpaSystemException(
+                        new org.hibernate.TransactionException("Unable to rollback against JDBC Connection", closed)),
+                new TransactionSystemException("Could not commit JPA transaction", closed),
+                new RecoverableDataAccessException("Communications link failure", closed));
+    }
+
+    /** Other JPA failures are defects of the service, not an outage: a retry would not help. */
+    @Test
+    void anyOtherJpaFailureIsStill500() {
+        given(placeOrder.execute(any()))
+                .willThrow(new JpaSystemException(new org.hibernate.HibernateException("mapping")));
+
+        assertProblem(post("key-00000001", BODY), 500, "INTERNAL_ERROR");
     }
 
     @Test

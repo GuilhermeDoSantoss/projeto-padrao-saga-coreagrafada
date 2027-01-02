@@ -68,7 +68,7 @@ Um evento atrasado que contradiz um estado final (por exemplo, `payments.authori
 | `ORDERS_DB_SOCKET_TIMEOUT_MS` | Timeout de socket do MySQL, padrão `30000` |
 | `SPRING_PROFILES_ACTIVE` | `demo` liga o Swagger; sem perfil, fica desligado |
 
-A liveness considera `livenessState` e `outboxRelay` (um relay parado por erro fatal da JVM derruba a liveness, e o orquestrador reinicia o processo). A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de propósito: o serviço continua aceitando pedidos com o broker indisponível, e o outbox publica quando ele volta (validado por `KafkaOutageIT` e `OrderOutboxResilienceIT`).
+A liveness considera `livenessState`, `outboxRelay` e `kafkaListeners` (um relay ou consumidor parado por erro fatal da JVM derruba a liveness, e o orquestrador reinicia o processo). A readiness considera apenas `readinessState` e `db`. O Kafka fica de fora de propósito: o serviço continua aceitando pedidos com o broker indisponível, e o outbox publica quando ele volta (validado por `KafkaOutageIT` e `OrderOutboxResilienceIT`).
 
 ## Estrutura
 
