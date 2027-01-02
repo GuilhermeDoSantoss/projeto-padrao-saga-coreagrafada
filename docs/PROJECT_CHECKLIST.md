@@ -8,10 +8,10 @@
 |---|---|
 | Projeto | **Saga Commerce — Distributed Order Processing** |
 | Repositório | [GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada) |
-| Última atualização | 2027-01-02 (#53 integrado, #45 fechado sem merge, validação final de `main` `acf048a` e correção da varredura de dependências) |
+| Última atualização | 2027-01-02 (#54 integrado, validação de `main` `74f335c` e sincronização do README) |
 | Branch de referência | `main` |
-| Commit de referência | [`acf048a`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/acf048a) (`main`: auditoria final, [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53), sobre a revisão final completa, [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43), e as atualizações do Dependabot [#46](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/46), [#47](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/47), [#48](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/48), [#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49), [#50](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/50), [#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51) e [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52); CI de push verde no run [53257280368](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53257280368)) |
-| Branch de trabalho atual | `claude/fix-dependency-scan-clean-clone` (a partir de `main` `acf048a`): correção da varredura de dependências, um único PR contra `main` |
+| Commit de referência | [`74f335c`](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/commit/74f335c) (`main`: varredura de dependências, [#54](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/54), sobre a auditoria final, [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53), sobre a revisão final completa, [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43), e as atualizações do Dependabot [#46](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/46), [#47](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/47), [#48](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/48), [#49](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/49), [#50](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/50), [#51](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/51) e [#52](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/52); CI de push verde no run [53302723027](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53302723027)) |
+| Branch de trabalho atual | `claude/readme-sync-final` (a partir de `main` `74f335c`): sincronização do README, só documentação, um único PR contra `main` |
 | Branch padrão no GitHub | **`main`** (API `default_branch=main`, conferido de novo no início da Fase 5) |
 | Status global | **Revisão final integrada em `main`** (550 testes) · **Auditoria final integrada em `main`: 21 defeitos corrigidos, nenhum crítico**, e mais 3 de scripts e de teste na revalidação · **validação final em clone limpo (Linux) aprovada**, 575 testes · E2E **19 de 20** validados + 5 de observabilidade · **`main` protegida** (ruleset `main-protection`, sem bypass) · vídeo legendado produzido, **publicação no README pendente** (upload pelo responsável) |
 | Prazo-alvo | **28/02/2027** |
@@ -20,6 +20,7 @@
 
 ## 2. Resumo executivo
 
+- **Validação de `main` `74f335c` e README sincronizado** (2027-01-02). Clone limpo, README na ordem, 575 testes, smokes 76/76 e 36/36, falhas reais e consistência final conferida nos três bancos ([final-audit.md §10](testing/evidence/final-audit.md)). No README: baseline no commit validado, uso e códigos de saída da varredura de dependências, tempo até a DLT (130 s a 171 s), cobertura e descrição das CVEs das imagens. Sem mudança de código.
 - **Varredura de dependências corrigida** (2027-01-02). `scripts/check-dependency-vulnerabilities.sh` falhava em clone limpo: o módulo irmão `messaging-support` só era encontrado se um `mvn install` anterior o tivesse deixado no repositório local. A revisão achou também quatro situações em que o script responderia "sem vulnerabilidades" sem ter olhado tudo. Corrigido com teste de regressão no CI. Resultado em clone limpo: 156 dependências de *runtime* nos 6 módulos, **0 avisos**. Detalhes em [final-audit.md §9](testing/evidence/final-audit.md).
 - **Validação final de `main` `acf048a`** (2027-01-02). Clone limpo com usuário novo e o README na ordem, sem passo manual: 575 testes, smokes 76/76 e 36/36, três desfechos conferidos nos bancos. Só em Linux (PEND-FA-01).
 - **PRs #45, #51 e #53: diagnóstico e revalidação** (2027-01-02). Detalhes em [final-audit.md §8](testing/evidence/final-audit.md).
@@ -216,7 +217,7 @@
 
 ### Próximos passos, em ordem de prioridade
 
-1. **Responsável:** integrar o PR da varredura de dependências depois dos 4 checks; escolher a licença (PEND-GOV-04; recomendação: Apache-2.0); decidir a limpeza de branches (PEND-GOV-07).
+1. **Responsável:** integrar o PR de sincronização do README depois dos 4 checks; escolher a licença (PEND-GOV-04; recomendação: Apache-2.0); decidir a limpeza de branches (PEND-GOV-07).
 2. **Publicação do vídeo (P7-20):** upload do MP4 legendado pelo responsável e inclusão no README; até **28/02/2027**.
 3. **Validação em outros ambientes** (PEND-FA-01) e baixa severidade, sem prazo obrigatório: PEND-F7-02 a PEND-F7-05; PEND-F7-06 a cada *patch* novo das imagens.
 
@@ -536,6 +537,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | PEND-F7-05 | Métrica de atraso de consumo (tempo entre a publicação e o processamento) (revisão C, N6) | Baixa | Pós-v1 | ⚪ NÃO INICIADO | O *lag* em registros e o atraso do outbox existem |
 | PEND-F7-06 | CVEs de pacotes do sistema e de binários auxiliares nas imagens de terceiros (Trivy: Kafka, Grafana, Jaeger, MySQL, PostgreSQL, Kafka UI) | Média | Contínuo | 🟡 RISCO ACEITO para a demo local (portas em `127.0.0.1`); reavaliado em 2026-12-31 com a base do dia ([final-audit.md](testing/evidence/final-audit.md) §6). Jaeger 2.20.0 medido de novo em 2027-01-02: 51 HIGH e 0 CRITICAL, todos com correção publicada, mas só em versões incompatíveis (PEND-F6-06) | Revisar a cada *patch* novo das linhas fixadas |
 | PEND-FA-01 | Executar o README em macOS, em Windows/WSL e numa máquina com 4 GB | Média | Pós-auditoria | 🟢 IMPLEMENTADO / NÃO VALIDADO: bash 3.2 real e rede do Docker Desktop simulada, só em Linux | Rodar os passos 1 a 5 do README numa máquina de cada tipo e registrar o resultado |
+| PEND-FA-02 | Higiene achada na auditoria do README: `scripts/benchmark/__pycache__/*.pyc` versionado e fora do `.gitignore`; lista de módulos sem `ops-cli` em `infrastructure-and-capacity.md` §5; tempo até a DLT (147 s a 171 s) desatualizado em `roteiros-video.md` | Baixa | Pós-auditoria | ⚪ NÃO INICIADO | Sem efeito na execução. Fica fora do PR do README para não misturar assuntos |
 | PEND-F6-07 | Fragilidade de *timing* do portão de prontidão sob carga (F6-D08) | Baixa | 7 | ✅ investigado: sem carga concorrente, 9/9 nos dois gates; o portão falha fechado (seguro). Mantido como risco de ambiente | Ver phase-6.md §6 |
 
 ### Fase 7 — Revisão final de engenharia e portfólio
@@ -618,7 +620,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 |---|---|
 | ✅ Concluídas e validadas | Fases 0 a 6, revisão final em 3 PRs; auditoria final (em `main` `acf048a`, CI verde); validação final em clone limpo; auditoria geral; branch padrão = `main`; proteção de `main` ativa; JSON Schemas 7/7; perfis Spring; *Dependency review* |
 | 🔵 Em andamento | Correção da varredura de dependências: PR em revisão no GitHub; vídeo produzido, publicação no README pendente |
-| ⚪ Pendentes | P7-20 (publicação do vídeo); PEND-FA-01; PEND-F7-02 a F7-06 (baixa severidade) |
+| ⚪ Pendentes | P7-20 (publicação do vídeo); PEND-FA-01; PEND-FA-02 e PEND-F7-02 a F7-06 (baixa severidade) |
 | 🔴 Bloqueadas (decisão do responsável) | Licença (PEND-GOV-04); apagar branches antigos (PEND-GOV-07) |
 
 ## 7. Quality gates
@@ -684,6 +686,7 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | **Revisão final, PR 3** — stack real | Claude Code (volumes novos, perfis `demo,observability`) | Smoke funcional **76/76**; observabilidade **34/34**; `demo-saga-flows.sh` A/B/C conferidos (saldo `{3,0,0}` → `{2,0,1}`); `demo-long-outage.sh`: DLT em 152 s, nada reprocessa sozinho, 1 replay auditado → `CONFIRMED`, segundo replay publica 0 |
 | **Revisão final, PR 3** — estáticos e documentação | Claude Code | shellcheck e actionlint 0; `docker compose config` (núcleo e `observability`); `check-alert-rules.sh` aprovado; OSV 156 dependências, 0 avisos; gitleaks antes de cada commit; links relativos 0 quebrados; Mermaid 16 blocos renderizados, 0 falhas; SVGs gerados e renderizados para conferência |
 | **Auditoria final** — revalidação sobre `main` `eda1fa7` (commit `22252a8`) | Claude Code (clone limpo e stack Compose) | `./mvnw clean verify`: **575 testes, 0 falhas** (346 + 205 + 24 E2E), SpotBugs 0; smoke funcional **76/76** e de observabilidade **36/36**; três desfechos; DLT com 1 replay manual auditado; scripts em bash 5.2 e 3.2; 2027-01-02T05:33:18Z | ✅ |
+| **Validação de `main` `74f335c`** | Claude Code (clone limpo e stack Compose) e GitHub Actions ([53302723027](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53302723027)) | **575 testes, 0 falhas** nos dois ambientes; smokes **76/76** e **36/36**; três desfechos, DLT e 7 exercícios de falha; varredura com saídas 0, 1 e 2 ([final-audit.md §10](testing/evidence/final-audit.md)); 2027-01-02 | ✅ |
 | **Baseline atual** — CI de push de `main` (`3672149`) | GitHub Actions | [49465146514](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49465146514): **426 testes** (234 + 174 + 18 E2E), SpotBugs 0, gitleaks verde | ✅ |
 | **Fase 2** — CI do PR #17 | GitHub Actions (head `fa6b9f9`) | Push [49230509850](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230509850): success em todos os jobs. PR [49230516137](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/49230516137): gitleaks, build (29+55+3+3 testes) e integração (22+25+13+9) com success; *Dependency review* com failure: "Dependency graph is not enabled" | ✅ (jobs de código) · 🔴 Dependency review |
 | Smoke test (stack completa, Fase 1) | Claude Code | 27/27, 2026-12-14T05:28:35Z | ✅ |
@@ -757,7 +760,8 @@ Entregas **obrigatórias**, reafirmadas pelo responsável em 2026-12-15. Evidên
 | [#43](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/43) Revisão final, PR 3: apresentação do portfólio | `claude/final-portfolio-presentation` → `main` | Integrado (2026-12-15T19:12:57Z, `bada129`) | — |
 | [#44](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/44) Projeto do vídeo técnico de 5 minutos | `claude/video-presentation` → `main` | **Fechado sem merge** por decisão do responsável: o projeto de renderização não entra em `main` | — |
 | [#53](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/53) Auditoria final de engenharia e de execução local | `claude/final-audit-fixes` → `main` | Integrado pelo responsável (2027-01-02T05:59:44Z; árvore idêntica ao head `0987b8f`) depois dos 4 checks verdes; push de `main` verde nos 3 jobs ([53257280368](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53257280368)) | `acf048a` |
-| Varredura de dependências em clone limpo | `claude/fix-dependency-scan-clean-clone` → `main` | Aberto contra `main` nesta entrega. Não integrado | — |
+| [#54](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/54) Varredura de dependências em clone limpo | `claude/fix-dependency-scan-clean-clone` → `main` | Integrado pelo responsável (2027-01-02T13:17:33Z; árvore idêntica ao head `5e2cf51`) depois dos 4 checks verdes; push de `main` verde nos 3 jobs ([53302723027](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53302723027)) | `74f335c` |
+| Sincronização do README | `claude/readme-sync-final` → `main` | Aberto contra `main` nesta entrega. Não integrado | — |
 
 ### 9.2. PRs do Dependabot — análise
 

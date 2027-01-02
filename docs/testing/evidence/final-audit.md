@@ -284,3 +284,29 @@ No escopo `runtime` de hoje, nenhuma dessas situações acontece. No escopo `tes
 **Conferência independente:** as bibliotecas dentro dos quatro jars executáveis (138 no Orders, 118 no Inventory, 117 no Payments e 10 no `ops-cli`) foram comparadas com as listas. Todas são verificadas, com uma exceção: `spring-boot-jarmode-tools` 4.2.1, que o plugin do Spring Boot acrescenta ao empacotar e que não é dependência do projeto. Nenhum aviso da base cita esse artefato.
 
 A base do OSV muda todo dia: "0 avisos" vale para a data da medição.
+
+## 10. Validação de `main` `74f335c` (2027-01-02)
+
+O [#54](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/54) foi integrado às 13:17:33Z (merge `74f335c`). A árvore de `main` é idêntica à do head aprovado do PR (`9bf7574b`), que é o conteúdo validado abaixo. Ambiente: Ubuntu 24.04.5, 4 vCPUs, 15 GiB, OpenJDK 21.0.13, Docker 29.9.3 com armazenamento vazio, Compose v5.7.1, usuário novo, clone do GitHub e `~/.m2` vazio.
+
+| Verificação | Resultado |
+|---|---|
+| CI de push de `main` ([53302723027](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53302723027)) | 3 jobs verdes; `./mvnw verify` inteiro: **575 testes, 0 falhas, 0 ignorados** |
+| `verify` local, em duas metades complementares e simultâneas (módulos; E2E) | 346 unitários e de arquitetura + 205 de integração; 24 E2E. **575, 0 falhas, 0 ignorados** |
+| SpotBugs · Spotless · ArchUnit | 0 achados nos 5 módulos · sem violações · 19 regras aprovadas |
+| JaCoCo, linhas (informativo) | 77,7 % (`ops-cli`) a 94,8 % (Inventory) |
+| README na ordem: passos 1 a 3, 5 e 7 a 9 (o 6 só lista portas; o 4 são as linhas de `verify` acima) | todos com saída 0, sem passo manual |
+| Smoke funcional · de observabilidade | **76/76** · **36/36** |
+| Três desfechos | estados e saldos conferidos por SQL nos três bancos |
+| `scripts/demo-long-outage.sh` | DLT em 130 s; nada reprocessado sozinho; 1 replay **manual** e auditado → `CONFIRMED`; o segundo publica 0 |
+| Falhas na stack real | Kafka, MySQL, PostgreSQL e telemetria parados; `kill -9` com 20 pedidos em andamento; reinício da máquina simulado; eventos duplicados e atrasado. Todas as conferências aprovadas |
+| Provedor simulado | 4 cenários de `UNKNOWN`, todos resolvidos pela consulta de reconciliação, com 1 transação no provedor em cada |
+| Concorrência | 40 pedidos para 3 unidades: 3 confirmados; mesma `Idempotency-Key` 10 vezes ao mesmo tempo: 1 pedido |
+| Consistência no fim de tudo | 114 pedidos, todos em estado final; 57 confirmados = 57 pagamentos autorizados = 57 reservas confirmadas; 7 recusas = 7 reservas devolvidas; nenhum pedido com 2 pagamentos; Outbox toda `SENT`; 0 unidades reservadas e 60 vendidas (3 dos 57 pedidos eram de 2 unidades) |
+| `check-dependency-vulnerabilities.sh` em clone limpo | saída **0**: 156 dependências, 0 avisos · saída **1** com `snappy-java` 1.1.10.3: 5 avisos · saída **2** com escopo inválido e com a base inacessível |
+| Testes de scripts, regras de alerta, actionlint, gitleaks, `docker compose config` | aprovados; gitleaks em 210 commits, sem achados |
+| ShellCheck | só o aviso SC2034 de `scripts/lib.sh`, que existe para ser carregado por outros scripts |
+
+**Imagens Docker** (Trivy 0.77.0, base de 2026-12-31, HIGH + CRITICAL): Kafka 30, MySQL 44, PostgreSQL 117, Grafana 13.4.1 98, Jaeger 2.20.0 51, Prometheus 12, Loki 5, Collector 0. São os números da seção 6, com o Grafana já na 13.4.1. Não têm relação com as 156 dependências Java: 33 dos 51 do Jaeger estão em componentes Go do próprio binário, não no sistema operacional.
+
+**Limites:** só Linux. macOS, Windows/WSL2, Docker Desktop e uma máquina de 4 GB continuam sem validação (PEND-FA-01). O resultado vale para os critérios executados e não prova a ausência de outros defeitos.
