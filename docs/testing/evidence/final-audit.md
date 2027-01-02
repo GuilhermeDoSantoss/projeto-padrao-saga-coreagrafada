@@ -281,4 +281,6 @@ No escopo `runtime` de hoje, nenhuma dessas situações acontece. No escopo `tes
 | Prova positiva: `snappy-java` trocado por 1.1.10.3 numa cópia | 156 | 7.493 | **5** (4 HIGH) | 1 |
 | Base do OSV inacessível | — | — | — | 2 |
 
+**Conferência independente:** as bibliotecas dentro dos quatro jars executáveis (138 no Orders, 118 no Inventory, 117 no Payments e 10 no `ops-cli`) foram comparadas com as listas. Todas são verificadas, com uma exceção: `spring-boot-jarmode-tools` 4.2.1, que o plugin do Spring Boot acrescenta ao empacotar e que não é dependência do projeto. Nenhum aviso da base cita esse artefato.
+
 A base do OSV muda todo dia: "0 avisos" vale para a data da medição.
