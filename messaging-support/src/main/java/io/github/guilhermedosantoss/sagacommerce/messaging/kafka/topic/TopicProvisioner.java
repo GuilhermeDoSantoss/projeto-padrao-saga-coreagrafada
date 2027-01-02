@@ -14,6 +14,7 @@ import org.apache.kafka.clients.admin.CreateTopicsResult;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.errors.TopicExistsException;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 
 /**
  * Creates missing owned topics and reports drift on existing ones.
@@ -22,6 +23,8 @@ import org.apache.kafka.common.errors.TopicExistsException;
  * key-to-partition mapping and break per-order ordering, so drift is only reported.
  */
 public final class TopicProvisioner {
+
+    private static final Duration UNKNOWN_TOPIC_PAUSE = Duration.ofMillis(100);
 
     private final Admin admin;
     private final Duration timeout;
@@ -84,10 +87,8 @@ public final class TopicProvisioner {
     }
 
     private List<String> detectDrift(List<TopicSpec> specs) {
-        Map<String, TopicDescription> descriptions = await(
-                admin.describeTopics(specs.stream().map(TopicSpec::name).toList())
-                        .allTopicNames(),
-                "describe topics");
+        Map<String, TopicDescription> descriptions =
+                describe(specs.stream().map(TopicSpec::name).toList());
         List<String> drift = new ArrayList<>();
         for (TopicSpec spec : specs) {
             TopicDescription description = descriptions.get(spec.name());
@@ -99,6 +100,35 @@ public final class TopicProvisioner {
             }
         }
         return List.copyOf(drift);
+    }
+
+    /**
+     * The controller confirms a creation before the broker that answers this request has applied it, so
+     * a topic that exists can still be unknown for a moment. Only that answer is asked again, and only
+     * until the timeout.
+     */
+    private Map<String, TopicDescription> describe(List<String> topics) {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (true) {
+            try {
+                return await(admin.describeTopics(topics).allTopicNames(), "describe topics");
+            } catch (TopicProvisioningException ex) {
+                boolean unknownYet = ex.getCause() instanceof UnknownTopicOrPartitionException;
+                if (!unknownYet || System.nanoTime() - deadline >= 0) {
+                    throw ex;
+                }
+            }
+            pause();
+        }
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(UNKNOWN_TOPIC_PAUSE);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new TopicProvisioningException("interrupted while waiting for a new topic", ex);
+        }
     }
 
     private <T> T await(KafkaFuture<T> future, String operation) {

@@ -310,3 +310,22 @@ O [#54](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/p
 **Imagens Docker** (Trivy 0.77.0, base de 2026-12-31, HIGH + CRITICAL): Kafka 30, MySQL 44, PostgreSQL 117, Grafana 13.4.1 98, Jaeger 2.20.0 51, Prometheus 12, Loki 5, Collector 0. São os números da seção 6, com o Grafana já na 13.4.1. Não têm relação com as 156 dependências Java: 33 dos 51 do Jaeger estão em componentes Go do próprio binário, não no sistema operacional.
 
 **Limites:** só Linux. macOS, Windows/WSL2, Docker Desktop e uma máquina de 4 GB continuam sem validação (PEND-FA-01). O resultado vale para os critérios executados e não prova a ausência de outros defeitos.
+
+## 11. Criação dos tópicos do Kafka (2027-01-02)
+
+**Sintoma.** `TopicProvisionerIT.reportsDriftWithoutModifyingAnExistingTopic` falhou no CI do [#55](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/pull/55), que só muda documentação ([run 53305367301](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/runs/53305367301)): `describe topics failed`, causa `UnknownTopicOrPartitionException`. O job do evento de PR, no mesmo commit, passou. O mesmo aviso apareceu uma vez nos testes locais da seção 10, no Payments, que se recuperou sozinho.
+
+**Causa.** O controlador do Kafka confirma a criação antes de o broker que responde à consulta seguinte aplicar a mudança. `TopicProvisioner` cria e logo descreve os tópicos; nesse intervalo recebia "tópico desconhecido" e desistia.
+
+**Efeito nos serviços.** Baixo: um aviso no log e nova tentativa depois de 1 s. Os eventos esperam no Outbox até o tópico existir.
+
+**Correção.** Só essa resposta é consultada de novo, a cada 100 ms, até o tempo limite que já existia. Qualquer outro erro continua sendo informado na primeira resposta, e tópicos existentes continuam sem ser modificados.
+
+| Verificação | Resultado |
+|---|---|
+| 400 criações em Kafka real, broker limitado a 0,4 CPU, 8 clientes (sonda temporária) | antes: **34 falhas**, todas `UnknownTopicOrPartitionException` · depois: **0** |
+| `TopicProvisionerTest` (3 testes) | antes: 2 falham · depois: 3 passam |
+| Suíte completa do commit `59388bc`, clones limpos, em duas metades simultâneas (módulos; E2E) | 349 unitários e de arquitetura + 205 de integração; 24 E2E. **578, 0 falhas, 0 ignorados**; SpotBugs 0; Spotless e ArchUnit aprovados |
+| Stack real no mesmo commit (Compose `core` e os três serviços) | smoke funcional **76/76**; cada serviço criou seus tópicos na primeira tentativa |
+
+O smoke de observabilidade não foi repetido, porque a mudança não toca essa parte; vale o resultado da seção 10 (36/36).
