@@ -104,6 +104,8 @@ expect "with its version, not its classifier" 1 \
 # --- a scan that could not be done is neither "clean" nor "vulnerable"
 rm -rf "$work/lists" && cp -R "$work/original" "$work/lists"
 expect_scan "the OSV database cannot be downloaded" no-such-database 2 "no verdict"
+expect "there is no room for the temporary files" "exit 2" \
+    "exit $(TMPDIR="$work/missing" scan harmless "$work/no-room.log")" "$work/no-room.log"
 
 mkdir "$work/db-other-format" && echo '{"id": "GHSA-other", "packages": []}' >"$work/db-other-format/GHSA-other.json"
 expect_scan "no advisory of the database names an affected package" other-format 2 "no verdict"

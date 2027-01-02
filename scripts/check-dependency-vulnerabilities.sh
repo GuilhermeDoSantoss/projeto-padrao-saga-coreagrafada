@@ -8,13 +8,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCOPE="${1:-runtime}"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 scan_failed() {
     echo "[FAIL] the scan could not be done: $1. Nothing is known about the $SCOPE dependencies" >&2
     exit 2
 }
 trap 'scan_failed "a command failed at line $LINENO"' ERR
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 
 cd "$ROOT"
 # the lists of an earlier run must not stand in for a module that is not listed now
