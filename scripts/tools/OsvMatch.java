@@ -6,35 +6,44 @@ import java.util.*;
 /**
  * Matches resolved Maven coordinates (group:artifact:version per line) against the OSV advisories of the Maven
  * ecosystem: explicit affected versions and ECOSYSTEM ranges, compared with Maven's own ComparableVersion. Used by
- * scripts/check-dependency-vulnerabilities.sh; exits 1 when an advisory matches.
+ * scripts/check-dependency-vulnerabilities.sh. Exits 0 when no advisory matches and 3 when one does; any other code
+ * means that the comparison was not done (an uncaught exception ends the JVM with 1).
  */
 public class OsvMatch {
     public static void main(String[] args) throws Exception {
-        Map<String, String> deps = new TreeMap<>();
-        for (String line : Files.readAllLines(Path.of(args[0]))) {
-            String[] p = line.trim().split(":");
-            if (p.length == 3) deps.put(p[0] + ":" + p[1], p[2]);
+        // one artifact can have several versions: each module resolves its own
+        Map<String, Set<String>> deps = new TreeMap<>();
+        List<String> lines = Files.readAllLines(Path.of(args[0]));
+        if (lines.isEmpty()) throw new IllegalArgumentException("no dependency to compare");
+        for (String line : lines) {
+            String[] p = line.split(":");
+            if (p.length != 3) throw new IllegalArgumentException("not group:artifact:version: " + line);
+            deps.computeIfAbsent(p[0] + ":" + p[1], k -> new TreeSet<>()).add(p[2]);
         }
         ObjectMapper json = new ObjectMapper();
         int hits = 0;
+        int affectedPackages = 0;
         try (var files = Files.list(Path.of(args[1]))) {
             for (Path f : (Iterable<Path>) files::iterator) {
                 JsonNode adv = json.readTree(f.toFile());
                 if (adv.has("withdrawn")) continue;
                 for (JsonNode aff : adv.path("affected")) {
                     String name = aff.path("package").path("name").asText();
-                    String v = deps.get(name);
-                    if (v == null || !affected(aff, v)) continue;
-                    hits++;
-                    String sev = adv.path("database_specific").path("severity").asText("?");
-                    System.out.println(name + ":" + v + "\t" + adv.path("id").asText() + "\t"
-                            + adv.path("aliases").toString() + "\t" + sev + "\t" + fixed(aff) + "\t"
-                            + adv.path("summary").asText());
+                    if (!name.isEmpty()) affectedPackages++;
+                    for (String v : deps.getOrDefault(name, Set.of())) {
+                        if (!affected(aff, v)) continue;
+                        hits++;
+                        String sev = adv.path("database_specific").path("severity").asText("?");
+                        System.out.println(name + ":" + v + "\t" + adv.path("id").asText() + "\t"
+                                + adv.path("aliases").toString() + "\t" + sev + "\t" + fixed(aff) + "\t"
+                                + adv.path("summary").asText());
+                    }
                 }
             }
         }
-        System.err.println("dependencies=" + deps.size() + " matches=" + hits);
-        System.exit(hits == 0 ? 0 : 1);
+        if (affectedPackages == 0) throw new IllegalStateException("no advisory names an affected package");
+        System.err.println("dependencies=" + lines.size() + " matches=" + hits);
+        System.exit(hits == 0 ? 0 : 3);
     }
 
     static boolean affected(JsonNode aff, String version) {
