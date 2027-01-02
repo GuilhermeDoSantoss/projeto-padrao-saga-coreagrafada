@@ -205,7 +205,7 @@ flowchart LR
 | **Retry, DLT e replay** | Falha técnica: 8 entregas com *backoff* (1 s → 30 s). Erro de contrato ou de semântica: direto para a DLT | [ADR-014](docs/adr/ADR-014-timeouts-retries-reconciliation.md), [ADR-017](docs/adr/ADR-017-dlt-replay-operations.md) |
 | **Reconciliação local** | Pedidos parados, reservas antigas, invariantes de saldo e divergências com o provedor são **diagnosticados**; nada é cancelado ou liberado por tempo | [runbook](docs/operations/dlt-runbook.md#5-sinais-da-reconciliação-local-o-que-olhar) |
 
-**O que acontece numa falha prolongada.** Se o banco de um consumidor fica fora do ar, a mensagem é retentada 8 vezes. Os intervalos somam **cerca de 91 s de espera**, e o tempo real até a DLT é maior, porque cada tentativa também espera o *timeout* do banco (na demonstração, o evento chegou à DLT em 147 s a 171 s). Quando o banco volta, **a mensagem estacionada não é reprocessada sozinha**: um operador confirma a causa e faz o replay com o `ops-cli`, que exige motivo, checa a prontidão do serviço, registra a auditoria e reenvia o mesmo `eventId`. Se o efeito já existir, a Inbox descarta a cópia. Demonstração reproduzível: `scripts/demo-long-outage.sh`.
+**O que acontece numa falha prolongada.** Se o banco de um consumidor fica fora do ar, a mensagem é retentada 8 vezes. Os intervalos somam **cerca de 91 s de espera**, e o tempo real até a DLT é maior, porque cada tentativa também espera o *timeout* do banco (nas execuções da demonstração, o evento chegou à DLT entre 130 s e 171 s). Quando o banco volta, **a mensagem estacionada não é reprocessada sozinha**: um operador confirma a causa e faz o replay com o `ops-cli`, que exige motivo, checa a prontidão do serviço, registra a auditoria e reenvia o mesmo `eventId`. Se o efeito já existir, a Inbox descarta a cópia. Demonstração reproduzível: `scripts/demo-long-outage.sh`.
 
 ## Observabilidade
 
@@ -259,13 +259,27 @@ Cada número abaixo vem de uma execução registrada, com o commit testado.
 
 | Verificação | Resultado | Onde |
 |---|---|---|
-| `./mvnw clean verify` (commit `22252a8`, 02/01/2027, num clone limpo) | **575 testes, 0 falhas**: 346 unitários e de arquitetura, 205 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-audit.md#8-revalidação-depois-das-atualizações-de-main-2027-01-02) |
+| `./mvnw clean verify` (commit `74f335c`, 02/01/2027, num clone limpo) | **575 testes, 0 falhas**: 346 unitários e de arquitetura, 205 de integração (Testcontainers com MySQL, PostgreSQL e Kafka reais) e 24 E2E | [evidência](docs/testing/evidence/final-audit.md#10-validação-de-main-74f335c-2027-01-02) |
 | Cenários de ponta a ponta | **19 de 20 validados**; o 20º (Redis) não se aplica, porque Redis não faz parte da v1 | [E2E_SCENARIOS.md](docs/testing/E2E_SCENARIOS.md) |
 | Smoke na stack Docker | Funcional **76/76** · observabilidade **36/36** | `scripts/smoke-test.sh`, `scripts/observability-smoke.sh` |
-| Análise estática | SpotBugs sem achados, Spotless, ArchUnit; cobertura JaCoCo informativa (76 % a 95 % das linhas, conforme o módulo) | [`ci.yml`](.github/workflows/ci.yml) |
-| Segurança | gitleaks no histórico, Dependency review, scanner OSV (0 avisos em 156 dependências de *runtime*) | [revisão de segurança](docs/testing/evidence/final-review-pr2.md#2-segurança-revisor-a) |
+| Análise estática | SpotBugs sem achados, Spotless, ArchUnit; cobertura JaCoCo informativa (78 % a 95 % das linhas, conforme o módulo) | [`ci.yml`](.github/workflows/ci.yml) |
+| Segurança | gitleaks no histórico, Dependency review, scanner OSV (0 avisos em 156 dependências Java de *runtime*, em 02/01/2027) | [revisão de segurança](docs/testing/evidence/final-review-pr2.md#2-segurança-revisor-a), [varredura](docs/testing/evidence/final-audit.md#92-check-dependency-vulnerabilitiessh-falhava-em-clone-limpo) |
 | Regras de alerta | `promtool` (sintaxe e testes unitários), disparo e recuperação observados na stack real | [slos.md](docs/operations/slos.md#5-validação) |
 | CI | 4 checks obrigatórios em `main`: build e testes de unidade, integração, gitleaks e Dependency review | [GitHub Actions](https://github.com/GuilhermeDoSantoss/projeto-padrao-saga-coreagrafada/actions/workflows/ci.yml) |
+
+**Varredura das dependências Java** (opcional; pede rede, `curl` e `unzip`). Compara as bibliotecas resolvidas pelo Maven com a base pública do OSV, mesmo num clone recém-feito:
+
+```bash
+scripts/check-dependency-vulnerabilities.sh
+```
+
+| Código de saída | Significado |
+|---|---|
+| `0` | Nenhuma vulnerabilidade conhecida na data da varredura |
+| `1` | Há vulnerabilidade conhecida; cada aviso é listado |
+| `2` | A varredura não terminou e **nada se sabe**: não é ausência de vulnerabilidades |
+
+Ela não examina as imagens Docker, que têm avisos próprios (ver [Segurança e limites](#segurança-e-limites)).
 
 **Performance medida** (k6 a taxa constante, numa máquina de 4 vCPUs compartilhada com bancos, Kafka e observabilidade). São resultados **deste ambiente de benchmark**, não uma promessa de capacidade:
 
@@ -378,7 +392,7 @@ Topologia do Kafka, bancos e solução de problemas: [runbook de execução](doc
 
 - **Sem autenticação na API.** É uma demonstração local; o caminho de endurecimento (OAuth2, TLS, ACLs no Kafka) está no [ADR-015](docs/adr/ADR-015-security-and-isolation.md). Não exponha a stack publicamente.
 - **Superfície reduzida:** portas presas em `127.0.0.1`, Actuator separado da API, corpo das requisições limitado a 16 KB, um usuário de banco por serviço com privilégios explícitos, nenhum segredo versionado.
-- **Riscos conhecidos:** as imagens Docker de terceiros têm CVEs de pacotes do sistema, já na versão mais recente de cada linha (risco aceito para a demo local); o Kafka tem um único broker, sem alta disponibilidade; o Jaeger guarda só os 2.000 traces mais recentes, em memória.
+- **Riscos conhecidos:** as imagens Docker de terceiros têm CVEs em pacotes do sistema e em componentes embutidos nelas, já na versão mais recente de cada linha (risco aceito para a demo local; [contagem por imagem](docs/testing/evidence/final-audit.md#10-validação-de-main-74f335c-2027-01-02)). O Jaeger fica na linha 2.20, porque as mais novas quebram a busca de traces no Grafana. Além disso, o Kafka tem um único broker, sem alta disponibilidade; o Jaeger guarda só os 2.000 traces mais recentes, em memória.
 - **Pagamentos simulados**, sem dados de cartão e sem dinheiro real.
 - **Licença:** ainda não definida.
 
