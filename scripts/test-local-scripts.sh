@@ -19,8 +19,8 @@ mkdir -p "$copy" "$work/bin"
 cp -R "$root/scripts" "$root/.env.example" "$copy/"
 for service in orders-service inventory-service payments-service; do
     mkdir -p "$copy/$service/target"
-    # a stand-in for the service: a process whose command line names the jar, as `java -jar` does
-    echo 'while true; do sleep 0.2; done' >"$copy/$service/target/$service-0.1.0-SNAPSHOT.jar"
+    # a stand-in for the service: a process whose command line names the jar, as `java -jar` does; $0.up says it is up
+    echo 'echo $$ >"$0.up"; while true; do sleep 0.2; done' >"$copy/$service/target/$service-0.1.0-SNAPSHOT.jar"
 done
 cat >"$work/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -31,10 +31,24 @@ cat >"$work/bin/java" <<'STUB'
 #!/usr/bin/env bash
 while [[ $# -gt 0 && "$1" != -jar ]]; do shift; done
 [[ -n "${STUB_JAVA_FAILS:-}" ]] && { echo "Port already in use"; exit 1; }
+export STUB_JAR="$2"
+# as between fork and exec: for a moment the process is alive and its command line does not name the jar
+[[ -n "${STUB_JAVA_SLOW:-}" ]] && exec bash -c 'sleep 1; exec bash "$STUB_JAR"'
 exec bash "$2"
 STUB
-printf '#!/usr/bin/env bash\nexit 0\n' >"$work/bin/curl" # every readiness probe answers
+# the readiness probe: answers when the stand-in on that port is up, or always with STUB_ANSWERS (another program)
+cat >"$work/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+[[ -n "${STUB_ANSWERS:-}" ]] && { sleep 0.5; exit 0; }
+case "$*" in
+    *:29081/*) service=orders-service ;;
+    *:29082/*) service=inventory-service ;;
+    *:29083/*) service=payments-service ;;
+esac
+kill -0 "$(cat "$STUB_COPY/$service/target/$service-0.1.0-SNAPSHOT.jar.up" 2>/dev/null)" 2>/dev/null
+STUB
 chmod +x "$work/bin/"*
+export STUB_COPY="$copy"
 export PATH="$work/bin:$PATH"
 unset MANAGEMENT_ADDRESS ORDERS_SERVICE_PORT ORDERS_MANAGEMENT_PORT 2>/dev/null || true
 # free high ports: the machine that runs this test may have the real stack up
@@ -111,9 +125,15 @@ first="$(lib 'service_pid orders-service')"
 expect "a service started through a symbolic link is stopped too" stopped "$(kill -0 "$first" 2>/dev/null || echo stopped)"
 expect "stop with nothing running succeeds" ok "$("$copy/scripts/stop-services.sh" >/dev/null && echo ok)"
 
+# --- a slow machine: the new process is alive, but its command line does not name the jar yet
+expect "a service that is still being launched is not reported as dead" ready \
+    "$(STUB_JAVA_SLOW=1 "$copy/scripts/start-services.sh" orders-service >"$work/slow.log" 2>&1 && echo ready ||
+        tail -1 "$work/slow.log")"
+"$copy/scripts/stop-services.sh" >/dev/null
+
 # --- a service that dies at startup while something else answers its readiness URL
 expect "a dead service is never reported as ready" failed \
-    "$(STUB_JAVA_FAILS=1 "$copy/scripts/start-services.sh" orders-service >"$work/dead.log" 2>&1 || echo failed)"
+    "$(STUB_JAVA_FAILS=1 STUB_ANSWERS=1 "$copy/scripts/start-services.sh" orders-service >"$work/dead.log" 2>&1 || echo failed)"
 expect "and its log is shown" 1 "$(grep -c 'Port already in use' "$work/dead.log")"
 if command -v python3 >/dev/null; then
     python3 -c 'import socket, time

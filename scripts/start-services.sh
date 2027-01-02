@@ -41,11 +41,13 @@ done
 for service in "${targets[@]}"; do
     url="$(management_url "$service" /actuator/health/readiness)"
     for _ in $(seq 1 90); do
-        if service_pid "$service" >/dev/null && curl -fsS "$url" >/dev/null 2>&1; then
+        # an answer counts only if it is this service that is still running
+        if curl -fsS "$url" >/dev/null 2>&1 && service_pid "$service" >/dev/null; then
             ok "$service is ready ($url)"
             continue 2
         fi
-        if ! service_pid "$service" >/dev/null; then
+        # not service_pid: right after the launch the command line of the new process does not name the jar yet
+        if ! kill -0 "$(cat "$RUN_DIR/$service.pid")" 2>/dev/null; then
             tail -n 40 "$RUN_DIR/$service.log" >&2 || true
             die "$service exited during startup (see .run/$service.log)"
         fi
