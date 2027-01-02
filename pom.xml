@@ -38,7 +38,7 @@
         <java.version>21</java.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- springdoc 3.x targets Spring Boot 4 / Spring Framework 7 (3.3.0 is built against Boot 4.2.0). -->
-        <springdoc.version>3.3.0</springdoc.version>
+        <springdoc.version>3.3.1</springdoc.version>
         <!-- 3.x is built on Jackson 3 (tools.jackson), the line managed by Spring Boot 4. -->
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- Not managed by the Spring Boot parent; pinned so the enforcer's requirePluginVersions rule passes. -->
@@ -59,7 +59,7 @@
              lz4-java 1.11.2 -> GHSA-mcr4-qmvw-px4g (high), GHSA-gm45-99xc-r7wv, GHSA-343h-94h5-c4wr.
              The pins are at or above the first fixed versions (snappy-java 1.1.10.9, lz4-java 1.11.4); drop them once
              kafka-clients depends on those versions or later. -->
-        <snappy-java.version>1.1.10.12</snappy-java.version>
+        <snappy-java.version>1.1.10.13</snappy-java.version>
         <lz4-java.version>1.16.0</lz4-java.version>
     </properties>
 
